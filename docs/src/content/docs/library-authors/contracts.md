@@ -51,6 +51,21 @@ For each handled type the library declares one `MessageContract`:
 
 A reply (or item, or initial) type that has no message-type name, for example a plain data class, has version 1.
 
+### Titles and versions
+
+The title of a document is what [the schema's `title`](#the-generated-schema) says, and the version is the one the
+contract carries. Both are fixed by what the type is:
+
+| Document | Title | Version |
+|---|---|---|
+| a payload | the name of the request type | the version of the request type |
+| a reply or item type that has a message-type name | its own name | its own version |
+| any other reply or item type: no content, a list, a plain structure | `<request type>.Response` | 1 |
+| a subscription response | `<request type>.Response`, always | the version of the initial type (1 when the initial type is a list or has no message-type name) |
+
+The [override](#overrides) lookup uses the same title and the same version: the override of a document is the one
+registered for that title at that version.
+
 ### Subscription responses
 
 A subscription handler answers with an initial result and then updates, each with its own type. Its response schema
@@ -88,20 +103,25 @@ document of a type named `N` is:
 {"$schema":"https://json-schema.org/draft/2020-12/schema","title":"N","type":"object","properties":{…},"required":[…]}
 ```
 
+- The document is the envelope `{"$schema":…,"title":…}` merged with the body of the type. A top-level type that is
+  not an object keeps the body of its own type: a list reply is `{"$schema":…,"title":…,"type":"array","items":X}`. A
+  top-level nullable type drops its nullability: the document describes the value, never `null`. A top-level any-JSON
+  value is only `$schema` and `title`.
 - `required` lists every property that is not optional, **sorted** (by code point), and is omitted when empty.
 - There is no `additionalProperties` keyword on an object that comes from a type.
 - Property names are the **wire names** the library's default codec writes for the type, not the names in the source
   (a renamed or camel-cased field appears under its renamed or camel-cased name).
 - A **nullable** field is also optional. A field with a **default value** is optional too (in Go, a field tagged
-  `omitempty` or `omitzero`).
+  `omitempty` or `omitzero`). So is a field the codec may leave out of the output, for example one annotated to skip
+  nulls, empty values or default values.
 
 Field schemas:
 
 | The field is | Its schema |
 |---|---|
-| a string | `{"type":"string"}` |
-| any integer, of any width | `{"type":"integer"}` |
-| any float | `{"type":"number"}` |
+| a string, a single character, a character array | `{"type":"string"}` |
+| any integer, of any width, signed, unsigned or big | `{"type":"integer"}` |
+| any float, any decimal, any untyped number | `{"type":"number"}` |
 | a boolean | `{"type":"boolean"}` |
 | a timestamp | `{"type":"string","format":"date-time"}` |
 | a UUID | `{"type":"string","format":"uuid"}` |
@@ -109,10 +129,20 @@ Field schemas:
 | a list or array of X | `{"type":"array","items":X}` |
 | a set of X | `{"type":"array","items":X,"uniqueItems":true}` |
 | a map from string to X | `{"type":"object","additionalProperties":X}` |
-| a string enum | `{"type":"string","enum":[…]}`, the values in declaration order |
+| a string enum | `{"type":"string","enum":[…]}`, the values the codec writes for the constants, in declaration order |
 | a nested object | `{"type":"object","properties":…,"required":…}`, with no `$schema` and no `title` |
 | any JSON value | `{}` |
 | nullable X | `{"anyOf":[X,{"type":"null"}]}` |
+| nullable any-JSON | `{"anyOf":[{},{"type":"null"}]}`, and the field is optional |
+| a transparent wrapper of X | the schema of X |
+
+**Maps** have string keys. A map keyed by an enum, an integer or any other non-string type is refused. **Enum values**
+are the wire names the codec writes, not the names in the source: a library encodes each constant with its default
+codec and uses the string it gets; an enum the codec writes as anything but a string is refused, naming the constant.
+
+A **transparent wrapper** is a type the codec writes as the single value it wraps: a Kotlin `value class`, a Rust struct
+marked `#[serde(transparent)]`, a Go named type such as `type OrderID string`. It takes the schema of the wrapped type,
+nullability included.
 
 Any-JSON values are what the library's default codec keeps as an untyped JSON tree: Kotlin's JsonNode, Rust's
 `serde_json::Value`, Go's `json.RawMessage` and `any`, Python's RawJson and Any.
@@ -124,11 +154,26 @@ Any-JSON values are what the library's default codec keeps as an untyped JSON tr
 - A reply with no content (Kotlin's Unit, Rust's `()`, Go's Empty, Python's None) is
   `{"$schema":…,"title":"<request type>.Response","type":"object"}`.
 - Any other reply, item or initial type without a message-type name takes the title `<request type>.Response`; one
-  with a name takes it as its title.
+  with a name takes it as its title ([Titles and versions](#titles-and-versions)).
 
-**What cannot be generated.** A recursive type, and anything outside the table, fails registration, before the library
-connects. The error names the type and the field and points at the [override](#overrides), which is the way to describe
-a type the table cannot.
+**Wire names and the field set.** The names, and the set of fields, are those of the library's real default codec, not
+a reading of the source: the properties of a document are exactly the fields the codec writes for the constructor or
+declared fields of the type. A property the codec computes (a getter with no field behind it) is not described, and a
+field the codec never writes (ignored, skipped) is not either. A library's tests encode a value with the codec and
+compare the keys to the schema's `properties`.
+
+**What cannot be generated.** These fail registration, before the library connects, and so does anything else outside
+the table above:
+
+- a recursive type, directly or through a field, a list or a map;
+- an abstract, sealed, union or otherwise polymorphic type (an interface, a sealed hierarchy, a Rust enum with data, a
+  Go interface), because the schema would depend on the value written;
+- durations, and local dates and times without a zone;
+- a map whose keys are not strings;
+- a type of the host platform that is not in the table (a Java class, a Go channel or function).
+
+The error names the type, the dotted path of the field (`address.zip`), the reason, and the location of the
+[override](#overrides) that describes the type instead.
 
 ## The golden schema
 
@@ -183,16 +228,23 @@ offers a way to give it (see [the official libraries' API](#in-the-official-libr
 
 - the contract sets `MessageContract.schema_override` (for an event, `EventContract.schema_override`) to true, which is
   informational for the hub and shown in its catalogue;
-- the document is sent as written, after the same [local checks](#local-limit-checks) as a generated one;
+- the document is sent **as written**, byte for byte, after the same [local checks](#local-limit-checks) as a generated
+  one: a library does not reformat it, reorder its keys or rewrite its numbers (`1e2`, `1.50` and `-0.0` stay as they
+  are; the hub canonicalises on its side);
 - an override is the only way to describe a recursive type, a custom wire format or anything the generated subset does
   not cover.
 
 ## Local limit checks
 
-A library checks every schema, generated or overridden, **before it connects**, with the hub's limits: UTF-8 JSON, an
-object at the top level, at most 64 KiB, nested at most 100 levels. A schema outside them fails registration with an
-error that names the type, not a hub refusal after connecting. The same applies to every [version](#versions) and to
-the [conflict between two handlers of one event type](#event-contracts).
+A library checks every schema, generated or overridden, **before it connects**, with the hub's limits. A schema outside
+them fails registration with an error that names the type, not a hub refusal after connecting. The same applies to
+every [version](#versions) and to the [conflict between two handlers of one event type](#event-contracts).
+
+- **Encoding.** The document is UTF-8. Bytes that are not valid UTF-8, or a byte order mark at the start, are refused.
+- **Size.** At most 64 KiB, measured on the raw UTF-8 bytes of the document as it is sent.
+- **Shape.** One JSON value, an object, with no content after it and no repeated key in an object.
+- **Depth.** At most 100 levels, counting each `{` and `[` outside strings, with the root object at level 1. A
+  bracket inside a string does not count.
 
 ## Request headers
 
