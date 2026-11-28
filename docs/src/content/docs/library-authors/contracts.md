@@ -61,7 +61,7 @@ holds both, as nested schemas under `$defs`:
  "$defs":{"initial":{…},"update":{…}}}
 ```
 
-The title follows the rule for a reply type below (the name of the initial type, else `<request type>.Response`).
+The document describes the pair, not one type, so its title is always `<request type>.Response`.
 
 `initial` and `update` are the nested forms of the two types ([nested objects](#the-generated-schema): no `$schema`, no
 `title`). The response version is the version of the initial type.
