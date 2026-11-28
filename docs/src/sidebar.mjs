@@ -333,6 +333,10 @@ export const sidebar = [
         "slug": "library-authors/messages"
       },
       {
+        "label": "Message contracts",
+        "slug": "library-authors/contracts"
+      },
+      {
         "label": "Feature levels",
         "slug": "library-authors/feature-levels"
       },

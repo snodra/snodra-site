@@ -84,7 +84,7 @@ client                                   hub
 | `Register.command_types`, `Register.query_types` | fully qualified type names ([messages.md, Type names](/docs/library-authors/messages/#type-names)); a type in both is `INVALID_ARGUMENT` |
 | `Register.shared_query_types` | query types many services may own ([Shared query types](#shared-query-types)) |
 | `Register.subscription_query_types` | the query types this instance serves with a subscription handler, each also in `Register.query_types` or `Register.shared_query_types` ([Subscription types](#subscription-types)) |
-| `Register.contracts`, `Register.event_contracts` | the message contracts of the handled and consumed types: the hub's side is specified in [Message contracts](#message-contracts); no feature level requires a library to send them yet |
+| `Register.contracts`, `Register.event_contracts` | the message contracts of the handled and consumed types: the hub's side is specified in [Message contracts](#message-contracts); the client rules are in [Message contracts for library authors](/docs/library-authors/contracts/); they become part of level 1 when the conformance runner checks them |
 | `Register.initial_permits` | at least 1 (0 is `INVALID_ARGUMENT`): the requests the hub may forward before the next `Permits`, and the session's permit cap ([Flow control](#flow-control)) |
 | `Register.load_factor` | relative capacity, 0 reads as 100 |
 | `Register.tags` | free labels; unkeyed requests prefer instances whose tags match more of the sender's |
@@ -114,7 +114,7 @@ them against its permits like any other (`L1-EARLY-REQUESTS`).
 | Status | Why |
 |---|---|
 | `INVALID_ARGUMENT` | an empty `Register.service_name` or `Register.instance_id`, the service name `snodra-server` or an instance id starting with `snodra-server/` (reserved for the hub's own requests), `Register.initial_permits` 0, a type listed as both command and query, a type listed as shared and as a command or exclusive query in one `Register`, a type in `Register.subscription_query_types` that is in neither query list of that `Register`, and, on a hub with its catalogue on, a missing, extra, duplicate or disagreeing contract or a schema outside the limits ([Message contracts](#message-contracts)) |
-| `FAILED_PRECONDITION` | a contract whose `(type, payload version, response version)` is live with a different schema ([Message contracts](#message-contracts)) |
+| `FAILED_PRECONDITION` | a contract whose `(type, payload version, response version)` is live with a different schema ([Message contracts](#message-contracts)); a library that declares contracts treats it as a refusal like `INVALID_ARGUMENT` ([Message contracts for library authors, Refusals](/docs/library-authors/contracts/#refusals)) |
 | `ALREADY_EXISTS` | a type another service owns (exclusive types have one owner), a type whose kind differs from the kind its current owner registered, a type registered exclusive by one registrant and shared by another, a type declared a subscription type by one registrant and not by another |
 | `UNAUTHENTICATED`, `PERMISSION_DENIED` | the hub's access control ([Credentials](#credentials); the cases are in [Connection lifecycle, Failure modes](/docs/server/lifecycle/#failure-modes)) |
 
@@ -386,9 +386,10 @@ gets the hub's flow control, priorities, deadline and metrics. The Kotlin librar
 
 This section is the hub's side of the schema catalogue: what a hub with the catalogue on (the default) expects in a
 `Register` and does with the version headers of a request. It is not a feature level: the levels and their checks do
-not change, no official library sends contracts yet, and the conformance runner does not check them. A library that
-declares contracts follows these rules; the operator's view is in the
-[server's schema catalogue page](/docs/server/catalog/).
+not change, no official library sends contracts yet, and the conformance runner does not check them yet. How a
+library generates the schemas and versions a type, what it sends in every mode and how it filters events is specified in
+[Message contracts for library authors](/docs/library-authors/contracts/); those rules become part of level 1 when the
+conformance runner checks them. The operator's view is in the [server's schema catalogue page](/docs/server/catalog/).
 
 A **contract** is `(type, payload version, response version)` for one command or query type, with the JSON Schema of
 the payload and of the response. An **event contract** is `(type, payload version)` and one schema. A version of 0

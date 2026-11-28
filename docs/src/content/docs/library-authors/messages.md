@@ -68,13 +68,15 @@ of a Rust one.
 | `authorization` | `Bearer <JWT>` of the acting user ([Forwarded identity](#forwarded-identity)); absent when there is none |
 | `correlationId` | ties together everything one action caused ([Correlation id](#correlation-id)) |
 | `traceparent`, `tracestate` | W3C trace context ([Trace context](#trace-context)) |
-| `snodra-schema-version`, `snodra-response-schema-version` | the payload and response contract versions of the request: a positive integer, absent reads as 1. A hub with its schema catalogue on routes by them and passes them to the handler unchanged; the rules are in [the hub protocol, Message contracts](/docs/library-authors/protocol/#message-contracts) |
+| `snodra-schema-version`, `snodra-response-schema-version` | the payload and response contract versions of the request: a positive integer, absent reads as 1. A hub with its schema catalogue on routes by them and passes them to the handler unchanged; the hub's rules are in [the hub protocol, Message contracts](/docs/library-authors/protocol/#message-contracts), the library's in [Message contracts for library authors](/docs/library-authors/contracts/) |
 
 - These headers are the library's own: a library must refuse a call that sets one of them through its generic header
   option, before anything is sent (`L1-PROPAGATION`). The reserved names are `authorization`, `traceparent`,
   `tracestate`, `correlationId` and `correlation-id`, compared ignoring letter case (`AUTHORIZATION` and
   `CORRELATIONID` are refused too); the official libraries refuse exactly these. A caller may add any other header,
   and the handler sees it.
+- With message contracts, the two schema-version names are reserved too, in any letter case, and every request carries
+  both ([Message contracts for library authors, Request headers](/docs/library-authors/contracts/#request-headers)).
 - A saga's commands carry `idempotency-key` (`<sagaId>:<seq>`) and `saga-id`, and no `authorization`; an idempotent
   adapter uses `idempotency-key` to act once (`L4-SAGA-DISPATCH`).
 
@@ -94,6 +96,8 @@ event it publishes (`L2-HEADERS`):
 | `userId` | the acting user's id; empty when there is none (a system event) |
 | `traceparent` | the W3C trace context of the work that published it |
 
+- An event also carries `snodra-schema-version` once its library declares message contracts, and a consumer skips a
+  record of another version ([Message contracts for library authors, Event versions](/docs/library-authors/contracts/#event-versions)).
 - **Only `userId` crosses into events, never the token**: events outlive tokens and are read later, by many services.
 - The event key (the order key) is not a header: it is the event store's key, typically the aggregate id. Events with
   the same key reach a processor in the order the event store received them; that is the publish order of one

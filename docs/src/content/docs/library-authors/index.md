@@ -92,6 +92,7 @@ The suggested name is `snodra-messaging-<language>` (`snodra-messaging-go`, `sno
 | [writing-a-library.md](/docs/library-authors/writing-a-library/) | the build order, the state machines, the pitfalls the official libraries met, what levels 2 to 4 add (the saga dispatch, retries and failure notice) |
 | [protocol.md](/docs/library-authors/protocol/) | the `Hub.Connect` stream: registering, heartbeats, reconnects, credentials, requests and errors, timeouts, flow control, the query modes, several hubs, status and processor control |
 | [messages.md](/docs/library-authors/messages/) | type names, JSON payloads, the event headers, correlation id, trace context, forwarded identity, handler errors |
+| [contracts.md](/docs/library-authors/contracts/) | message versions, the generated JSON Schema and its golden documents, overrides, the version headers on requests and events, refusals |
 | [feature-levels.md](/docs/library-authors/feature-levels/) | the four levels and the check ids that prove each |
 | [event-store-add-ons.md](/docs/library-authors/event-store-add-ons/) | writing an event-store add-on, its conformance kit, the RabbitMQ Streams wire rules, the event browser's queries |
 | [message-store-add-ons.md](/docs/library-authors/message-store-add-ons/) | writing a message-store add-on, its conformance kit, the SQL layout |
