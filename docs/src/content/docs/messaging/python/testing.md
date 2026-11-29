@@ -144,7 +144,7 @@ its service for it, `examples/conformance-service`, written on the public API on
 scripted hubs and a real one. `scripts/conformance.sh` in the repository runs the whole thing, and needs Docker:
 
 ```sh
-scripts/conformance.sh                       # the 39 level-1 checks (runner v0.5.0), a hub from the snodra/snodra-server image (0.8.0)
+scripts/conformance.sh                       # the 39 level-1 checks (runner v0.6.0), a hub from the snodra/snodra-server image (0.8.0)
 scripts/conformance.sh --only L1-RETRY       # one check
 SNODRA_HUB_PORT=17000 scripts/conformance.sh # when port 7000 is taken (the second hub is 100 above)
 ```
@@ -152,7 +152,7 @@ SNODRA_HUB_PORT=17000 scripts/conformance.sh # when port 7000 is taken (the seco
 The script builds the service, downloads the pinned runner release into `bin/` and checks it against the sha256 pinned
 in `scripts/conformance-runner.sha256` (or uses the runner that `SNODRA_CONFORMANCE_BIN` names), starts the hub
 (`SNODRA_SERVER_VERSION` picks the image tag) and removes it afterwards. On macOS the AirPlay Receiver holds port 7000,
-so set `SNODRA_HUB_PORT` there. The hubs run with the schema catalogue on, the hub's default: the service under test declares a contract for every type it serves, `conformance.Versioned` at payload version 2 and response version 3 among them. CI runs the same script with the same pinned runner, fails when a check fails or is
+so set `SNODRA_HUB_PORT` there. The hubs run with the schema catalogue on, the hub's default: the service under test declares a contract for every type it serves, `conformance.Versioned` at payload version 2 and response version 3 among them. Each type declares the shared schema files of the runner repository (`contract/overrides/`, vendored byte for byte in `examples/conformance-service/schemas/`) through `message_type(..., schema=, response_schema=)`, so services in different languages can serve one type on one hub, and a unit test compares the declared contracts with the files. CI runs the same script with the same pinned runner, fails when a check fails or is
 skipped, and keeps the runner's report as a build artifact.
 
 The runner proves level 1 only; levels 2 and 3 are proved by the add-on kits above and by the library's own tests of
