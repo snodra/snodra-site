@@ -2,7 +2,7 @@
 title: "API"
 ---
 
-The package is `snodra`, installed via `pip install snodra-messaging==0.10.0`. This page is the tour of the API.
+The package is `snodra`, installed via `pip install snodra-messaging==0.11.0`. This page is the tour of the API.
 
 ## Messages
 
@@ -278,7 +278,7 @@ app = snodra.App(
 ```
 
 ```sh
-pip install snodra-messaging-observability==0.10.0
+pip install snodra-messaging-observability==0.11.0
 ```
 
 One `Observability` serves one `App`. The metrics have the names and labels of the Kotlin, Rust and Go libraries, so
