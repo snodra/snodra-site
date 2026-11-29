@@ -233,6 +233,11 @@ drain or a shutdown carries none. The rules (what is generated, titles, versions
 [library authors' contracts page](/docs/library-authors/contracts/).
 
 - **Versions.** `@MessageType("orders.PlaceOrder", version = 2)`. The response version is the reply type's own (`@MessageType` on it), or 1.
+  A version below 1 is an `InvalidContractException`, at startup and on a send.
+- **Any-JSON classes.** A class the codec writes as one JSON document (a `@JsonValue` member, with a delegating `@JsonCreator`) takes the schema of that
+  member: a class that wraps a `JsonNode` is the any-JSON document `{"$schema","title"}`, not an object.
+- **The saga failure notice stays local.** `SagaCommandFailed` is dispatched inside the instance and never published, so a handler or a saga that
+  consumes it declares no event contract.
 - **Overrides.** A checked-in schema replaces generation, as a classpath resource `snodra/schemas/<type>.v<version>.schema.json`
   (it is sent as written and the contract is flagged `schema_override`). The response of a reply type without a `@MessageType` name, of a
   `Unit` reply or of a list is `snodra/schemas/<request type>.Response.v1.schema.json`; the response of a subscription query is one
@@ -245,6 +250,28 @@ drain or a shutdown carries none. The rules (what is generated, titles, versions
 - **Refusals.** A hub answers `INVALID_ARGUMENT` for a missing, extra or disagreeing contract and `FAILED_PRECONDITION` for a contract that
   is live with another schema. Both are registration rejections: no tight loop (one `Register` per backoff cap), the message in
   `HubConnection.lastRejection` and in `HubRegistrationRejectedException`.
+
+### Version headers
+
+Every request the library sends carries two headers, **always explicit** (also for version 1), taken from the message class:
+`snodra-schema-version` (the version of the request type) and `snodra-response-schema-version` (the version of the reply type, of the item
+type of a streaming query, of the initial type of a subscription query; 1 for a type without `@MessageType`). They are on the request in
+every mode (unary, scatter-gather, scatter-gather flow, stream, subscription) and on the in-process path, where the handler's
+`MessageContext.headers` holds them. A saga records both with the command it sends, and the relay forwards them unchanged, also after a
+restart (the stored dispatch has them). `InMemoryBuses` sets them the same way.
+
+The two names are **reserved**: `SendOptions(headers = mapOf("Snodra-Schema-Version" to "2"))`, in any letter case, throws an
+`IllegalArgumentException` instead of being overwritten.
+
+### Event versions
+
+Every event the library publishes carries `snodra-schema-version` (`EventHeaders.SCHEMA_VERSION`), the version of its event class; an event
+a saga publishes carries the version recorded with it. A processor consumes the version of the event class its handlers take (a saga's, in
+`default`). After the interest check, a record whose header names **another version** is acknowledged and skipped: counted as `skipped` in
+`snodra_events_consumed_total` under its type, never retried, never dead-lettered, and the position advances, so a newer publisher and an
+older consumer coexist. An **absent** header reads as version 1. A **malformed** one (not `[1-9][0-9]*` within an unsigned 32-bit integer) is an
+`INVALID` record, parked like any other. An event an external source or a webhook ingress takes in carries the version of the class it is
+translated into; a webhook event of another version is skipped (`accept` answers `ACCEPTED`).
 
 ## Streaming queries
 
@@ -841,9 +868,9 @@ operator retries or discards it through the `DeadLetters` bean.
 |---|---|---|---|
 | `HANDLER_FAILED` | stage 1 failed on every attempt (once for a payload the handler cannot decode, `InvalidMessageException`) | yes | yes |
 | `SEQUENCED` | an earlier letter of its key is parked in this processor: stage 1 did not run (**the sagas still saw it** in `default`) | yes | yes |
-| `INVALID` | no `type` header, or a value that is not a JSON object | no | no (discard) |
+| `INVALID` | no `type` header, a value that is not a JSON object, or a `snodra-schema-version` header that is not a version | no | no (discard) |
 
-A type the processor does not handle is skipped, not a letter. A record without a key is never sequenced. A record that
+A type the processor does not handle, and a record of another version of a type it handles ([Event versions](#event-versions)), is skipped, not a letter. A record without a key is never sequenced. A record that
 only failed in the saga stage (stage 1 done, the saga store down on every attempt) is logged and skipped: stage 1 has nothing to
 retry, and parked saga events have their own `saga_failures`.
 
@@ -1023,6 +1050,7 @@ data class SendOptions(                      // every field null = the configure
     val timeout: Duration? = null,           // the caller's deadline; with retry the total budget; 0 = unset
     val routingKey: String? = null,          // commands only
     val retry: RetryPolicy? = null,          // RetryPolicy.NONE disables a configured policy
+    val headers: Map<String, String> = emptyMap(), // extra request headers; the library's own names are refused (see below)
 )
 ```
 
@@ -1032,6 +1060,9 @@ data class SendOptions(                      // every field null = the configure
   else 0) only matters when the hub queues requests for a busy, flow-controlled handler: higher
   first, equal priorities keep arrival order.
   Old hubs ignore it. Local handlers (same instance) ignore it.
+- **Headers** (`SendOptions.headers`) reach the handler's `MessageContext.headers`. The library's own names (`authorization`, `traceparent`,
+  `tracestate`, `correlation-id`, `correlationId`, `snodra-schema-version`, `snodra-response-schema-version`, compared ignoring case) are refused
+  with an `IllegalArgumentException`.
 - **Retry** is opt-in (`snodra.messaging.hub.retry.enabled=false`; per call `SendOptions.retry`). One
   classification decides what may be retried, used by the buses
   (`RetryClassification.isRetryable(kind, error)` in Kotlin, `retry::is_retryable(kind, &err)` in Rust; the saga relay has its own

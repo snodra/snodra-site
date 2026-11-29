@@ -439,6 +439,11 @@ PKIX validation rules apply to the hub's certificate (the Rust library uses rust
 The keys under `snodra.messaging.sagas.*`, `deadlines.*` and `external.*` are listed with their meaning in
 [Sagas and deadlines](/docs/messaging/#saga-configuration).
 
+The schema version headers (`snodra-schema-version`, `snodra-response-schema-version` on every request, `snodra-schema-version` on every event)
+need no configuration: they come from `@MessageType(version = n)` and are always sent. A record of another version than the one a processor
+consumes is skipped (`outcome="skipped"` in `snodra_events_consumed_total`), see
+[Event versions](/docs/messaging/kotlin/api/#event-versions).
+
 Environment variable form follows Spring's relaxed binding, for example
 `SNODRA_MESSAGING_HUB_ADDRESS`. Map keys taken from environment variables are lowercased with `_` read
 as `.`, so `snodra.messaging.hub.priorities.<type>` cannot be set that way for a mixed-case type name
