@@ -47,6 +47,14 @@ title: "Testing"
   `subscriptionCreditOf(requestId)` and `bufferedUpdatesOf(requestId)` observe it. Processor control:
   `control(instanceId, request)` sends a `ControlRequest` to the instance's session and awaits its `ControlReply` from that
   session, `controlRepliesFrom(instanceId)` lists every reply.
+- `InProcessHub.catalog` (default `true`, as the real hub's catalogue): the hub judges and keeps contracts like the real one. Every
+  type of `command_types`, `query_types` and `shared_query_types` needs exactly one `MessageContract` whose kind, `shared` and
+  `subscription` flags agree with the lists, an event contract needs a type and names it once, a schema is a JSON object of at most
+  64 KiB and 100 levels (all `INVALID_ARGUMENT`), and a contract live with a different schema is `FAILED_PRECONDITION` (compared
+  canonically: keys sorted, no whitespace); the contracts of a session go with it. `contracts()` and `eventContracts()` list what is
+  live (canonical schemas, the services and instances serving each), and `lastRegisterFrom(id)` shows the `contractsList` and
+  `eventContractsList` a client sent. A test that sends raw `Register`s without contracts sets `catalog = false` (contracts are then
+  ignored, as on a hub with `SNODRA_SERVER_CATALOG=off`).
 - `InProcessHub.auth`: `HubAuth.enforce(tokens)`, `HubAuth.permissive(tokens)` or `HubAuth.OFF` (default), with `tokens` a
   map from the plain test token to `AclEntry(service, handle, send)` (patterns: exact, `prefix.*`, `*`), answers like the real
   hub: in `enforce` the first `Register` is closed with `UNAUTHENTICATED` (no credentials, an empty token, a `jwt` on a hub

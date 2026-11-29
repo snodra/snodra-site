@@ -223,6 +223,29 @@ queryBus.scatterGatherFlow(SearchEverything("legs")).collect { part -> render(pa
   conflict (`HubRegistrationRejectedException` from `awaitRegistered`). One service declaring a type both ways fails at
   startup. Commands are never shared.
 
+## Contracts
+
+With the hub's schema catalogue on (the hub's default), each `Register` carries the contract of every command and query type the
+service handles, `(type, payload version, response version)` with the JSON Schema of the payload and of the response, and one
+contract per event type its processors and sagas consume (`Register.contracts`, `Register.event_contracts`). They are computed once at
+startup from the handlers and the Kotlin types, before the first connection, and re-sent on every reconnect; the empty `Register` of a
+drain or a shutdown carries none. The rules (what is generated, titles, versions) are those of the
+[library authors' contracts page](/docs/library-authors/contracts/).
+
+- **Versions.** `@MessageType("orders.PlaceOrder", version = 2)`. The response version is the reply type's own (`@MessageType` on it), or 1.
+- **Overrides.** A checked-in schema replaces generation, as a classpath resource `snodra/schemas/<type>.v<version>.schema.json`
+  (it is sent as written and the contract is flagged `schema_override`). The response of a reply type without a `@MessageType` name, of a
+  `Unit` reply or of a list is `snodra/schemas/<request type>.Response.v1.schema.json`; the response of a subscription query is one
+  document for the pair, `snodra/schemas/<request type>.Response.v<initial version>.schema.json`.
+- **An override is never silently ignored.** A resource that would not be used fails the startup with an `InvalidContractException`
+  naming it and the one to use: one for the initial or the update type of a subscription query, a
+  `<request type>.Response.v<n>` next to a reply type that has its own `@MessageType` document, and two resources for one response. A
+  class used as a field, a list item or a map value inside another type is generated into that type's document: its own override
+  resource does not apply there, `@MessageType` or not; override the type that holds it.
+- **Refusals.** A hub answers `INVALID_ARGUMENT` for a missing, extra or disagreeing contract and `FAILED_PRECONDITION` for a contract that
+  is live with another schema. Both are registration rejections: no tight loop (one `Register` per backoff cap), the message in
+  `HubConnection.lastRejection` and in `HubRegistrationRejectedException`.
+
 ## Streaming queries
 
 A **streaming query** is answered by one handler instance as a stream of parts under the collector's
@@ -1059,13 +1082,19 @@ with the same semantics and no hub round trip. Otherwise, and always with
 @Target(AnnotationTarget.FUNCTION) annotation class CommandHandler
 @Target(AnnotationTarget.FUNCTION) annotation class QueryHandler(val shared: Boolean = false)
 
-@Target(AnnotationTarget.CLASS) annotation class MessageType(val value: String)
+@Target(AnnotationTarget.CLASS) annotation class MessageType(val value: String, val version: Int = 1)
 ```
 
 Handler methods are ordinary methods on Spring beans. The single parameter is the message; an
 optional second parameter of type `MessageContext` gives access to headers, the acting user and the
 correlation id. Command and query handlers return the response object (or `Unit`, serialised as
 `{}`). Handlers may be `suspend`.
+
+`@MessageType(version = N)` is the version of the type's contract, a positive integer (1 by default; below 1 fails the startup). With the
+hub's schema catalogue on, a service declares the contract of every handled type and of every event it consumes in its `Register`: the
+version and the JSON Schema of the request and of the response, generated from the Kotlin types and the application's `JsonCodec`
+(property names are the ones its mapper writes). A changed schema needs a new version: a hub refuses a contract that is live with
+another schema ([Contracts](#contracts)).
 
 `@MessageType` is defined in the dependency-free artifact `com.damoreira.snodra:snodra-messaging-api`, which `*-api` modules depend on so they never pull in Spring, Kafka or gRPC ([Modules](/docs/messaging/kotlin/modules/)).
 
@@ -1171,7 +1200,8 @@ connection attempt to each hub) instead of a `() -> ManagedChannel`, and the exp
 | `RemoteHandlerException` | handler returned `Reply{error{code=HANDLER_ERROR}}`; carries `message` and `details` |
 | `UnauthenticatedException` | handler requires authentication and the request carried no identity, or the forwarded JWT failed validation (`UNAUTHENTICATED`); or the hub's token left its ACL while the stream was open (an immediate hub `Error`) |
 | `AccessDeniedException` | `PERMISSION_DENIED`: a handler's `@RequiresAuthentication` expression denied an authenticated caller, or the hub's access control refused a `send`/`stream`/`subscribe`/`scatterGather` because the type is outside the token's `send` patterns (an immediate hub `Error`, before anything is routed). Never retried |
-| `HubRegistrationRejectedException` | thrown by `awaitRegistered` when the hub closed the stream and refuses this registration: `ALREADY_EXISTS` (a type or service another registrant owns), `INVALID_ARGUMENT`, `UNAUTHENTICATED` (no or unknown token) or `PERMISSION_DENIED` (service name or handled type outside the token's ACL entry). The message names the code and the hub's reason; the connection keeps retrying at the backoff cap and the rejection is in `lastRejection` |
+| `InvalidContractException` | a contract cannot be declared, thrown at startup before any hub is dialled: a version below 1, a type the generator cannot describe (a recursive or polymorphic type, a Java class, a time type outside the timestamps, a map with non-string keys, an enum whose constants share a written value), a schema over 64 KiB or 100 levels, a schema override that would not be used, two handlers of one event type that disagree on version or schema. The message names the type, the field and the override resource |
+| `HubRegistrationRejectedException` | thrown by `awaitRegistered` when the hub closed the stream and refuses this registration: `ALREADY_EXISTS` (a type or service another registrant owns), `INVALID_ARGUMENT` (also a missing, extra or disagreeing contract on a hub with its catalogue on), `FAILED_PRECONDITION` (a contract live with a different schema: a changed schema needs a new version), `UNAUTHENTICATED` (no or unknown token) or `PERMISSION_DENIED` (service name or handled type outside the token's ACL entry). The message names the code and the hub's reason; the connection keeps retrying at the backoff cap and the rejection is in `lastRejection` |
 | `InvalidMessageException` | payload did not deserialise on the handler side (`INVALID_REQUEST`) |
 | `HubUnavailableException` | the request was **never written** to a live hub stream: no stream came up within the wait, or the stream closed before the write. Safe to retry |
 | `HubConnectionLostException` | the request **was written** to a hub stream and that stream broke before an answer: outcome unknown, the handler may or may not have run. Retry like a `TIMEOUT` (idempotent commands only) |

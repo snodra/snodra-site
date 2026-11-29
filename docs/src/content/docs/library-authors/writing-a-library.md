@@ -60,7 +60,7 @@ stateDiagram-v2
     Connecting --> AwaitingAck: stream open, Register and Heartbeat written
     Connecting --> Backoff: connect failed
     AwaitingAck --> Live: RegisterAck
-    AwaitingAck --> Rejected: closed with ALREADY_EXISTS, INVALID_ARGUMENT, UNAUTHENTICATED or PERMISSION_DENIED
+    AwaitingAck --> Rejected: closed with ALREADY_EXISTS, INVALID_ARGUMENT, FAILED_PRECONDITION, UNAUTHENTICATED or PERMISSION_DENIED
     AwaitingAck --> Backoff: no ack within the handshake timeout, or the stream failed
     Live --> Live: Heartbeat every interval, later Register (followed by a Heartbeat) acked, credentials refreshed
     Live --> Backoff: stream failed or closed, or the hub silent (at least three heartbeats unanswered, more than three intervals since the last echo)
@@ -185,7 +185,7 @@ Each is a rule, with the reason it exists and the check that proves it.
   the silent-hub rule like any other.
 - **Serve requests that arrive before the ack** (`L1-EARLY-REQUESTS`): the hub routes to an instance as soon as its
   `Register` is processed, so dropping them fails a sender's request for nothing.
-- **A refused `Register` is not fatal** (`L1-REJECTION`): two services registering one type is a deployment error; a
+- **A refused `Register` is not fatal** (`L1-REJECTION`): two services registering one type, or one type registered with a changed schema under an unchanged version, is a deployment error; a
   service that crashed on it would turn one bad deploy into an outage, and one that retried at once would hammer the
   hub. Retry at the backoff cap and say why.
 - **Leave the hubs in order at shutdown** (a should, not checked yet;

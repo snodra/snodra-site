@@ -229,7 +229,7 @@ flags, and `encoding/json`, whose `json.Marshal` writes the exported secret fiel
 ### Rejections
 
 A hub that refuses a `Register` (`ALREADY_EXISTS` for a type another service owns, `INVALID_ARGUMENT`,
-`UNAUTHENTICATED`, `PERMISSION_DENIED`) is not an outage: the instance keeps running and retries at the backoff cap
+`UNAUTHENTICATED`, `PERMISSION_DENIED`; `FAILED_PRECONDITION` too, once the library declares contracts) is not an outage: the instance keeps running and retries at the backoff cap
 (80 to 100 % of the maximum). `App.Rejection` returns the latest refusal and is not cleared by a later acceptance. Fix
 the token or the access rules and the next attempt succeeds on its own.
 
