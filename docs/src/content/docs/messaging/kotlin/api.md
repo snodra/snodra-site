@@ -276,7 +276,9 @@ minute per source, type and version).
 
 **Replays and resets.** A record is judged by its own header whenever it is read: a replay or a reset of a processor after a version change
 reads the older records too, and skips them like any record of another version (the sagas never replay). The first time a processor skips a
-version of a type it logs it once at info (`Processor orders skips the records of event type ... that are version 1: it consumes version 2`).
+version of a type it logs it once at info (`Processor orders skips the records of event type ... that are version 1: it consumes version 2`); an instance
+remembers at most 1,024 distinct (processor or source, type, version) combinations for this, and says once `too many distinct skipped event versions; further
+first skips are not reported` when it is full (the skips themselves go on being counted).
 A processor consumes one version of an event type, and so does a service (the catalogue refuses two versions of one type among its handlers and
 sagas), so migrate by publishing the changed shape under a new type name and consuming that, or by draining the older records before the new
 version is deployed. A dead letter of another version is deleted by `retry` as `Skipped`, not handled. Two handler classes of one event type in one
