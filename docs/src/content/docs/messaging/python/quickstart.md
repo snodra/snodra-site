@@ -3,7 +3,8 @@ title: "Python quick start"
 ---
 
 The Python library is pre-1.0 and at feature level 4 (0.11.0): the API may still change between minor versions. It
-needs Python 3.12 or later.
+needs Python 3.12 or later and Snodra Server 0.8 or later: the hub's schema catalogue is on by default and the library
+declares the contracts it asks for ([Messages](/docs/messaging/python/api/#messages)).
 
 ## Dependencies
 

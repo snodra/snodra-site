@@ -25,8 +25,14 @@ To test the wiring against a real hub, run the hub image (`snodra/snodra-server`
 
 ## The library's own tests
 
-The library's unit tests need no Docker and run against an in-process scripted hub, in the core package and in
-`packages/snodra-messaging-observability/`:
+The library's unit tests run against an in-process scripted hub, in the core package and in
+`packages/snodra-messaging-observability/`. They need no Docker, except the four tests marked `docker`
+(`packages/snodra-messaging/tests/test_catalogue_e2e.py`): the schema catalogue end to end against the real hub image
+(`snodra/snodra-server:0.8.0`, or the tag `SNODRA_SERVER_VERSION` names), where two services of one type at `(1, 1)` and
+`(2, 2)` route exactly, `Catalog.List` lists both with the generated schemas, a changed schema at the same version is
+refused with the hub's `FAILED_PRECONDITION`, an event consumer's contract is listed and a version nobody serves is
+`NO_HANDLER` naming the live ones. Without Docker they skip (`-m 'not docker'` leaves them out), and in CI they fail
+instead of skipping:
 
 ```sh
 uv run pytest -q
@@ -138,7 +144,7 @@ its service for it, `examples/conformance-service`, written on the public API on
 scripted hubs and a real one. `scripts/conformance.sh` in the repository runs the whole thing, and needs Docker:
 
 ```sh
-scripts/conformance.sh                       # the 33 level-1 checks, a hub from the snodra/snodra-server image
+scripts/conformance.sh                       # the 33 level-1 checks, a hub from the snodra/snodra-server image (0.8.0)
 scripts/conformance.sh --only L1-RETRY       # one check
 SNODRA_HUB_PORT=17000 scripts/conformance.sh # when port 7000 is taken (the second hub is 100 above)
 ```
@@ -146,7 +152,9 @@ SNODRA_HUB_PORT=17000 scripts/conformance.sh # when port 7000 is taken (the seco
 The script builds the service, downloads the pinned runner release into `bin/` and checks it against the sha256 pinned
 in `scripts/conformance-runner.sha256` (or uses the runner that `SNODRA_CONFORMANCE_BIN` names), starts the hub
 (`SNODRA_SERVER_VERSION` picks the image tag) and removes it afterwards. On macOS the AirPlay Receiver holds port 7000,
-so set `SNODRA_HUB_PORT` there. CI runs the same script with the same pinned runner, fails when a check fails or is
+so set `SNODRA_HUB_PORT` there. The script starts the hub with `SNODRA_SERVER_CATALOG=off` until the runner declares
+contracts: the runner's own peer registers its probe types without one, which a hub with the catalogue on refuses, and the
+library's contracts are proved by the catalogue test above. CI runs the same script with the same pinned runner, fails when a check fails or is
 skipped, and keeps the runner's report as a build artifact.
 
 The runner proves level 1 only; levels 2 and 3 are proved by the add-on kits above and by the library's own tests of

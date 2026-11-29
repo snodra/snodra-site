@@ -238,9 +238,13 @@ serialize these values into logs or unencrypted stores.
 ### Rejections
 
 A hub that refuses a `Register` (`ALREADY_EXISTS` for a type another service owns, `INVALID_ARGUMENT`,
-`UNAUTHENTICATED`, `PERMISSION_DENIED`; `FAILED_PRECONDITION`, a contract that is live with another schema) is not an outage: the instance keeps running and retries at the backoff cap
-(80 to 100 % of the maximum). `app.rejection` returns the latest refusal and is not cleared by a later acceptance. Fix
-the token or the access rules and the next attempt succeeds on its own.
+`UNAUTHENTICATED`, `PERMISSION_DENIED`; `FAILED_PRECONDITION`, a contract that is live with another schema) is not an outage: the instance keeps running and
+retries at the backoff cap (80 to 100 % of the maximum), never in a tight loop: at most one `Register` to a hub within a
+second. `app.rejection` returns the latest refusal and is not cleared by a later acceptance. Fix the token or the
+access rules and the next attempt succeeds on its own. A `FAILED_PRECONDITION` says "a changed schema needs a new
+version": give the changed message type a new `version` in `@message_type`
+([Messages](/docs/messaging/python/api/#messages)). The library declares contracts for every handled type, so it needs
+Snodra Server 0.8 or later; the hub's `SNODRA_SERVER_CATALOG=off` is for libraries that declare none, not for this one.
 
 ## Verifying forwarded tokens
 

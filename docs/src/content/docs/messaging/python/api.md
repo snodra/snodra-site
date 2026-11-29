@@ -24,6 +24,16 @@ request type raise `snodra.InvalidContract`, naming the type, before the app con
 version or a bad override, at `app.start()` for the rest. See [Message contracts](/docs/library-authors/contracts/) for
 the rules.
 
+A hub with its [schema catalogue](/docs/server/catalog/) on, which is the default of Snodra Server 0.8, keeps one contract
+for each handled type, routes a request only to an instance that serves exactly the contract it names, and refuses a
+`Register` without contracts. The library declares them in every `Register`, so it needs Snodra Server **0.8 or later**;
+the hub's `SNODRA_SERVER_CATALOG=off` is for libraries that declare none, not for this one. Two versions of one type are
+served by instances of one service, as in a rolling deploy: the old instances serve `(1, 1)` and the new ones `(2, 2)`,
+and each request reaches the ones that serve the contract it names. One that names a version nobody serves is answered
+`NO_HANDLER`, and the hub's text, which names the live versions, is the `HubError`'s `detail` and ends its message
+(`No handler registered for 'orders.PlaceOrder': no handler for orders.PlaceOrder (payload 1, response 1); live:
+(payload 2, response 2)`). `detail` is `None` for every other error.
+
 ## Handlers
 
 `@app.command_handler`, `@app.query_handler`, `@app.stream_handler` and `app.subscription_handler` register a handler for
