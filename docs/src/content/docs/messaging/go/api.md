@@ -15,6 +15,52 @@ every handler registers for and every sender addresses, for example `orders.Plac
 changes the codec, and only a codec that writes the same JSON keeps the services of other languages working. A result
 type `R` is any type; `snodra.Empty` answers `{}`, and so does a nil pointer.
 
+## Contracts and versions
+
+A message type may have a version, a positive integer that is 1 by default. A hub with the
+[schema catalogue](/docs/server/catalog/) on (the default of Snodra Server 0.8) holds one **contract** per handled type,
+`(type, payload version, response version)` with the JSON Schema of the request and of the response, and routes a
+request only to an instance that serves exactly the contract the request names. The library builds the contracts when
+the handlers are registered and declares them in every `Register`; the rules are the
+[contract rules](/docs/library-authors/contracts/) every Snodra library follows.
+
+```go
+func (PlaceOrder) MessageType() string    { return "orders.PlaceOrder" }
+func (PlaceOrder) MessageVersion() uint32 { return 2 }   // optional; a type without it is version 1
+```
+
+- **Versions.** `MessageVersion() uint32` (the `snodra.Versioned` interface) is a promise about the type's schema: a
+  changed schema needs a new version, because a hub refuses a live contract with another schema at the same versions.
+  A version of 0 is a registration error. The response version is the version of the reply type (the `R` of a command or
+  query handler), of the item type of a streaming query and of the initial type of a subscription query; a reply that
+  is not a message with a version (`snodra.Empty`, a list, a plain struct, `any`) is version 1.
+- **Generated schemas.** The library writes the JSON Schema of every request, reply, item, subscription type and consumed
+  event from the Go types with `reflect` alone, following `encoding/json`: the `json` tag names, `omitempty` and
+  `omitzero` (a field with either is optional), a pointer (nullable and optional), embedded structs flattened,
+  `json.RawMessage` and `any` as any JSON value, `time.Time` as a date-time, `[]byte` as base64, `map[string]T`. The
+  document is limited to 64 KiB and 100 levels. A type outside that subset (a channel, a recursive type, a
+  `time.Duration`, a map with a non-string key) fails the registration, and so `Start`, naming the type and field and
+  pointing at the override, before any connection opens.
+- **Overrides.** `JSONSchema() []byte` (`snodra.SchemaOverride`) on a message type replaces the generated document of
+  that type with a checked-in one, sent exactly as written; `ResponseJSONSchema() []byte`
+  (`snodra.ResponseSchemaOverride`) on a request type replaces the whole response document of a reply that is not a
+  message (a list, `Empty`, a plain struct, a subscription's initial and update pair). `EnumValues() []string`
+  (`snodra.EnumValuer`) on a string type makes its field a string enum. An override is never ignored: two overrides for
+  one document, or one the library would never read, are registration errors.
+- **Headers.** Every request carries `snodra-schema-version` and `snodra-response-schema-version`, always explicit
+  ([Sending](#sending)), and every published event carries `snodra-schema-version`
+  ([Event headers](#event-headers)).
+- **Events.** A consumed event type has an event contract (version and schema) listed by the catalogue. Every handler of
+  one event type, in every processor and saga, declares the same version and schema, or registration fails.
+- **Refusals.** A hub refuses a `Register` whose contract is live with another schema (`FAILED_PRECONDITION`, "a changed
+  schema needs a new version"), one that lacks a contract, or one whose schema breaks the limits (`INVALID_ARGUMENT`).
+  The instance keeps running and retries at the backoff cap; `App.Rejection` has the hub's message
+  ([Rejections](/docs/messaging/go/configuration/#rejections)).
+
+Two versions of one type are served by instances of the same service (a command or query type is owned by one service),
+as in a rolling deploy: the old instances serve `(1, 1)` and the new ones `(2, 2)`, and each request reaches the ones
+that serve the contract it names. The hub needs to be Snodra Server 0.8 or later.
+
 ## Handlers
 
 `HandleCommand`, `HandleQuery`, `HandleStream` and `HandleSubscription` register a handler for a type, taking the

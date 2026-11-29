@@ -21,8 +21,12 @@ an `idempotency-key` header and the same in-memory store; `external_test.go` sho
 There is no exported saga fixture in Go: the test drives the public `HandleSaga` API and the app.
 
 The library's own scripted hub, `internal/fakehub`, is an internal package: Go does not let another module import it.
-A service does not need it. To test the wiring against a real hub, run the hub image (`snodra/snodra-server`, see the
-[Hub quick start](/docs/server/quickstart/)) and point the service at it with `SNODRA_SERVER_ADDRESS`.
+A service does not need it. To test the wiring against a real hub, run the hub image (`snodra/snodra-server`, 0.8 or
+later, see the [Hub quick start](/docs/server/quickstart/)) and point the service at it with `SNODRA_SERVER_ADDRESS`.
+The hub's schema catalogue is on by default: the library declares a contract for every handled type and consumed
+event, a changed schema at the same version is refused with `FAILED_PRECONDITION` (`App.Rejection` has the hub's
+message), and the catalogue is readable through the `snodra.hub.v1.Catalog` gRPC service and the dashboard's Catalogue
+page. The library's own `catalogue_e2e_test.go` shows two instances serving two versions of one type this way.
 
 ## The library's own tests
 
@@ -119,9 +123,23 @@ SNODRA_HUB_PORT=17000 scripts/conformance.sh # when port 7000 is taken (the seco
 
 The script builds the service, downloads the pinned runner release into `bin/` and checks it against the sha256 pinned
 in `scripts/conformance-runner.sha256` (or uses the runner that `SNODRA_CONFORMANCE_BIN` names), starts the hub
-(`SNODRA_SERVER_VERSION` picks the image tag) and removes it afterwards. On macOS the AirPlay Receiver holds port 7000,
+(`SNODRA_SERVER_VERSION` picks the image tag, 0.8.0 by default) and removes it afterwards. The hubs run with the schema
+catalogue off until the runner's own peer declares contracts: it registers its probe types without any, which a
+catalogue-on hub refuses (`SNODRA_SERVER_CATALOG=on` overrides this). The service under test declares its contracts either way. On macOS the AirPlay Receiver holds port 7000,
 so set `SNODRA_HUB_PORT` there. CI runs the same script with the same pinned runner, fails when a check fails or is
 skipped, and keeps the runner's report as a build artifact.
+
+The catalogue itself is proved against a catalogue-on hub by the library's end-to-end test, which needs Docker and the
+image (`SNODRA_SERVER_IMAGE` picks it, `snodra/snodra-server:0.8.0` by default) and sits behind the `e2e` build tag:
+
+```sh
+go test -race -tags e2e -run TestCatalogueEndToEnd .
+```
+
+It starts two instances of one service that serve `(1, 1)` and `(2, 2)` of one type, checks that each request reaches
+only the instance serving its contract, reads the contracts and their generated schemas back through `Catalog.List`,
+finds the consumed event's contract in the catalogue, and checks that a changed schema at the same version is refused
+with the hub's `FAILED_PRECONDITION` text.
 
 The runner proves level 1 only; levels 2 and 3 are proved by the add-on kits above and by the library's own tests of
 the outbox, the relay and the consumer. The checks and what each asserts are listed in

@@ -8,24 +8,30 @@ Snodra hub: the library keeps the hub streams, permits, retries, timeouts, the o
 and the saga runtime, and you write functions.
 
 ```sh
-go get github.com/snodra/snodra-messaging-go@v0.7.0
+go get github.com/snodra/snodra-messaging-go@latest
 ```
 
-**Status: pre-1.0, feature level 4 (`v0.7.0`).** The library implements levels 1 to 4 of the protocol: it passes all 33
+**Status: pre-1.0, feature level 4.** The library implements levels 1 to 4 of the protocol: it passes all 33
 checks of the [conformance runner](/docs/tools/conformance-runner/) through `examples/conformance-service`, the
 event-store and message-store kits through its add-on modules (including the eleven level-4 store checks and all 28
-message-store checks), and the level-4 saga and external-call rules in its own tests. The current release is `v0.7.0`,
-with each add-on module and `observability` tagged
-`v0.7.0` too; the versions are on the
+message-store checks), and the level-4 saga and external-call rules in its own tests. The six modules (the core, the
+four add-ons and `observability`) share one version, each with its own tag; the current one is on the
 [releases page](https://github.com/snodra/snodra-messaging-go/releases). All are pre-1.0, so the API may still change
-between minor versions. It needs Go 1.26 or later.
+between minor versions. It needs Go 1.26 or later, and **Snodra Server 0.8 or later**: its schema catalogue is on by
+default and refuses a `Register` without contracts, which this library declares
+([Contracts and versions](/docs/messaging/go/api/#contracts-and-versions)). The library's own end-to-end test runs
+against the 0.8.0 image.
 
 ## What it gives you
 
 - Typed handlers: `HandleCommand`, `HandleQuery`, `HandleStream`, `HandleSubscription` and `HandleEvent`, with guards
   (`RequireAuthenticated`, `RequireRole`, `RequireCaller`).
-- Sending: `Send` and `Query`, with per-call timeout, routing key, priority, headers and an opt-in retry policy. Every request and published event carries its message type's
-  version (`MessageVersion`), and a consumer skips an event of another version.
+- Sending: `Send` and `Query`, with per-call timeout, routing key, priority, headers and an opt-in retry policy.
+- Message contracts: an optional `MessageVersion`, JSON Schemas generated from the Go types (or checked in with
+  `JSONSchema`), declared in `Register` so the hub's [schema catalogue](/docs/server/catalog/) lists them. Every
+  request and published event carries its message type's version, the hub routes a request only to an instance that
+  serves exactly that contract, and a consumer skips an event of another version
+  ([Contracts and versions](/docs/messaging/go/api/#contracts-and-versions)).
 - Every query mode: point, scatter-gather (`Gather`), streaming (`Stream`) and subscription (`Subscribe`); streams and
   subscription updates are `iter.Seq2[T, error]`.
 - Events: `Publish` appends the event to the service's outbox in the transaction the context carries, and the relay in

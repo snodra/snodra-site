@@ -6,10 +6,12 @@ The live list of the message contracts the connected services declare, the versi
 requests, and the dashboard page, JSON API and gRPC service that show it.
 
 > **Compatibility.** The hub keeps the catalogue on by default and then refuses a `Register` that carries no
-> contracts. The released Kotlin, Rust, Go and Python libraries do not send contracts yet, so a hub with the
+> contracts. The released Kotlin, Rust and Python libraries do not send contracts yet, so a hub with the
 > default setting refuses their handler instances (and the event browser add-on, which registers query types the
 > same way). Run the hub with `SNODRA_SERVER_CATALOG=off` until the library you use declares contracts, or pin an
-> earlier server release. See [Switching it off](#switching-it-off).
+> earlier server release. The Go library declares them (see
+> [Go: contracts and versions](/docs/messaging/go/api/#contracts-and-versions)) and runs on a hub with the catalogue on.
+> See [Switching it off](#switching-it-off).
 
 ## What a contract is
 

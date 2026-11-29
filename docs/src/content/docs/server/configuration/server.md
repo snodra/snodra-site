@@ -99,7 +99,7 @@ answers with an HTTP/2 frame error is talking to it — pass `--listen` or `--ad
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SNODRA_SERVER_CATALOG` | `on` | `on` or `off` (any letter case; anything else stops the hub at startup). `on` keeps the contracts services declare, refuses a `Register` without them and routes by the version headers; `off` ignores contracts and both headers, routes by type name alone and leaves the catalogue views empty. The released client libraries declare no contracts yet, so a hub that serves them runs with `off` for now. See [Schema catalogue](/docs/server/catalog/) |
+| `SNODRA_SERVER_CATALOG` | `on` | `on` or `off` (any letter case; anything else stops the hub at startup). `on` keeps the contracts services declare, refuses a `Register` without them and routes by the version headers; `off` ignores contracts and both headers, routes by type name alone and leaves the catalogue views empty. The released Kotlin, Rust and Python libraries declare no contracts yet, so a hub that serves them runs with `off` for now; the Go library declares them. See [Schema catalogue](/docs/server/catalog/) |
 
 ## Processor control
 
