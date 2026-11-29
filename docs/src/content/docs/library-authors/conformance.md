@@ -27,9 +27,8 @@ The contract, with the JSON Schema of every type and how each check uses them, i
 [the conformance contract](https://github.com/snodra/snodra-conformance/blob/main/docs/contract.md) (contract version 2). Four complete examples of
 about 800 lines each: the Rust reference service in the snodra-conformance repository (`reference-service/`), and the
 Kotlin, Go and Python ones in `examples/conformance-service` of the snodra-messaging, snodra-messaging-go and
-snodra-messaging-python repositories. The reference service passes every level-1 check of contract version 2; the
-Kotlin, Go and Python services pass every check of the runner release each library's CI pins, and move to contract
-version 2 as they add `conformance.Versioned`. The runner's own mutation matrix proves that each check fails when it
+snodra-messaging-python repositories. The reference service and the Kotlin, Go and Python services pass every level-1 check of contract
+version 2 (runner v0.5.0), `conformance.Versioned` included. The runner's own mutation matrix proves that each check fails when it
 should.
 
 The service declares the [message contract](/docs/library-authors/contracts/) of every type it serves, through its

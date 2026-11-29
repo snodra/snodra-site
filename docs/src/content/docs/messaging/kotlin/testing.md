@@ -104,3 +104,23 @@ docker tag snodra/snodra-server:0.8.0 snodra-server:dev
 ```
 
 or build it from the snodra-server repo with `docker build -t snodra-server:dev .`.
+
+## The conformance runner
+
+The language-neutral [conformance runner](/docs/tools/conformance-runner/) proves feature level 1. The library ships its
+service for it, `examples/conformance-service`, written on the public API only, and `ConformanceLevel1Test` runs the
+whole level against it: the 39 level-1 checks (runner v0.5.0) on one real hub and the runner's scripted hubs, then the
+two-hub part of `L1-HUBS` on two real hubs. It needs Docker, the hub image and the runner binary, and is skipped without
+the binary:
+
+```bash
+export SNODRA_SERVER_IMAGE=snodra/snodra-server:0.8.0
+export SNODRA_CONFORMANCE_BIN=/path/to/snodra-conformance   # from the snodra/snodra-conformance v0.5.0 release
+./gradlew :examples:conformance-service:test
+```
+
+The hubs run with the schema catalogue on, the hub's default: the service under test declares a contract for every type
+it serves, `conformance.Versioned` at payload version 2 and response version 3 among them (`@MessageType(version = 2)` on
+the request and `@MessageType(version = 3)` on its reply type), and `L1-CATALOGUE` checks the real hub's catalogue. The
+test fails when any check does not pass. CI downloads the pinned runner release, checks it against the sha256 in
+`scripts/conformance-runner.sha256`, runs the test and fails if it was skipped.
