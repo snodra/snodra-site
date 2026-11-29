@@ -379,9 +379,10 @@ becomes a dead letter, according to [`dead_letter_mode`](#dead-letters). A subsc
 
 ### Event versions
 
-A processor consumes **one version** of an event type: the `version` of the event class its handlers take (the class of
+A service consumes **one version** of an event type: the `version` of the event class its handlers take (the class of
 its sagas, in `default`). Two handlers of one type in one processor with different versions raise
-`snodra.InvalidContract` when the second is registered, naming both. After the interest check, a record whose
+`snodra.InvalidContract` when the second is registered, naming both, and the contracts the app declares to a hub
+refuse two consumers of one type that disagree, in any processor or saga, before it connects. After the interest check, a record whose
 `snodra-schema-version` header names **another version** is acknowledged and skipped, before its payload is read: it is
 counted by the processor (`consumer.skipped_total`), never retried and never dead-lettered, and the position advances,
 so a newer publisher and an older consumer coexist. Each skipped record is logged at debug, and the first skip of a
@@ -488,8 +489,9 @@ transaction.
 
 A replay reads the old records again, and the [version rule](#event-versions) applies to each of them: after a type
 changed version, a replay or a reset skips the records of the older version (acknowledged, counted as skipped, their
-handlers not run). To keep consuming them, migrate with a new type name, or keep a handler of the old version in a
-processor of its own (one processor consumes one version of a type).
+handlers not run). A service consumes one version of an event type, so to migrate either publish the changed shape
+under a new event type name and consume that, or finish consuming the older records before the new version is
+deployed.
 
 1. **Prepare.** `reset_prepare` takes the processor's lock for the operation id until the requested lease (at least
    1 s) and leaves the subscription: the consumer finishes the record in hand and stops reading, and the status reads
