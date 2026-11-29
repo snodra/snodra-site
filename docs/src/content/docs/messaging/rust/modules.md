@@ -10,10 +10,14 @@ cargo build
 cargo test                            # unit tests + integration tests (Docker required for the latter)
 ```
 
-Integration tests start Kafka (`apache/kafka`), MongoDB (replica set) and `snodra-server:dev` with
-testcontainers. The hub image is built from the sibling repo: `docker build -t snodra-server:dev .` in
-`../snodra-server` (override with `SNODRA_SERVER_IMAGE`); every end-to-end test runs that one image (the
-hub and this library ship together). `tests/e2e_protocol.rs` covers the handshake, timeouts,
+Integration tests start Kafka (`apache/kafka`), MongoDB (replica set) and the hub image with
+testcontainers. The hub image is `SNODRA_SERVER_IMAGE` (CI runs `snodra/snodra-server:0.8.0`; a local build of the sibling
+repo, `docker build -t snodra-server:dev .` in `../snodra-server`, is the default when it is unset); every end-to-end
+test runs that one image, with the hub's schema catalogue on (Snodra Server 0.8 or later: the library declares its
+contracts). `tests/e2e_catalogue.rs` covers the catalogue: two instances at `(1,1)` and `(2,2)` of one type route
+exactly, `Catalog.List` and the HTTP catalogue list what they declared, a changed schema at the same version is refused
+with `FAILED_PRECONDITION`, an event consumer's contract is listed, and an unserved version is `NO_HANDLER` naming the
+live ones. `tests/e2e_protocol.rs` covers the handshake, timeouts,
 reconnect, flow control and status reports against it; `tests/e2e_multi_hub.rs`,
 `tests/e2e_scatter.rs`, `tests/e2e_stream.rs` and `tests/e2e_subscription.rs` run two hubs;
 `tests/e2e_auth.rs`, `tests/e2e_jwt.rs` and `tests/e2e_mtls.rs` run it in `enforce` with an ACL

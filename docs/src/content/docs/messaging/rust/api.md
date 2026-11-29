@@ -2,6 +2,65 @@
 title: "API"
 ---
 
+## Contracts and versions
+
+A message type may have a version, a positive integer that is 1 by default. A hub with the
+[schema catalogue](/docs/server/catalog/) on (the default of Snodra Server 0.8) holds one **contract** per handled type,
+`(type, payload version, response version)` with the JSON Schema of the request and of the response, and routes a
+request only to an instance that serves exactly the contract the request names. The library builds the contracts when
+the handlers are registered and declares them in every `Register`; the rules are the
+[contract rules](/docs/library-authors/contracts/) every Snodra library follows.
+
+```rust
+#[derive(Serialize, Deserialize, MessageSchema)]
+#[serde(rename_all = "camelCase")]
+struct PlaceOrder { order_id: String, quantity: i32 }
+
+message_type!(PlaceOrder, "orders.PlaceOrder", version = 2);   // `version` is optional (1)
+
+// with a checked-in schema instead of the generated one
+message_type!(
+    PlaceOrder, "orders.PlaceOrder", version = 2,
+    schema = include_str!("../schemas/orders.PlaceOrder.v2.schema.json")
+);
+```
+
+- **Versions.** `version = N` is a promise about the type's schema: a changed schema needs a new version, because a hub
+  refuses a live contract with another schema at the same versions. A version of 0 does not compile (and is a
+  registration error when a type implements `MessageType` by hand). The response version is the version of the reply
+  type of a command or query (also inside `Option`, `Box`, `Arc` or `Rc`), of the item type of a streaming query and of
+  the initial type of a subscription; a reply that is not a message type (`()`, a list, a plain struct) is version 1.
+- **Generated schemas.** `#[derive(MessageSchema)]` writes the JSON Schema of every request, reply, item and
+  subscription type and consumed event from the Rust type, following `serde_json`: `rename`, `rename_all`, `default`,
+  `skip`, `skip_serializing_if`, `flatten` of a struct and `transparent` are honoured, an `Option` is nullable and
+  optional, a unit-variant enum is a string enum, `chrono::DateTime` a date-time, `uuid::Uuid` a UUID, `Vec<u8>` an array
+  of integers (as serde writes it; mark a field `#[serde(with = "snodra_messaging::schema::bytes_base64")]` for base64
+  text), `serde_json::Value` any JSON value, maps need `String` keys. The document is limited to 64 KiB and 100 levels.
+  A type outside that subset (an enum with data, `tag`/`untagged`, a recursive type, a `Duration` or a naive date, a map
+  with a non-string key) is refused when the contracts are built, so `start()` fails, naming the type and the field and
+  pointing at the override, before any hub is dialled. A foreign field type is described with
+  `#[message_schema(as = Type)]` or by implementing `MessageSchema` by hand.
+- **Overrides.** `schema = include_str!(..)` in `message_type!` replaces the generated document of that type with a
+  checked-in one, sent exactly as written; `response_schema = include_str!(..)` on a request type replaces the whole
+  response document of a reply that is not a message type (a list, `()`, a plain struct, a subscription's initial and
+  update pair). An override is never ignored: `start()` refuses one the library would never read (a `response_schema`
+  on a reply type or an event, a `schema` on a subscription's initial or update type). A `schema` on a type that is only
+  a field of another message does not apply: the parent's schema describes the field by its type.
+- **Headers.** Every request carries `snodra-schema-version` and `snodra-response-schema-version`, always explicit, and
+  every published event carries `snodra-schema-version` ([Semantics](#semantics-worth-knowing),
+  [Event processors](#event-processors)).
+- **Events.** A consumed event type has an event contract (version and schema) listed by the catalogue. Every handler of
+  one event type, in every processor and saga, declares the same version and schema, or `start()` fails.
+- **Refusals.** A hub refuses a `Register` whose contract is live with another schema (`FAILED_PRECONDITION`, "a changed
+  schema needs a new version"), one that lacks a contract, or one whose schema breaks the limits (`INVALID_ARGUMENT`).
+  The instance keeps running and retries at the backoff cap; `hub_rejections()` and `latest_rejection()` have the hub's
+  message ([Rejections](/docs/messaging/rust/configuration/#rejections)).
+- **Unserved versions.** A request for a contract nobody serves, with the catalogue on, fails with
+  `MessagingError::NoHandler { type_name, detail }`, whose `detail` is the hub's text, such as
+  `no handler for orders.PlaceOrder (payload 1, response 1); live: (payload 2, response 2)`: the versions an instance
+  serves now, to set against the `version` of the request type and of the reply type. Two versions of one type are
+  served by instances of the same service (a command or query type is owned by one service), as during a rollout.
+
 ## Semantics worth knowing
 
 - **Errors** map exactly as `HubErrors.kt`: `NoHandler`, `Timeout`, `HandlerDisconnected`,

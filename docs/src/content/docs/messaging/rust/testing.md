@@ -38,4 +38,11 @@ holding the fixture across an `.await`).
 
 ## Integration tests
 
-The crate's own suites run against Kafka, MongoDB and `snodra-server:dev` with testcontainers; see [Modules and build](/docs/messaging/rust/modules/).
+The crate's own suites run against Kafka, MongoDB and the hub image (`SNODRA_SERVER_IMAGE`, 0.8.0 in CI) with
+testcontainers; see [Modules and build](/docs/messaging/rust/modules/).
+
+The in-process fake hub of the crate's tests judges a `Register` as a hub with its catalogue on does (one contract per
+handled type, flags that agree with the lists, schemas within the limits, a live conflict refused with
+`FAILED_PRECONDITION`); a test that scripts raw registrations of made-up type names declares a minimal contract for each
+(`tests/support/raw_registration.rs`) instead of turning the catalogue off, and a test of your own service sees the
+contracts the library builds from its handlers (`snodra_messaging::hub::contracts_of`).

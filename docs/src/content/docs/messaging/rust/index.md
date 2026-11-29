@@ -7,14 +7,23 @@ runs idempotent handlers, publishes through an outbox, and runs sagas with deadl
 
 ```toml
 [dependencies]
-snodra-messaging = "0.8"
+snodra-messaging = "0.12"
 ```
+
+It needs **Snodra Server 0.8 or later**: the hub's schema catalogue is on by default and refuses a `Register` without
+contracts, which this library declares ([Contracts and versions](/docs/messaging/rust/api/#contracts-and-versions)).
+The library's own end-to-end tests run against the 0.8.0 image.
 
 ## What it gives you
 
 - One builder for the hub client, Kafka producers and consumers, outbox and handlers.
 - Annotated-free, closure handlers: `event`, `event_in`, `command`, `query`, `saga`.
 - Idempotent consumption with `processed_events`, named processors, dead letters and the admin API.
+- Message contracts: an optional `version`, JSON Schemas derived from the Rust types with `#[derive(MessageSchema)]`
+  (or checked in with `schema = include_str!(..)`), declared in `Register` so the hub's
+  [schema catalogue](/docs/server/catalog/) lists them. Every request and published event carries its message type's
+  version, the hub routes a request only to an instance that serves exactly that contract, and a consumer skips an
+  event of another version.
 - Query modes: unary, scatter-gather, streaming and subscription.
 - Static token, OAuth2 / OIDC JWT and mTLS credentials, with rotation.
 - `SagaTestFixture` behind the `testing` feature.

@@ -6,25 +6,28 @@ title: "Rust quick start"
 
 ```toml
 [dependencies]
-snodra-messaging = "0.8"
+snodra-messaging = "0.12"
 ```
 
-The crates live on crates.io: pin a minor version (`0.7`), or the exact release.
+The crates live on crates.io: pin a minor version (`0.12`), or the exact release. The library needs Snodra Server 0.8
+or later: the hub's schema catalogue is on by default and the library declares the contracts it asks for
+([Contracts and versions](/docs/messaging/rust/api/#contracts-and-versions)).
 
 ## Usage
 
 ```rust
-use snodra_messaging::{Command, Config, Event, SnodraMessaging, MessagingError, Query, SendOptions, message_type};
+use snodra_messaging::{Command, Config, Event, MessageSchema, SnodraMessaging, MessagingError, Query, SendOptions, message_type};
 use snodra_messaging::identity::Guard;
 
-#[derive(serde::Serialize, serde::Deserialize)]
+// Every message type derives MessageSchema: its JSON Schema is what the hub's catalogue lists.
+#[derive(serde::Serialize, serde::Deserialize, MessageSchema)]
 struct Shout { text: String }
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize, MessageSchema)]
 struct Shouted { text: String }
-message_type!(Shout, "examples.Shout");            // wire names are always explicit
+message_type!(Shout, "examples.Shout");            // wire names are always explicit; `version = 2` is optional
 impl Command for Shout { type Reply = Shouted; }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize, MessageSchema)]
 struct TextShouted { text: String, at: chrono::DateTime<chrono::Utc> }
 message_type!(TextShouted, "examples.TextShouted");
 impl Event for TextShouted {}

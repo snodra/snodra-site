@@ -70,7 +70,10 @@ the message names). A `Register` whose **instance id is held by a session of ano
 also `PERMISSION_DENIED` (`instance id 0190abcd belongs to another service`); the hub refuses that in
 `permissive` mode too, and the holder keeps its session, so give every instance a unique id (the
 default is a random UUID). Like `ALREADY_EXISTS`, `INVALID_ARGUMENT` and `FAILED_PRECONDITION` (a message contract that is live with another schema: the hub's message names the type and the versions, and a changed schema needs a new version), these are registration
-rejections, not outages:
+rejections, not outages. The library declares a contract for every handled type, so it needs Snodra Server 0.8 or
+later: the hub's `SNODRA_SERVER_CATALOG=off` is for libraries that declare none, not for this one. A
+`FAILED_PRECONDITION` says "a changed schema needs a new version": give the changed message type a new `version`
+([Contracts and versions](/docs/messaging/rust/api/#contracts-and-versions)).
 
 - `HubConnection::last_rejection()` holds the hub's message (until a stream registers, which clears
   it); `await_hub` / `await_all_hubs` keep returning `false` while the hub refuses, as for the
@@ -287,10 +290,10 @@ and metric show no violation, switch it to `enforce`. A service without a token 
 and shows up as the `UNAUTHENTICATED` rejection above.
 
 Tested in `tests/hub_auth.rs` and `tests/hub_tls.rs` against the in-process fake hub (which implements
-the hub's modes and codes), and in `tests/e2e_auth.rs` against `snodra-server:dev` (`SNODRA_SERVER_IMAGE`)
+the hub's modes and codes), and in `tests/e2e_auth.rs` against the hub image (`SNODRA_SERVER_IMAGE`, 0.8.0 in CI)
 running `enforce` with an ACL file and a TLS certificate generated at test time. JWT authentication is tested in
 `tests/hub_jwt.rs` (a test OAuth2 token endpoint in `tests/support/idp.rs`, with ES256 keys generated
-at test time, and the fake hub, which accepts a JWT without verifying it and records refreshes) and in `tests/e2e_jwt.rs` against `snodra-server:dev` (`SNODRA_SERVER_IMAGE`) in
+at test time, and the fake hub, which accepts a JWT without verifying it and records refreshes) and in `tests/e2e_jwt.rs` against the hub image (`SNODRA_SERVER_IMAGE`) in
 `enforce` with a `[[service]]` ACL entry, 2 s expiry grace and no leeway: the JWKS is served to the
 hub by a small container (the official `busybox` image's `httpd`) on the bridge network and tokens live 6 s, so the session
 surviving past `exp` plus the grace proves the refresh.
@@ -299,7 +302,7 @@ Client certificates are tested in `tests/hub_mtls.rs` against the in-process fak
 client certificates against a CA generated at test time and records what each stream presented (the
 rollover order, one hub at a time and deregistering first, the 10 s wait for handlers, a trickle of
 requests with no failure across two hubs, invalid pairs, the expiry warning, no key material in logs),
-and in `tests/e2e_mtls.rs` against `snodra-server:dev` in `enforce` with `SNODRA_SERVER_TLS_CLIENT_AUTH=required`
+and in `tests/e2e_mtls.rs` against the hub image in `enforce` with `SNODRA_SERVER_TLS_CLIENT_AUTH=required`
 (two hubs for the rotation; a certificate that lives 8 s for the hub's `notAfter` close). The hub's own
 server certificate is issued by the same CA with the client usage too, so its `--health-check`, which
 presents the hub's own pair under `required`, stays healthy.
