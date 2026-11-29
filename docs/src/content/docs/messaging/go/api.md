@@ -511,9 +511,9 @@ and an add-on's `SubscriptionAdmin.Plan` returns one `ReplayRange` per segment i
 position before the reset (empty when it had none). Only a range with `Until` set and `From` before it replays
 anything; `latest` makes none. A replay reads the old records again, and the [version rule](#event-handlers) applies to
 each of them: after a type changed version, a replay or a reset skips the records of the older version (acknowledged,
-counted as skipped, their handlers not run). To keep consuming them, migrate with a new type name, or keep a handler
-of the old version in a processor of its own (one processor consumes one version of a type). In a replay the
-processor's handlers run again except those registered with
+counted as skipped, their handlers not run). A service consumes one version of an event type, so to migrate either
+publish the changed shape under a new event type name and consume that, or finish consuming the older records before
+the new version is deployed. In a replay the processor's handlers run again except those registered with
 `DisallowReplay()`, the stage-1 marker is still recorded (and the record acknowledged), and the sagas are never run.
 The range closes once the committed position of a segment this instance holds (or its next
 position while nothing is committed) reaches its `Until`: the instance removes it from the state, and the status stops
