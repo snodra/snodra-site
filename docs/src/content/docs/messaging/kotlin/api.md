@@ -262,7 +262,9 @@ Every request the library sends carries two headers, **always explicit** (also f
 type of a streaming query, of the initial type of a subscription query; 1 for a type without `@MessageType`). They are on the request in
 every mode (unary, scatter-gather, scatter-gather flow, stream, subscription) and on the in-process path, where the handler's
 `MessageContext.headers` holds them. A saga records both with the command it sends, and the relay forwards them unchanged, also after a
-restart (the stored dispatch has them). `InMemoryBuses` sets them the same way.
+restart (the stored dispatch has them). A stored entry without a header (one recorded before the headers existed) reads it as 1; one whose header is
+**present but malformed** (not `[1-9][0-9]*`, or above `Int.MAX_VALUE`) is given up as `INVALID` (a `SagaCommandFailed` for a command, the event not
+published), never sent as version 1, which could reach a handler of another shape. `InMemoryBuses` sets them the same way.
 
 The two names are **reserved**: `SendOptions(headers = mapOf("Snodra-Schema-Version" to "2"))`, in any letter case, throws an
 `IllegalArgumentException` instead of being overwritten.
