@@ -603,7 +603,7 @@ every one is refused `INVALID` ("there is nothing to list, retry or discard").
   The outcome is `Retried`, `Duplicate` (a marker existed already: the letter is deleted), `Failed`, `Blocked` (the
   key's earlier letter must go first; the detail names it), `Skipped`, `NotRetriable` (`INVALID`, no event type, or a `snodra-schema-version` that is not a version) or `NotFound`. A letter
   whose record names another version of its type than the processor consumes is deleted without running a handler,
-  counted as skipped, and answers `Skipped` with a detail that names both versions (`skipped: the letter is version 9 of orders.OrderPlaced, the processor consumes version 2`). No back-off; the sagas are not re-run.
+  counted as skipped, and answers `Skipped` with a detail that names both versions (`letter is version 9, the processor consumes version 2`). No back-off; the sagas are not re-run.
 - `dead_letter_retry_all` goes per key in position order, keys by their head letter's `parked_at_ms`, a key stopping at
   its first failure (its later letters count as `blocked`), then the keyless letters by `parked_at_ms`; `INVALID`
   letters and letters of another version are `skipped`. It answers the counts `retried`, `failed`, `blocked` and `skipped`.
