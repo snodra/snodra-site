@@ -144,7 +144,7 @@ its service for it, `examples/conformance-service`, written on the public API on
 scripted hubs and a real one. `scripts/conformance.sh` in the repository runs the whole thing, and needs Docker:
 
 ```sh
-scripts/conformance.sh                       # the 33 level-1 checks, a hub from the snodra/snodra-server image (0.8.0)
+scripts/conformance.sh                       # the 39 level-1 checks (runner v0.5.0), a hub from the snodra/snodra-server image (0.8.0)
 scripts/conformance.sh --only L1-RETRY       # one check
 SNODRA_HUB_PORT=17000 scripts/conformance.sh # when port 7000 is taken (the second hub is 100 above)
 ```
@@ -152,9 +152,7 @@ SNODRA_HUB_PORT=17000 scripts/conformance.sh # when port 7000 is taken (the seco
 The script builds the service, downloads the pinned runner release into `bin/` and checks it against the sha256 pinned
 in `scripts/conformance-runner.sha256` (or uses the runner that `SNODRA_CONFORMANCE_BIN` names), starts the hub
 (`SNODRA_SERVER_VERSION` picks the image tag) and removes it afterwards. On macOS the AirPlay Receiver holds port 7000,
-so set `SNODRA_HUB_PORT` there. The script starts the hub with `SNODRA_SERVER_CATALOG=off` until the runner declares
-contracts: the runner's own peer registers its probe types without one, which a hub with the catalogue on refuses, and the
-library's contracts are proved by the catalogue test above. CI runs the same script with the same pinned runner, fails when a check fails or is
+so set `SNODRA_HUB_PORT` there. The hubs run with the schema catalogue on, the hub's default: the service under test declares a contract for every type it serves, `conformance.Versioned` at payload version 2 and response version 3 among them. CI runs the same script with the same pinned runner, fails when a check fails or is
 skipped, and keeps the runner's report as a build artifact.
 
 The runner proves level 1 only; levels 2 and 3 are proved by the add-on kits above and by the library's own tests of

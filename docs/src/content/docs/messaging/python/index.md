@@ -11,7 +11,7 @@ consumers and the saga runtime, and you write async functions.
 pip install snodra-messaging==0.12.2
 ```
 
-**Status: pre-1.0, feature level 4 (0.12.2).** The library implements levels 1 to 4 of the protocol: it passes all 33
+**Status: pre-1.0, feature level 4 (0.12.2).** The library implements levels 1 to 4 of the protocol: it passes all 39
 checks of the [conformance runner](/docs/tools/conformance-runner/) through `examples/conformance-service`, the
 event-store and message-store kits through its add-on packages (including the eleven level-4 store checks and all 28
 message-store checks), and the level-4 saga and external-call rules in its own tests. The current release is 0.12.2, for
