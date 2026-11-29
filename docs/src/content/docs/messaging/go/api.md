@@ -585,10 +585,10 @@ every one is refused `INVALID` ("there is nothing to list, retry or discard").
   marker, and the letter's deletion is in the same transaction, so a failure keeps the letter (`Attempts + 1`, the new
   `Error` and `LastAttemptAt`, reason `HANDLER_FAILED`) and a crash can neither handle it twice nor handle it and keep
   it. The outcome is `Retried`, `Duplicate` (a marker existed already: the letter is deleted), `Failed`, `Blocked`
-  (the key's earlier letter must go first; the detail names it), `NotRetriable` (`INVALID`, no event type, or a
-  `snodra-schema-version` that is not a version) or `NotFound`. A letter whose record names another version of its type
-  than the processor consumes is deleted without running a handler, counted as skipped, and answers `Duplicate` with a
-  detail beginning `skipped:`. No back-off; the sagas are not re-run.
+  (the key's earlier letter must go first; the detail names it), `Skipped` (the record names another version of its type
+  than the processor consumes: the letter is deleted without running a handler, and the detail gives the letter's
+  version and the consumed one), `NotRetriable` (`INVALID`, no event type, or a `snodra-schema-version` that is not a
+  version) or `NotFound`. No back-off; the sagas are not re-run.
 - `dead_letter_retry_all` goes per key in position order, keys by their head letter's `ParkedAt`, a key stopping at its
   first failure (its later letters count as `blocked`), then the keyless letters by `ParkedAt`; `INVALID` letters and letters of another
   version are `skipped`. It answers the counts `retried`, `failed`, `blocked` and `skipped`.
