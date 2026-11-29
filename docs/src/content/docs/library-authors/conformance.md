@@ -24,11 +24,15 @@ Your library runs a small **conformance service** for the runner: it handles fix
 (echo, fail, sleep, a stream, a subscription, a relay through the hub, and `conformance.Send`, which makes your
 library send a request and report the outcome), written with your library's API as an application would write them.
 The contract, with the JSON Schema of every type and how each check uses them, is
-[the conformance contract](https://github.com/snodra/snodra-conformance/blob/main/docs/contract.md) (contract version 1). Four complete examples of
+[the conformance contract](https://github.com/snodra/snodra-conformance/blob/main/docs/contract.md) (contract version 2). Four complete examples of
 about 800 lines each: the Rust reference service in the snodra-conformance repository (`reference-service/`), and the
 Kotlin, Go and Python ones in `examples/conformance-service` of the snodra-messaging, snodra-messaging-go and
 snodra-messaging-python repositories. All four pass every level-1 check, and the runner's own mutation matrix proves
 that each check fails when it should.
+
+The service declares the [message contract](/docs/library-authors/contracts/) of every type it serves, through its
+library, and serves one type at versions other than 1: `conformance.Versioned`, a command whose request type is at
+version 2 and whose reply type is at version 3. That is what contract version 2 added to version 1.
 
 The runner starts the service itself, once or more per check, with its configuration in `CONFORMANCE_*` environment
 variables (the hubs, the service name and instance id, the capacity, the retry policy, credentials), so the service
@@ -97,10 +101,18 @@ The JSON report has the same content (`checks`, `partial`, `passed`, `complete`,
 
 ## What the runner checks
 
-Contract version 1: every level-1 check, each as
+Contract version 2: every level-1 check, each as
 [the conformance contract](https://github.com/snodra/snodra-conformance/blob/main/docs/contract.md#how-each-check-is-proved) describes, none of levels 2 to 4. Some
 parts of the level-1 rules cannot be observed from outside a library, and stay with its own tests:
 
+- `L1-EMPTY-CONTRACTS`: that the first `Register` after a drain, when an address comes back, declares the full set of
+  contracts again (a revived instance declares everything it serves). The runner reads the empty `Register` of the
+  shutdown and the identical `Register` of each reconnect (`L1-RECONNECT`); the revival after a drain stays with the
+  library's own tests.
+- `L1-CONTRACTS`: that the schemas a library generates describe its types (the golden documents of
+  [the contracts page](/docs/library-authors/contracts/#the-golden-schema)) and that its checked-in schemas are sent
+  as written: the runner checks that each contract is well formed, within the limits, and one per type, and the
+  hub's catalogue shows it (`L1-CATALOGUE`), not what the schema says. The libraries' own tests assert the documents.
 - `L1-HANDSHAKE-ACK`: never waiting on the ack of a later `Register` (the conformance service registers no handler after
   start).
 - `L1-NEVER-SENT` and `L1-HUB-FAILOVER`: a request still in the library's own outbound buffer when its stream breaks
@@ -125,8 +137,13 @@ honouring `Permits.grant`), later and empty `Register`s, `NO_HANDLER` for a type
 request without an id, kind or type, and no `Cancel` for a command. The runner's tests run one script of frames
 against a fake hub and against snodra-server and require the same answers. What remains different, on purpose:
 
-- A fake hub has no schema catalogue: it ignores `Register.contracts`, `Register.event_contracts` and the two contract
-  version headers, as snodra-server does with `SNODRA_SERVER_CATALOG=off`, and the runner checks none of them.
+- A fake hub keeps a schema catalogue of its own and judges `Register.contracts` and `Register.event_contracts` as
+  snodra-server does with its catalogue on: kinds, flags and schemas within the limits, one contract per type,
+  `INVALID_ARGUMENT` otherwise, and `FAILED_PRECONDITION` for a contract that is live on the fake hub with another
+  schema. Differences: it does not require a contract for every type a `Register` lists (a library that declares none
+  fails `L1-CONTRACTS` alone, instead of every check), it routes nothing by the two version headers (it forwards what a
+  check sends), and it has no `Catalog` service (`L1-CATALOGUE` runs on a real hub, and is skipped on one whose catalogue
+  is off). The runner's own instances declare their contracts, so the real hub must be a snodra-server of 0.7 or later.
 - A fake hub routes nothing between instances: it is the only other party. It forwards what a check sends, including
   requests snodra-server would not route (a type the instance does not list, a unary request to a streaming handler, a
   request of a subscription type in another mode), and answers the library's own requests as the check scripts them,

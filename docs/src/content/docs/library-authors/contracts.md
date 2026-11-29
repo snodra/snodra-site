@@ -11,8 +11,13 @@ to the hub's refusals. The hub's side of the same rules (what it checks, stores 
 [server's schema catalogue page](/docs/server/catalog/).
 
 > **Status.** This page is the specification. The official libraries' API names below are the ones landing in this
-> release cycle; a library does not ship contracts until its own documentation says so. The rules become part of
-> feature level 1 when the [conformance runner](/docs/library-authors/conformance/) checks them.
+> release cycle; a library does not ship contracts until its own documentation says so. The rules are part of
+> [feature level 1](/docs/library-authors/feature-levels/#level-1-core): the
+> [conformance runner](/docs/library-authors/conformance/) (contract version 2) checks the contract of every type a
+> service declares (`L1-CONTRACTS`, `L1-CONTRACT-VERSIONS`), the version headers on every request
+> (`L1-VERSION-HEADERS`), the empty `Register` of a drain (`L1-EMPTY-CONTRACTS`), the refusal of a contract
+> (`L1-CONTRACT-REFUSED`) and what a hub's catalogue shows (`L1-CATALOGUE`). The generated documents themselves are
+> asserted by each library's own tests against the [golden schema](#the-golden-schema), not by the runner.
 
 A **contract** is `(type, payload version, response version)` for one command or query type, with the JSON Schema of
 the payload and of the response. An **event contract** is `(type, payload version)` and one schema.
