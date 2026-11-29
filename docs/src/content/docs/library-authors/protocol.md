@@ -930,11 +930,13 @@ between the target and the committed positions before the reset:
   `DeadLetterSummary.attempts`, `DeadLetterSummary.parked_at_ms`, `DeadLetterSummary.last_attempt_at_ms`. Never a
   payload or a header.
 - `DeadLetterRetryOutcome.result`: `"Retried"`, `"Duplicate"` (the event's marker existed: the letter is deleted),
-  `"Failed"`, `"Blocked"`, `"NotRetriable"` (an `INVALID` letter) or `"NotFound"`; `DeadLetterRetryOutcome.detail`:
-  for `"Failed"` the error (at most 512 bytes), for `"Blocked"` the id of the head letter.
+  `"Failed"`, `"Blocked"`, `"Skipped"` (the letter's `snodra-schema-version` names another version than the processor
+  consumes: it is deleted without running the handler), `"NotRetriable"` (an `INVALID` letter) or `"NotFound"`;
+  `DeadLetterRetryOutcome.detail`: for `"Failed"` the error (at most 512 bytes), for `"Blocked"` the id of the head
+  letter.
 - `DeadLetterRetryAllOutcome.retried`, `DeadLetterRetryAllOutcome.failed`, `DeadLetterRetryAllOutcome.blocked`,
   `DeadLetterRetryAllOutcome.skipped`: per key in position order, a key stops at its first failure (its later letters
-  count as blocked); `INVALID` letters are skipped.
+  count as blocked); `INVALID` letters and letters of another schema version are skipped.
 
 Refusals (`ControlReply.refused`: a `ControlRefused` with `ControlRefused.code` and `ControlRefused.message`, at most
 512 bytes, never a payload):

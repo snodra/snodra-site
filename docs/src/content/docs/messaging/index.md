@@ -1119,7 +1119,7 @@ Built in every official library and on the hub; the hub side, its routes, creden
   `partition` and `offset`, so a replay deletes exactly its range: `{processor, topic, partition, offset}` per range,
   nothing else.
 - **Dead letters from the hub.** List (summaries, never a payload), retry, retry all and discard, answered by one
-  instance through the library's dead-letter admin API (`Retried`, `Duplicate`, `Failed`, `Blocked`, `NotRetriable`, `NotFound`).
+  instance through the library's dead-letter admin API (`Retried`, `Duplicate`, `Failed`, `Blocked`, `Skipped`, `NotRetriable`, `NotFound`).
 - **Sandbox.** The `audit` processors of service-b and service-c have a reset handler (`GET /audit/resets`) and a
   no-replay notifier (`GET /audit/notified`); the examples smoke steps 27 to 27e pause, resume and reset them to
   `earliest` and work their letters through the hub with the write token, in every sandbox mode

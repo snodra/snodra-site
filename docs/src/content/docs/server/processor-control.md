@@ -98,7 +98,9 @@ An instance's answer, wherever it appears: `{"result":"ok"|"refused"|"timeout"|"
                  "reason": "HANDLER_FAILED", "errorType": "IllegalStateException", "errorMessage": "boom",
                  "blockedBy": "", "attempts": 3, "parkedAtMs": 1762250000000, "lastAttemptAtMs": 1762250001000 } ] }
 
-// POST .../dead-letters/{id}/retry  (200; Blocked or NotRetriable 409, NotFound 404, same body)
+// POST .../dead-letters/{id}/retry  (200; Blocked or NotRetriable 409, NotFound 404, same body;
+//   "result" is Retried, Duplicate, Failed, Blocked, Skipped, NotRetriable or NotFound: Skipped means the
+//   letter names another schema version than the processor consumes and was deleted unhandled)
 { "service": "service-b", "processor": "audit", "instanceId": "b-1", "letterId": "audit:snodra.events:1:141",
   "result": "Retried", "detail": "" }
 
