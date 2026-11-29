@@ -79,7 +79,8 @@ holds both, as nested schemas under `$defs`:
 The document describes the pair, not one type, so its title is always `<request type>.Response`.
 
 `initial` and `update` are the nested forms of the two types ([nested objects](#the-generated-schema): no `$schema`, no
-`title`). The response version is the version of the initial type.
+`title`). The response version is the version of the initial type. `initial` and `update` describe the value, never
+`null`: a nullable initial or update type is written without its nullability.
 
 ## Event contracts
 
@@ -123,18 +124,36 @@ Field schemas:
 | any integer, of any width, signed, unsigned or big | `{"type":"integer"}` |
 | any float, any decimal, any untyped number | `{"type":"number"}` |
 | a boolean | `{"type":"boolean"}` |
-| a timestamp | `{"type":"string","format":"date-time"}` |
+| a timestamp ([below](#timestamps-and-other-time-types)) | `{"type":"string","format":"date-time"}` |
 | a UUID | `{"type":"string","format":"uuid"}` |
 | bytes | `{"type":"string","contentEncoding":"base64"}` |
 | a list or array of X | `{"type":"array","items":X}` |
 | a set of X | `{"type":"array","items":X,"uniqueItems":true}` |
 | a map from string to X | `{"type":"object","additionalProperties":X}` |
-| a string enum | `{"type":"string","enum":[…]}`, the values the codec writes for the constants, in declaration order |
+| a string enum, including an enum of the platform such as a day of the week | `{"type":"string","enum":[…]}`, the values the codec writes for the constants, in declaration order |
 | a nested object | `{"type":"object","properties":…,"required":…}`, with no `$schema` and no `title` |
 | any JSON value | `{}` |
-| nullable X | `{"anyOf":[X,{"type":"null"}]}` |
+| nullable X | `{"anyOf":[X,{"type":"null"}]}` (in Python, `X | None` and `Optional[X]`) |
 | nullable any-JSON | `{"anyOf":[{},{"type":"null"}]}`, and the field is optional |
 | a transparent wrapper of X | the schema of X |
+
+### Timestamps and other time types
+
+A timestamp is the one date-and-time type of each language that the codec writes as an ISO 8601 string:
+
+| Language | Timestamp types |
+|---|---|
+| Kotlin | `java.time.Instant`, `java.time.OffsetDateTime`, `java.time.ZonedDateTime` |
+| Rust | `chrono::DateTime` |
+| Go | `time.Time` |
+| Python | `datetime.datetime`, written in UTC with a trailing `Z` |
+
+A type that a language's own date and time library provides is a timestamp only when it is in this table and the codec
+writes it as a string. In Kotlin, `kotlin.time.Instant` is not: the default codec writes it as an object, so it is
+refused. **Every other date, time, zone, offset or duration type is refused**: local dates and times, zone and offset
+types, and durations, including Python's `date`, `time` and `timedelta`. A duration that is a named wrapper of a number
+(Go's `time.Duration`) is refused too: the refusal wins over the [transparent wrapper](#the-generated-schema) rule. An
+enum that the platform provides for dates and times, for example a day of the week, is an enum, not a time type.
 
 **Maps** have string keys. A map keyed by an enum, an integer or any other non-string type is refused. **Enum values**
 are the wire names the codec writes, not the names in the source: a library encodes each constant with its default
@@ -167,13 +186,29 @@ the table above:
 
 - a recursive type, directly or through a field, a list or a map;
 - an abstract, sealed, union or otherwise polymorphic type (an interface, a sealed hierarchy, a Rust enum with data, a
-  Go interface), because the schema would depend on the value written;
-- durations, and local dates and times without a zone;
+  Go interface, a Python union of several types), because the schema would depend on the value written. A Python
+  `X | None` or `Optional[X]` is not a union in this sense: it is a nullable `X`. Any other Python union is refused;
+- a result wrapper (Kotlin's `kotlin.Result`);
+- every date, time, zone, offset and duration type that is not a [timestamp](#timestamps-and-other-time-types);
 - a map whose keys are not strings;
 - a type of the host platform that is not in the table (a Java class, a Go channel or function).
 
 The error names the type, the dotted path of the field (`address.zip`), the reason, and the location of the
 [override](#overrides) that describes the type instead.
+
+**Which rule applies first.** A library decides the schema of a type by taking the first of these that matches:
+
+1. an entry of the field table (strings, numbers, booleans, timestamps, UUIDs, bytes, any-JSON, no-content);
+2. any other date, time, zone, offset or duration type: refused;
+3. an enum;
+4. an array, set or list, then a map;
+5. any other collection type: refused;
+6. a polymorphic type (abstract, sealed, union, interface): refused;
+7. a type of the host platform that is not in the table: refused;
+8. an object, from its constructor or declared fields.
+
+A transparent wrapper is unwrapped before this list is applied, except where a refusal above names the wrapper itself
+(a duration).
 
 ## The golden schema
 
@@ -245,6 +280,16 @@ every [version](#versions) and to the [conflict between two handlers of one even
 - **Shape.** One JSON value, an object, with no content after it and no repeated key in an object.
 - **Depth.** At most 100 levels, counting each `{` and `[` outside strings, with the root object at level 1. A
   bracket inside a string does not count.
+
+A library checks an [override](#overrides) in this order, and the first failure is reported with the type name:
+
+1. a byte order mark at the start is refused;
+2. the bytes must be valid UTF-8;
+3. the size is measured on the raw bytes;
+4. the first character that is not white space must be `{`;
+5. the depth is counted by scanning the brackets outside strings;
+6. the document is parsed strictly: no repeated key, no content after the value;
+7. the document is sent unchanged, byte for byte.
 
 ## Request headers
 
