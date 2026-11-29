@@ -2,21 +2,21 @@
 title: "Python quick start"
 ---
 
-The Python library is pre-1.0 and at feature level 4 (0.11.0): the API may still change between minor versions. It
+The Python library is pre-1.0 and at feature level 4 (0.12.2): the API may still change between minor versions. It
 needs Python 3.12 or later and Snodra Server 0.8 or later: the hub's schema catalogue is on by default and the library
 declares the contracts it asks for ([Messages](/docs/messaging/python/api/#messages)).
 
 ## Dependencies
 
 ```sh
-pip install snodra-messaging==0.11.0
-pip install snodra-messaging-observability==0.11.0   # optional: OpenTelemetry
+pip install snodra-messaging==0.12.2
+pip install snodra-messaging-observability==0.12.2   # optional: OpenTelemetry
 
 # One event store and one message store, when the service publishes or handles events:
-pip install snodra-messaging-kafka==0.11.0           # Kafka event store
-pip install snodra-messaging-rabbitmq==0.11.0        # RabbitMQ Streams event store
-pip install snodra-messaging-mongo==0.11.0           # MongoDB message store
-pip install snodra-messaging-sql==0.11.0             # SQL message store (PostgreSQL, MySQL)
+pip install snodra-messaging-kafka==0.12.2           # Kafka event store
+pip install snodra-messaging-rabbitmq==0.12.2        # RabbitMQ Streams event store
+pip install snodra-messaging-mongo==0.12.2           # MongoDB message store
+pip install snodra-messaging-sql==0.12.2             # SQL message store (PostgreSQL, MySQL)
 ```
 
 The package is named `snodra`. The core package depends only on `grpcio`, `protobuf` and `cryptography`. Telemetry is a
