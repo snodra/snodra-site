@@ -21,6 +21,9 @@ testImplementation("com.damoreira.snodra:snodra-messaging-test:<version>")
   with deadlines.
 - The hub connection: registration, reconnect, heartbeats, flow control, timeouts, token/JWT/mTLS.
 - Test helpers: an in-memory bus, a fake hub and Testcontainers fixtures.
+- Versioned contracts: `@MessageType(version = n)`, a generated JSON Schema for every handled type and consumed event, and the version
+  headers on every request and event. It declares them to the hub's [schema catalogue](/docs/server/catalog/), which needs **Snodra Server
+  0.8.0 or later** (the catalogue is on by default there, and nothing has to be switched off).
 
 ## Pages
 

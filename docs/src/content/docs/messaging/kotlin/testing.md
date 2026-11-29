@@ -47,6 +47,9 @@ title: "Testing"
   `subscriptionCreditOf(requestId)` and `bufferedUpdatesOf(requestId)` observe it. Processor control:
   `control(instanceId, request)` sends a `ControlRequest` to the instance's session and awaits its `ControlReply` from that
   session, `controlRepliesFrom(instanceId)` lists every reply.
+- Against a real hub, use server **0.8.0 or later** with its catalogue **on** (the default): the library declares its contracts, so a test
+  of your service needs nothing switched off. A test that sends a raw `Register` with type names it makes up must declare a contract for
+  each of them (`HubConnection.register(..., contracts = ...)`), as a catalogue-on hub requires; the in-process hub below judges them the same way.
 - `InProcessHub.catalog` (default `true`, as the real hub's catalogue): the hub judges and keeps contracts like the real one. Every
   type of `command_types`, `query_types` and `shared_query_types` needs exactly one `MessageContract` whose kind, `shared` and
   `subscription` flags agree with the lists, an event contract needs a type and names it once, a schema is a JSON object of at most
@@ -93,8 +96,11 @@ val result = buses.sendBlocking(LogWorkout("legs"))
 ```
 
 The end-to-end test (`TwoServicesEndToEndTest`) starts Kafka, MongoDB, the real hub and two Spring Boot services. It is
-skipped when `snodra-server:dev` (or the image named by `SNODRA_SERVER_IMAGE`) is not present in the local Docker daemon. Build the image from the snodra-server repo:
+skipped when `snodra-server:dev` (or the image named by `SNODRA_SERVER_IMAGE`) is not present in the local Docker daemon. Take the released image (0.8.0 or later) and tag it:
 
 ```bash
-docker build -t snodra-server:dev .
+docker pull snodra/snodra-server:0.8.0
+docker tag snodra/snodra-server:0.8.0 snodra-server:dev
 ```
+
+or build it from the snodra-server repo with `docker build -t snodra-server:dev .`.

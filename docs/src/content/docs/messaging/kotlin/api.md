@@ -247,6 +247,10 @@ drain or a shutdown carries none. The rules (what is generated, titles, versions
   `<request type>.Response.v<n>` next to a reply type that has its own `@MessageType` document, and two resources for one response. A
   class used as a field, a list item or a map value inside another type is generated into that type's document: its own override
   resource does not apply there, `@MessageType` or not; override the type that holds it.
+- **A version nobody serves.** Every request mode carries both version headers (below) and the hub routes only to instances serving that exact
+  `(type, payload version, response version)`. A request for another one fails with `NoHandlerException`, whose `detail` (and message) is the hub's
+  own text naming the live versions: `No handler registered for 'orders.PlaceOrder': no handler for orders.PlaceOrder (payload 1, response 1); live: (payload 2, response 2)`.
+  A rollout is two instances of one service at two versions: each request goes to the one that serves what it names.
 - **Refusals.** A hub answers `INVALID_ARGUMENT` for a missing, extra or disagreeing contract and `FAILED_PRECONDITION` for a contract that
   is live with another schema. Both are registration rejections: no tight loop (one `Register` per backoff cap), the message in
   `HubConnection.lastRejection` and in `HubRegistrationRejectedException`.

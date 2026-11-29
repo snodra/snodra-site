@@ -20,6 +20,10 @@ dependencies {
 }
 ```
 
+The hub is **Snodra Server 0.8.0 or later**: the library declares the contract of every handled type and consumed event to the
+server's [schema catalogue](/docs/server/catalog/), which is on by default, so `SNODRA_SERVER_CATALOG=off` is not needed. A `@MessageType`
+gets `version = 1` unless you say otherwise (`@MessageType("orders.PlaceOrder", version = 2)`); see [Contracts](/docs/messaging/kotlin/api/#contracts).
+
 Every artifact is on Maven Central. The store add-ons are only needed when the service handles
 events, runs sagas or publishes through the outbox; see [Add-ons](/docs/add-ons/).
 

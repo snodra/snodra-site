@@ -439,6 +439,9 @@ PKIX validation rules apply to the hub's certificate (the Rust library uses rust
 The keys under `snodra.messaging.sagas.*`, `deadlines.*` and `external.*` are listed with their meaning in
 [Sagas and deadlines](/docs/messaging/#saga-configuration).
 
+The server must be **0.8.0 or later** (its catalogue is on by default and this library declares its contracts: `SNODRA_SERVER_CATALOG=off` is
+not needed). There is no property for versions, schemas or the headers.
+
 The schema version headers (`snodra-schema-version`, `snodra-response-schema-version` on every request, `snodra-schema-version` on every event)
 need no configuration: they come from `@MessageType(version = n)` and are always sent. A record of another version than the one a processor
 consumes is skipped (`outcome="skipped"` in `snodra_events_consumed_total`), see
