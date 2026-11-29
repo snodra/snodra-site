@@ -32,6 +32,14 @@ The library's unit tests need no Docker and run against an in-process scripted h
 uv run pytest -q
 ```
 
+The scripted hub (`tests/fakehub.py`) judges every `Register` as `snodra-server` does with its
+schema catalogue on: one contract for each listed type and none for another, its kind and flags agreeing with the lists,
+a schema that is a JSON object within 64 KiB and 100 levels, one contract for each event type, and
+`FAILED_PRECONDITION` for a contract that is live with another schema. It keeps the contracts of each instance until its
+next `Register` or the end of its stream, so a test can read what is live (`hub.contracts()`, `hub.event_contracts()`).
+`FakeHub.start(catalogue=False)` ignores contracts, as a hub with the catalogue off does, for a test that scripts raw
+`Register` frames.
+
 The add-on packages are separate packages, each with its own tests:
 
 ```sh

@@ -112,6 +112,11 @@ A message is a dataclass (or Pydantic model) decorated with `@snodra.message_typ
 protocol's wire type name; its payload is JSON by default. Handlers are registered before `start` (or `run`); a
 registration error is raised when registered or checked during startup.
 
+A handler's return annotation is required: it is the response the app declares to the hub for the handler's type
+(`-> None` for no content; a stream handler is annotated `AsyncIterator[Item]`). The message type may also carry
+`version=`, `schema=` and `response_schema=`, and a type whose schema cannot be generated raises `snodra.InvalidContract`
+at `start`, before the app connects; see [the API](/docs/messaging/python/api/#messages).
+
 ## Publish and handle an event
 
 An event is a message type too. Build the service with one event store and one message store, then publish the event

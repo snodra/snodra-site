@@ -12,6 +12,18 @@ every handler registers for and every sender addresses, for example `orders.Plac
 codec, and only a codec that writes the same JSON keeps the services of other languages working. A result type is any
 class, or `None` (which answers `{}`).
 
+`@snodra.message_type("...", version=2, schema=..., response_schema=...)` also declares the message's contract with the
+hub. `version` is a positive integer (1 by default) and a promise about the schema: a changed schema needs a new version.
+`schema` replaces the JSON Schema the library generates from the dataclass with a checked-in one, given as a dict or as the
+path of a JSON file (a relative path is read from the directory of the module that defines the class), and the library
+sends it as written. `response_schema` does the same for the whole response document of a request type whose response
+has no `message_type` name of its own: a handler that answers with `None`, with a list or a plain dataclass, and every
+subscription. A schema the library cannot generate (a recursive type, a union of several types, a date without a time
+zone), one over the hub's limits (64 KiB, 100 levels), a version below 1 and a `response_schema` on a class that is not a
+request type raise `snodra.InvalidContract`, naming the type, before the app connects: at `message_type(...)` for a bad
+version or a bad override, at `app.start()` for the rest. See [Message contracts](/docs/library-authors/contracts/) for
+the rules.
+
 ## Handlers
 
 `@app.command_handler`, `@app.query_handler`, `@app.stream_handler` and `app.subscription_handler` register a handler for
@@ -23,6 +35,19 @@ a type on the `snodra.App`. Handlers are registered before `app.start()` (or `ru
 - Handler code must never block the event loop: run blocking synchronous work in `asyncio.to_thread`.
 - An unhandled exception in a handler is caught and answered as `HANDLER_ERROR` with a safe message.
 - `max_concurrent` handlers run at once; further requests wait at the hub.
+
+### The return annotation
+
+A handler's return annotation is required: it declares the response in the contract the app registers for the handler's
+type, and a handler without one raises `TypeError`, naming it, when it is registered.
+
+- A command or query handler is annotated with its reply type. `-> None` means no content (it answers `{}`).
+- A stream handler is annotated with the type of its items: `AsyncIterator[T]`, `AsyncGenerator[T, None]` or
+  `AsyncIterable[T]`.
+- A subscription handler is annotated with the initial result's type, and `update=` names the class of the updates.
+- The annotation is resolved when the app starts, in the module that defines the handler, so every name in it must be
+  defined at module level (a class defined inside a function does not resolve). An annotation that cannot be resolved
+  raises `snodra.InvalidContract`.
 
 ### Handler errors
 
@@ -119,9 +144,10 @@ time budget.
 | subscription | `subscribe` | `app.subscription_handler` | an initial result, then updates until it is closed |
 
 ```python
-# Serving a stream: an async generator whose yielded items go out under the caller's credit.
+# Serving a stream: an async generator whose yielded items go out under the caller's credit. Its annotation is the
+# type of the items (from collections.abc import AsyncIterator).
 @app.stream_handler
-async def list_orders(q: ListOrders):
+async def list_orders(q: ListOrders) -> AsyncIterator[OrderReceipt]:
     for r in [OrderReceipt("o-1", 1250), OrderReceipt("o-2", 80)]:
         yield r
 
