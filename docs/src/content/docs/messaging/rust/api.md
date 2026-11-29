@@ -14,6 +14,17 @@ title: "API"
   it like `Timeout`). An unknown code reads as `RemoteHandler`. A handler's
   `Err` becomes `HANDLER_ERROR` unless it is `Unauthenticated`/`AccessDenied`/`InvalidMessage`; a panic
   becomes `HANDLER_ERROR "handler panicked"`, never a dropped stream.
+- **Version headers.** Every request carries `snodra-schema-version` (the `VERSION` of the request type) and
+  `snodra-response-schema-version` (the version of the answer the call expects: the reply type of `send_command` and
+  `send_query`, the item type of `stream`, the initial type of `subscribe`; a reply that is a message type, also
+  inside `Option`, `Box`, `Arc` or `Rc`, gives its own version, any other reply is 1), always explicit, also for
+  version 1. This holds for every mode (unary, scatter-gather, streaming, subscription), for a call answered in-process,
+  whose handler sees both in `MessageContext.headers`, and for the saga relay, which sends the versions the saga
+  recorded with the command (an old entry without them reads as 1). The hub routes only to an instance that serves
+  exactly that contract ([Message contracts](/docs/library-authors/contracts/)). The two names are reserved:
+  `SendOptions::headers` with either, in any letter case (`Snodra-Schema-Version` too), fails with `InvalidMessage`
+  before anything is sent, and nothing is overwritten silently. The contract's response version and the header come
+  from one function (`snodra_messaging::schema::response_version`), so they never disagree.
 - **Guards**: an anonymous caller is refused with `UNAUTHENTICATED` before the payload is decoded; the guard's rule
   runs once the payload is decoded, so a caller it refuses gets `PERMISSION_DENIED` and a payload that does not
   decode is `INVALID_REQUEST` for any authenticated caller, also one with the wrong role. A guard
@@ -542,6 +553,18 @@ let app = SnodraMessaging::builder(config).await?
   naming the handler (`event handler for <type>: processor name ...`).
 - **One event type in several processors**: each gets every record and handles it in its own
   transaction with its own marker; a failure in one does not touch the other.
+- **Event versions.** Every published event carries `snodra-schema-version`, the `VERSION` of its type, always
+  explicit (`event_store::headers::SCHEMA_VERSION`; not one of the seven in `headers::ALL`), a saga-published event
+  included. A record of a type the processor handles whose header names **another version** than the one its handlers
+  declare is skipped and acknowledged, like a type nobody handles: no handler runs, it is never retried and never a
+  dead letter, the processor's position advances, and it counts as `skipped` in `snodra.events.consumed`, so a newer
+  publisher and an older consumer coexist. Each skipped record is logged at debug; the first skip of each
+  (processor, type, version) is logged once at info, for at most 1,024 distinct ones per instance (then one line says
+  further first skips are not reported). The saga stage applies the same rule to its events. An absent header reads as
+  version 1, and a value that is not a version (`[1-9][0-9]*` that fits 32 bits) makes the record invalid (an `INVALID`
+  letter). Partner topics and the webhook ingress put the version of the type the record is translated into on the
+  event, whatever header the partner sent; a webhook event of another version is acknowledged, not handled, and
+  logged at info at most once a minute per source, type and version.
 - **A processor starts only when it has handlers** (`default` also when only sagas run there) and
   `SNODRA_CONSUMER_ENABLED` is not `false`. Attempts and back-off are the shared consumer settings.
 - **Other entry points** (partner topics, the webhook ingress, the relay's `SagaCommandFailed`
@@ -683,6 +706,11 @@ SnodraMessaging::builder(config).await?
   normal. A replayed record whose key has a parked letter is parked `SEQUENCED` as usual; a reset
   never touches the dead letters. A record parked while it was replayed keeps that in its letter
   (`replay: true`): its retry runs stage 1 without the `disallow_replay` handlers too.
+- **A replay applies the version rule.** A replay reads the old records again, and each of them is checked as any
+  record is: after a type changed version, a replay or a reset **skips the records of the older version**
+  (acknowledged, counted as skipped, their handlers not run). A service consumes one version of an event type, so to
+  migrate either publish the changed shape under a new event type name and consume that, or finish consuming the
+  older records before the new version is deployed.
 - **Markers carry a position.** Every marker the Kafka consumer (or a dead letter's retry) writes
   in `processed_events` has `processor`, `topic`, `partition` (Int32) and `offset` (Int64); a
   replay deletes exactly `{processor, topic, partition, offset in [from, until)}`. Markers

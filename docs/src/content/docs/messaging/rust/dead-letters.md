@@ -49,6 +49,7 @@ match letters.retry("projections:snodra.events:1:42").await? {
     RetryResult::Retried | RetryResult::Duplicate => {}                    // deleted
     RetryResult::Failed(message) => {}                                     // attempts + 1, kept
     RetryResult::Blocked(head_id) => {}                                    // retry or discard the head first
+    RetryResult::Skipped { .. } => {}                                      // another version of its type: deleted
     RetryResult::NotRetriable | RetryResult::NotFound => {}                // INVALID / no such letter
 }
 let all = letters.retry_all("projections").await?;                         // RetryAllResult { retried, failed, blocked, skipped }
@@ -64,12 +65,18 @@ let gone = letters.discard("projections:snodra.events:1:43").await?;       // tr
   failure leaves the letter (updated: `attempts + 1`, `error`, `lastAttemptAt`, reason
   `HANDLER_FAILED`, no `blockedBy`) and a crash can neither handle it twice nor handle it and keep
   it. One attempt per call, no back-off; the sagas are not re-run (they saw the record when it was
-  parked). A marker that exists already is `Duplicate` (the letter is deleted). A letter whose type
+  parked). A marker that exists already is `Duplicate` (the letter is deleted). A letter whose
+  `snodra-schema-version` header names another version of its type than the processor consumes is
+  not handled: it is deleted and the result is `Skipped { letter_version, consumed_version }` (the
+  hub's control reply says `Skipped`, with the detail `letter is version X, the processor consumes
+  version Y`), as the consumer skips such a record; a header that is not a version is
+  `NotRetriable`, and an absent one reads as 1. A letter whose type
   no handler of the processor handles any more is `Failed("no handler for <type> in processor
   <name>")`.
 - **`retry_all`** goes per key in offset order (keys in their head letters' `parkedAt` order), a
   key stopping at its first failure (its later letters count as `blocked`), then the keyless
-  letters in `parkedAt` order; INVALID letters are `skipped`.
+  letters in `parkedAt` order; INVALID letters, letters gone meanwhile and letters of another
+  version are `skipped`.
 - **`discard`** deletes a letter; discarding a key's head unblocks its next letter.
 
 The document (the same from both libraries, contract fixtures in
