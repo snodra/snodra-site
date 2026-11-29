@@ -738,6 +738,11 @@ order under the lease; a slow send holds only its own saga, not the polling pass
 - **An event entry** is appended to the ordinary outbox and marked sent in one transaction, with a fresh event id, the
   entry's key, the recording message's correlation id, a valid trace and the `snodra-schema-version` the saga recorded. An event the outbox refuses is given up at
   once as `INVALID`, with no notice, and the later entries go on.
+- **The recorded versions are read one by one.** Each version header of a stored entry is read on its own: an **absent**
+  one (an entry stored before versions were recorded) reads as version 1, so a stored `3` with no response version is
+  sent as 3 and 1; one that is **present and no version** (not `[1-9][0-9]*` within an unsigned 32-bit integer) makes the
+  entry invalid, never version 1: an event entry is given up as `INVALID` with no notice, a command is never sent and is
+  given up as `INVALID` with its notice, and the later entries go on.
 - **A command entry** is sent by its wire type with its stored JSON, routing key, `idempotency-key`
   (`<sagaId>:<seq>`), `saga-id`, the recording message's correlation id and traceparent, the two schema version headers
   the saga recorded with the command, and **no authorization** or caller identity. The sender uses `retry=False`: the relay owns every retry. A local handler is preferred unless
