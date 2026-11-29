@@ -667,13 +667,14 @@ headers and the correlation id of the message that scheduled it.
 | `Associate(key, value)`, `RemoveAssociation(key, value)` | Add or remove an association. Removing the start association frees the start key. |
 | `End()` | Ends the instance after the handler returns and cancels its scheduled deadlines. |
 | `Send(command, routingKey)`, `Publish(event, key)` | **Record** a command or event in the saga's transaction, sent after the commit, in order. `Publish` also refuses at record time an event the outbox could never hold. |
-| `SendReply[R](saga, command, routingKey)` | `Send` for a command whose reply the caller names as `R`. |
+| `SendReply[R](saga, command, routingKey)` | `Send` for a command whose reply the caller names as `R`; the `R` decides the response version. |
 | `Schedule(after, name, payload)`, `ScheduleAt(at, name, payload)` | Record a deadline; both return its id. The payload is JSON with its type name. |
 | `CancelDeadline(id)`, `CancelDeadlines(name)` | Cancel a deadline, or every scheduled deadline of that name. |
 
-A recorded command keeps the two version headers it will be sent with (the version of its type, and the response
-version of its handler when this instance handles it, else the one of the `R` of `SendReply`, else 1); the relay sends
-them unchanged, also after a restart. A recorded event keeps its `snodra-schema-version`, which the relay publishes.
+A recorded command keeps the two version headers it will be sent with: the version of its type, and the response
+version, which is the one of the `R` of `SendReply` when given, else the one of this instance's handler of the command,
+else 1. The relay sends them unchanged, also after a restart. A recorded event keeps its `snodra-schema-version`, which
+the relay publishes.
 
 A handling records at most 999 messages. Nothing is sent or published while the handler runs. The package-level
 `Send`, `Query` and `Publish` are refused with an error naming `SagaContext` while a saga handler runs; use the
