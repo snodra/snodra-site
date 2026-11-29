@@ -8,13 +8,13 @@ through a Snodra hub: the library keeps the hub streams, permits, retries, timeo
 consumers and the saga runtime, and you write async functions.
 
 ```sh
-pip install snodra-messaging==0.8.0
+pip install snodra-messaging==0.10.0
 ```
 
-**Status: pre-1.0, feature level 4 (0.8.0).** The library implements levels 1 to 4 of the protocol: it passes all 33
+**Status: pre-1.0, feature level 4 (0.10.0).** The library implements levels 1 to 4 of the protocol: it passes all 33
 checks of the [conformance runner](/docs/tools/conformance-runner/) through `examples/conformance-service`, the
 event-store and message-store kits through its add-on packages (including the eleven level-4 store checks and all 28
-message-store checks), and the level-4 saga and external-call rules in its own tests. The current release is 0.8.0, for
+message-store checks), and the level-4 saga and external-call rules in its own tests. The current release is 0.10.0, for
 the core, `snodra-messaging-observability` and every
 add-on package; the six distributions are on
 [PyPI](https://pypi.org/project/snodra-messaging/) and the GitHub release carries 12 assets. All are pre-1.0, so the API
@@ -79,10 +79,10 @@ only, and a panic in an adapter is settled as an unknown outcome.
 
 | Add-on | Package |
 |---|---|
-| Kafka event store | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka==0.8.0`) |
-| RabbitMQ Streams event store | `snodra-messaging-rabbitmq` (`pip install snodra-messaging-rabbitmq==0.8.0`) |
-| MongoDB message store | `snodra-messaging-mongo` (`pip install snodra-messaging-mongo==0.8.0`) |
-| SQL message store (PostgreSQL, MySQL) | `snodra-messaging-sql` (`pip install snodra-messaging-sql==0.8.0`) |
+| Kafka event store | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka==0.10.0`) |
+| RabbitMQ Streams event store | `snodra-messaging-rabbitmq` (`pip install snodra-messaging-rabbitmq==0.10.0`) |
+| MongoDB message store | `snodra-messaging-mongo` (`pip install snodra-messaging-mongo==0.10.0`) |
+| SQL message store (PostgreSQL, MySQL) | `snodra-messaging-sql` (`pip install snodra-messaging-sql==0.10.0`) |
 
 A service needs one event store and one message store, passed to `snodra.App` with `event_store=` and `store=`. The
 [add-ons pages](/docs/add-ons/) describe the artifacts, the settings, the guarantees and the capabilities of each.

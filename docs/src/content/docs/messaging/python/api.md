@@ -2,7 +2,7 @@
 title: "API"
 ---
 
-The package is `snodra`, installed via `pip install snodra-messaging==0.8.0`. This page is the tour of the API.
+The package is `snodra`, installed via `pip install snodra-messaging==0.10.0`. This page is the tour of the API.
 
 ## Messages
 
@@ -101,7 +101,7 @@ The options of a call:
 | `timeout` | this call's timeout in seconds, sent as `Request.timeout_ms`; wins over `default_timeout`; with none, the hub applies the type's own timeout or its default |
 | `routing_key` | commands of one type with the same key go to the same instance of the owning service, typically the aggregate id; queries, streams and gathers ignore it |
 | `priority` | the request's priority (an integer), higher first while the target's queue at the hub is not empty; wins over `priorities` |
-| `headers` | adds headers, which the handler sees in `MessageInfo.headers`; the names the library sets itself (`authorization`, `traceparent`, `tracestate`, `correlationId`, `correlation-id`, in any letter case) raise `ReservedHeader` |
+| `headers` | adds headers, which the handler sees in `MessageInfo.headers`; the names the library sets itself (`authorization`, `traceparent`, `tracestate`, `correlationId`, `correlation-id`, `snodra-schema-version`, `snodra-response-schema-version`, in any letter case) raise `ReservedHeader` |
 | `retry` | this call's retry policy (`RetryPolicy(...)` or `False` for no retry); wins over `default_retry` |
 | `initial_credit` | the credit window of a `stream` or `subscribe` (default 64) |
 | `max_results` | ends a `gather` after `n` successful parts, a `stream` after `n` items, a `subscribe` after `n` updates |
@@ -112,6 +112,21 @@ its trace context. Outside a handler it carries a new correlation id.
 While no hub can take a request (none connected yet, a hub restarting), the call waits for one within its timeout (5 s
 without one), and only then fails with `NeverSent`. One deadline bounds the call: a request moved to another hub sends
 its full timeout again, and no new hub is tried once that deadline has passed.
+
+### Version headers
+
+Every request the library sends carries two headers, **always explicit** (also for version 1), taken from the message
+class: `snodra-schema-version` (the `version` of the request type) and `snodra-response-schema-version` (the version of
+the response the call expects: the `result` of `send`, `query` and `gather`, the item of `stream`, the initial type of
+`subscribe`; 1 for a response that is a list, `None` or a plain dataclass, and the version of `R` for `R | None`). They
+are on the request in every mode (unary, scatter-gather, stream, subscription) and on the in-process path, where the
+handler's `MessageInfo.headers` holds them. A `send` that names no `result` expects what this instance's handler of the
+command answers, else version 1. The hub routes a request only to an instance that serves exactly that contract
+([Message contracts](/docs/library-authors/contracts/)), and the response version is the one the handler's return
+annotation declares, so a caller and a handler that name the same reply type always agree.
+
+The two names are **reserved**: `headers={"Snodra-Schema-Version": "2"}`, in any letter case, raises `ReservedHeader`
+before anything is sent, on every call and on the in-process path alike.
 
 ### Requests answered in-process
 
@@ -263,7 +278,7 @@ app = snodra.App(
 ```
 
 ```sh
-pip install snodra-messaging-observability==0.8.0
+pip install snodra-messaging-observability==0.10.0
 ```
 
 One `Observability` serves one `App`. The metrics have the names and labels of the Kotlin, Rust and Go libraries, so
@@ -298,8 +313,8 @@ payload that is not a JSON object, or that is invalid, raises `InvalidMessage` a
 
 ### Event headers
 
-Every published event carries the first six headers; `traceparent` is added when the work that published it carries a
-trace context. `publish` stores the correlation id, the user id and the trace context in the outbox; the relay adds
+Every published event carries the first six headers and `snodra-schema-version`; `traceparent` is added when the work
+that published it carries a trace context. `publish` stores the correlation id, the user id and the trace context in the outbox; the relay adds
 the type, id, timestamp and source from the entry, so a store never holds a stale copy of them.
 
 | Header | Content |
@@ -311,8 +326,9 @@ the type, id, timestamp and source from the entry, so a store never holds a stal
 | `source` | the publishing service's name, not the event store's source |
 | `userId` | the acting user's id: the verified caller's subject, or the userId of the event being handled; empty for a system event. A token never crosses into an event |
 | `traceparent` | the W3C trace context of the work that published it, when that work carries one |
+| `snodra-schema-version` | the `version` of the event type, always explicit (`EventHeaders.SCHEMA_VERSION`); an event a saga publishes carries the version recorded with it |
 
-`snodra.EventHeaders` lists the seven names in order. Outside any handling an event has no traceparent and its
+`snodra.EventHeaders.ALL` lists the seven names in order; `SCHEMA_VERSION` is not one of them. Outside any handling an event has no traceparent and its
 correlation id is a fresh UUID.
 
 ### The outbox and the relay
@@ -360,6 +376,21 @@ it is published or logged like any other exhausted record. A handler that fails 
 `SNODRA_CONSUMER_MAX_ATTEMPTS` times (5 by default), the first included, one second apart; after that the record
 becomes a dead letter, according to [`dead_letter_mode`](#dead-letters). A subscription that fails is reopened after
 1 s, doubling up to 30 s, and the wait starts over after a delivery or a subscription that lived 30 s.
+
+### Event versions
+
+A processor consumes **one version** of an event type: the `version` of the event class its handlers take (the class of
+its sagas, in `default`). Two handlers of one type in one processor with different versions raise
+`snodra.InvalidContract` when the second is registered, naming both. After the interest check, a record whose
+`snodra-schema-version` header names **another version** is acknowledged and skipped, before its payload is read: it is
+counted by the processor (`consumer.skipped_total`), never retried and never dead-lettered, and the position advances,
+so a newer publisher and an older consumer coexist. Each skipped record is logged at debug, and the first skip of a
+processor, type and version at info. An **absent** header reads as version 1. A **malformed** one (not `[1-9][0-9]*`
+within an unsigned 32-bit integer) is an `INVALID` record, parked like any other. The order is: the type, the interest,
+the version, then the payload.
+
+An event an external source or a webhook ingress takes in carries the version of the class it is translated into,
+whatever header the partner sent.
 
 An event handler has no caller: `current_caller()` is `None` (an event carries a user id, never a token).
 `current_message()` returns the event's id, type, correlation id and headers. What the handler publishes carries that
@@ -455,6 +486,11 @@ The state lives in the message store's `processor_control` state (the `snodra_pr
 `ProcessorControlState`, `ControlOperation` and `Locked` are its values; every write is a write of its own, outside any
 transaction.
 
+A replay reads the old records again, and the [version rule](#event-versions) applies to each of them: after a type
+changed version, a replay or a reset skips the records of the older version (acknowledged, counted as skipped, their
+handlers not run). To keep consuming them, migrate with a new type name, or keep a handler of the old version in a
+processor of its own (one processor consumes one version of a type).
+
 1. **Prepare.** `reset_prepare` takes the processor's lock for the operation id until the requested lease (at least
    1 s) and leaves the subscription: the consumer finishes the record in hand and stops reading, and the status reads
    `PROCESSOR_STOPPED` with `operation_id`. Preparing the same operation again renews its lease; another operation
@@ -536,8 +572,10 @@ The three reasons, per processor and stage 1 only:
 - `DeadLetterReason.SEQUENCED`: the record's key has an earlier letter in this processor; it is parked without running
   the handlers, and `blocked_by` names the key's head letter. A record without a key is never sequenced. It blocks its
   key.
-- `DeadLetterReason.INVALID`: no `type` header, or a value that is not a JSON object for a type the processor handles.
-  It blocks nothing and can only be discarded. A type no handler of the processor knows is skipped, not a letter.
+- `DeadLetterReason.INVALID`: no `type` header, a value that is not a JSON object for a type the processor handles, or a
+  `snodra-schema-version` header that is not a version. It blocks nothing and can only be discarded. A type no handler
+  of the processor knows, and a record of another version of a type it handles ([Event versions](#event-versions)), is
+  skipped, not a letter.
 
 A letter's id is `letter_id(processor, source, segment, position)`, that is
 `<processor>:<source>:<segment>:<position>` (`<processor>:<topic>:<partition>:<offset>` on Kafka), so a redelivered
@@ -561,11 +599,12 @@ every one is refused `INVALID` ("there is nothing to list, retry or discard").
   marker, and the letter's deletion is in the same transaction, so a failure keeps the letter (`attempts + 1`, the new
   error and last attempt, reason `HANDLER_FAILED`) and a crash can neither handle it twice nor handle it and keep it.
   The outcome is `Retried`, `Duplicate` (a marker existed already: the letter is deleted), `Failed`, `Blocked` (the
-  key's earlier letter must go first; the detail names it), `NotRetriable` (`INVALID` or no event type) or `NotFound`.
-  No back-off; the sagas are not re-run.
+  key's earlier letter must go first; the detail names it), `Skipped`, `NotRetriable` (`INVALID`, no event type, or a `snodra-schema-version` that is not a version) or `NotFound`. A letter
+  whose record names another version of its type than the processor consumes is deleted without running a handler,
+  counted as skipped, and answers `Skipped` with a detail that names both versions (`skipped: the letter is version 9 of orders.OrderPlaced, the processor consumes version 2`). No back-off; the sagas are not re-run.
 - `dead_letter_retry_all` goes per key in position order, keys by their head letter's `parked_at_ms`, a key stopping at
   its first failure (its later letters count as `blocked`), then the keyless letters by `parked_at_ms`; `INVALID`
-  letters are `skipped`. It answers the counts `retried`, `failed`, `blocked` and `skipped`.
+  letters and letters of another version are `skipped`. It answers the counts `retried`, `failed`, `blocked` and `skipped`.
 - `dead_letter_discard` deletes a letter (`NOT_FOUND` when it is gone); discarding a key's head unblocks its next
   letter. A letter that expires unblocks its key too.
 
@@ -646,7 +685,7 @@ and names the saga.
 | `associations`, `ended`, `dispatch`, `deadline_ops` | What the handling has recorded so far (read-only views). |
 | `associate_with(key, value)`, `remove_association_with(key, value)` | Add or remove an association. Removing the start association frees the start key. |
 | `end()` | Ends the instance after the handler returns and cancels its scheduled deadlines. |
-| `send(command, routing_key=None)`, `publish(event, key=None)` | **Record** a command or event in the saga's transaction, sent after the commit, in order. `publish` only encodes here: an event the outbox refuses is given up by the relay as `INVALID`, with no notice, and the later entries go on. |
+| `send(command, routing_key=None, *, reply=None)`, `publish(event, key=None)` | **Record** a command or event in the saga's transaction, sent after the commit, in order. A command is recorded with its two schema versions: the version of its type, and the response version of `reply` (the class its reply is read as, never read by the saga), else of this instance's handler of the command, else 1; the relay sends exactly these, also after a restart. Name `reply=` for a command another service handles whose reply is a versioned message. An event is recorded with its type's version and published with it. `publish` only encodes here: an event the outbox refuses is given up by the relay as `INVALID`, with no notice, and the later entries go on. |
 | `schedule(after, name, payload=None, *, at=None)` | Record a deadline after a number of seconds, a `timedelta` or an instant, or `at=` an instant; returns its id. The payload is JSON with its type name. |
 | `cancel_deadline(id)`, `cancel(id)`, `cancel_deadlines(name)`, `cancel_all(name)` | Cancel a deadline, or every scheduled deadline of that name. |
 
@@ -685,11 +724,11 @@ Every instance runs the relay. It polls every 200 ms: it reads the sagas with a 
 order under the lease; a slow send holds only its own saga, not the polling pass.
 
 - **An event entry** is appended to the ordinary outbox and marked sent in one transaction, with a fresh event id, the
-  entry's key, the recording message's correlation id and a valid trace. An event the outbox refuses is given up at
+  entry's key, the recording message's correlation id, a valid trace and the `snodra-schema-version` the saga recorded. An event the outbox refuses is given up at
   once as `INVALID`, with no notice, and the later entries go on.
 - **A command entry** is sent by its wire type with its stored JSON, routing key, `idempotency-key`
-  (`<sagaId>:<seq>`), `saga-id`, the recording message's correlation id and traceparent, and **no authorization** or
-  caller identity. The sender uses `retry=False`: the relay owns every retry. A local handler is preferred unless
+  (`<sagaId>:<seq>`), `saga-id`, the recording message's correlation id and traceparent, the two schema version headers
+  the saga recorded with the command, and **no authorization** or caller identity. The sender uses `retry=False`: the relay owns every retry. A local handler is preferred unless
   `always_route_through_hub` is on; a command with no local handler and no configured hub is `NO_HANDLER` at once.
 - **At least once.** An entry is marked sent after its reply. A crash in between sends it again with the same
   idempotency key, so every handler of a command a saga sends must be idempotent by `idempotency-key`.
