@@ -69,7 +69,7 @@ the old one) all the same.
 the message names). A `Register` whose **instance id is held by a session of another service** is
 also `PERMISSION_DENIED` (`instance id 0190abcd belongs to another service`); the hub refuses that in
 `permissive` mode too, and the holder keeps its session, so give every instance a unique id (the
-default is a random UUID). Like `ALREADY_EXISTS` and `INVALID_ARGUMENT` before (and `FAILED_PRECONDITION`, once the library declares contracts), these are registration
+default is a random UUID). Like `ALREADY_EXISTS`, `INVALID_ARGUMENT` and `FAILED_PRECONDITION` (a message contract that is live with another schema: the hub's message names the type and the versions, and a changed schema needs a new version), these are registration
 rejections, not outages:
 
 - `HubConnection::last_rejection()` holds the hub's message (until a stream registers, which clears
