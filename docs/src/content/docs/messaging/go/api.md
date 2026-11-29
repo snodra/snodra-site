@@ -369,7 +369,8 @@ instead of handled twice. An event type the processor has no handler for is ackn
 
 A record of a type the processor handles whose `snodra-schema-version` names another version than the handlers'
 `MessageVersion` is skipped the same way: acknowledged, never retried and never parked, with the processor's position
-advancing, so a newer publisher and an older consumer coexist. The saga stage applies the same rule to its events. An
+advancing, so a newer publisher and an older consumer coexist. Skips are counted by the processor; each record is
+logged at debug, and the first skip of a (type, version) at info. The saga stage applies the same rule to its events. An
 absent header reads as version 1. A value that is not a version (`[1-9][0-9]*` in an unsigned 32-bit range) makes the
 record invalid, like the next case.
 
@@ -508,7 +509,11 @@ and an add-on's `SubscriptionAdmin.Plan` returns one `ReplayRange` per segment i
 **Ranges and replay.** A `ReplayRange{Source, Segment, From, Until}` means the records of `Segment` at positions
 `From` (inclusive) to `Until` (exclusive) are a replay; `From` is the target, `Until` the subscription's committed
 position before the reset (empty when it had none). Only a range with `Until` set and `From` before it replays
-anything; `latest` makes none. In a replay the processor's handlers run again except those registered with
+anything; `latest` makes none. A replay reads the old records again, and the [version rule](#event-handlers) applies to
+each of them: after a type changed version, a replay or a reset skips the records of the older version (acknowledged,
+counted as skipped, their handlers not run). To keep consuming them, migrate with a new type name, or keep a handler
+of the old version in a processor of its own (one processor consumes one version of a type). In a replay the
+processor's handlers run again except those registered with
 `DisallowReplay()`, the stage-1 marker is still recorded (and the record acknowledged), and the sagas are never run.
 The range closes once the committed position of a segment this instance holds (or its next
 position while nothing is committed) reaches its `Until`: the instance removes it from the state, and the status stops
@@ -580,11 +585,13 @@ every one is refused `INVALID` ("there is nothing to list, retry or discard").
   marker, and the letter's deletion is in the same transaction, so a failure keeps the letter (`Attempts + 1`, the new
   `Error` and `LastAttemptAt`, reason `HANDLER_FAILED`) and a crash can neither handle it twice nor handle it and keep
   it. The outcome is `Retried`, `Duplicate` (a marker existed already: the letter is deleted), `Failed`, `Blocked`
-  (the key's earlier letter must go first; the detail names it), `NotRetriable` (`INVALID` or no event type) or
-  `NotFound`. No back-off; the sagas are not re-run.
+  (the key's earlier letter must go first; the detail names it), `NotRetriable` (`INVALID`, no event type, or a
+  `snodra-schema-version` that is not a version) or `NotFound`. A letter whose record names another version of its type
+  than the processor consumes is deleted without running a handler, counted as skipped, and answers `Duplicate` with a
+  detail beginning `skipped:`. No back-off; the sagas are not re-run.
 - `dead_letter_retry_all` goes per key in position order, keys by their head letter's `ParkedAt`, a key stopping at its
-  first failure (its later letters count as `blocked`), then the keyless letters by `ParkedAt`; `INVALID` letters are
-  `skipped`. It answers the counts `retried`, `failed`, `blocked` and `skipped`.
+  first failure (its later letters count as `blocked`), then the keyless letters by `ParkedAt`; `INVALID` letters and letters of another
+  version are `skipped`. It answers the counts `retried`, `failed`, `blocked` and `skipped`.
 - `dead_letter_discard` deletes a letter (`NOT_FOUND` when it is gone); discarding a key's head unblocks its next
   letter. A letter that expires unblocks its key too.
 
