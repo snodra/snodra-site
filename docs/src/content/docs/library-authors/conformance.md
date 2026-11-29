@@ -114,8 +114,11 @@ parts of the level-1 rules cannot be observed from outside a library, and stay w
   library's own tests.
 - `L1-CONTRACTS`: that the schemas a library generates describe its types (the golden documents of
   [the contracts page](/docs/library-authors/contracts/#the-golden-schema)) and that its checked-in schemas are sent
-  as written: the runner checks that each contract is well formed, within the limits, and one per type, and the
-  hub's catalogue shows it (`L1-CATALOGUE`), not what the schema says. The libraries' own tests assert the documents.
+  as written: for the conformance types the runner checks that each contract is well formed, within the limits, one
+  per type, marked as an override and equal to the type's
+  [shared schema](https://github.com/snodra/snodra-conformance/blob/main/docs/contract.md#shared-schemas), and the
+  hub's catalogue shows it (`L1-CATALOGUE`). Whether a library's generator produces the right document for an
+  application's own types stays with the library's own tests.
 - `L1-HANDSHAKE-ACK`: never waiting on the ack of a later `Register` (the conformance service registers no handler after
   start).
 - `L1-NEVER-SENT` and `L1-HUB-FAILOVER`: a request still in the library's own outbound buffer when its stream breaks
