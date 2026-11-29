@@ -24,7 +24,8 @@ between minor versions. It needs Go 1.26 or later.
 
 - Typed handlers: `HandleCommand`, `HandleQuery`, `HandleStream`, `HandleSubscription` and `HandleEvent`, with guards
   (`RequireAuthenticated`, `RequireRole`, `RequireCaller`).
-- Sending: `Send` and `Query`, with per-call timeout, routing key, priority, headers and an opt-in retry policy.
+- Sending: `Send` and `Query`, with per-call timeout, routing key, priority, headers and an opt-in retry policy. Every request and published event carries its message type's
+  version (`MessageVersion`), and a consumer skips an event of another version.
 - Every query mode: point, scatter-gather (`Gather`), streaming (`Stream`) and subscription (`Subscribe`); streams and
   subscription updates are `iter.Seq2[T, error]`.
 - Events: `Publish` appends the event to the service's outbox in the transaction the context carries, and the relay in

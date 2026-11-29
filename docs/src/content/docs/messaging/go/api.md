@@ -84,10 +84,17 @@ The options of a call (`SendOption`):
 | `Timeout(d)` | this call's timeout, sent as `Request.timeout_ms`; wins over `DefaultTimeout`; a context deadline that comes sooner is the timeout instead; with none, the hub applies the type's own timeout or its default |
 | `RoutingKey(key)` | commands of one type with the same key go to the same instance of the owning service, typically the aggregate id; queries, streams and gathers ignore it |
 | `Priority(p)` | the request's priority, higher first while the target's queue at the hub is not empty; wins over `Priorities` |
-| `Header(name, value)` | adds a header, which the handler sees in `MessageInfo.Headers`; the names the library sets itself (`authorization`, `traceparent`, `tracestate`, `correlationId`, `correlation-id`, in any letter case) fail with `ErrReservedHeader` |
+| `Header(name, value)` | adds a header, which the handler sees in `MessageInfo.Headers`; the names the library sets itself (`authorization`, `traceparent`, `tracestate`, `correlationId`, `correlation-id`, `snodra-schema-version`, `snodra-response-schema-version`, in any letter case) fail with `ErrReservedHeader` |
 | `Retry(policy)`, `NoRetry()` | this call's retry policy; wins over `DefaultRetry` |
 | `InitialCredit(n)` | the credit window of a `Stream` or `Subscribe` (default 64) |
 | `MaxResults(n)` | ends a `Gather` after `n` successful parts, a `Stream` after `n` items, a `Subscribe` after `n` updates |
+
+Every request carries both version headers, always explicit, also for version 1: `snodra-schema-version` is the
+`MessageVersion` of the request type, and `snodra-response-schema-version` the version of the answer the call expects
+(the `R` of `Send`, `Query` and `Gather`, the item type of `Stream`, the initial type of `Subscribe`; 1 when that type
+is not a message with a `MessageVersion`). This holds for every mode and for a call answered in-process, whose handler
+sees both in `MessageInfo.Headers`. The hub routes only to an instance that serves exactly that contract
+([Message contracts](/docs/library-authors/contracts/)).
 
 A request sent while a handler runs (with the handler's context, or one derived from it) carries that request's
 correlation id, its caller's token (see `ForwardJWT`) and its trace context. Outside a handler it carries a new
@@ -302,8 +309,8 @@ integers do not fit in a signed 64-bit integer, fails with `ErrInvalid` and noth
 
 ### Event headers
 
-Every published event carries the first six headers; `traceparent` is added when the work that published it carries a
-trace context. `Publish` stores the correlation id, the user id and the trace context in the outbox; the relay adds
+Every published event carries the first six headers and `snodra-schema-version`; `traceparent` is added when the work
+that published it carries a trace context. `Publish` stores the correlation id, the user id and the trace context in the outbox; the relay adds
 the type, id, timestamp and source from the entry, so a store never holds a stale copy of them.
 
 | Header | Content |
@@ -315,9 +322,10 @@ the type, id, timestamp and source from the entry, so a store never holds a stal
 | `source` | the publishing service's name, not the event store's source |
 | `userId` | the acting user's id: the verified caller's subject, or the userId of the event being handled; empty for a system event. A token never crosses into an event |
 | `traceparent` | the W3C trace context of the work that published it, when that work carries one |
+| `snodra-schema-version` | the `MessageVersion` of the event type, always explicit (`HeaderSchemaVersion`); not one of the seven in `EventHeaders` |
 
 `snodra.EventHeaders` lists the seven names in order, and `snodra.HeaderID`, `HeaderType`, `HeaderCorrelationID`,
-`HeaderTimestamp`, `HeaderSource`, `HeaderUserID` and `HeaderTraceparent` are the constants. The names are
+`HeaderTimestamp`, `HeaderSource`, `HeaderUserID` and `HeaderTraceparent` are the constants, with `HeaderSchemaVersion` beside them. The names are
 header keys of `snodra.OutgoingEvent` and `snodra.Delivery`; the event key is not a header, it is the event store's
 key. Outside any handling an event has no traceparent and its correlation id is a fresh UUID.
 
@@ -357,8 +365,15 @@ A handler runs inside the processor's transaction, together with the event's pro
 4. the transaction commits, and only then the record is acknowledged.
 
 So the handler's own writes and the marker commit together, and a record that comes again after a crash is skipped
-instead of handled twice. An event type the processor has no handler for is acknowledged and runs nothing. A record
-without a `type` header, or whose payload is not a JSON object for a type the processor handles, can never be handled:
+instead of handled twice. An event type the processor has no handler for is acknowledged and runs nothing.
+
+A record of a type the processor handles whose `snodra-schema-version` names another version than the handlers'
+`MessageVersion` is skipped the same way: acknowledged, never retried and never parked, with the processor's position
+advancing, so a newer publisher and an older consumer coexist. The saga stage applies the same rule to its events. An
+absent header reads as version 1. A value that is not a version (`[1-9][0-9]*` in an unsigned 32-bit range) makes the
+record invalid, like the next case.
+
+A record without a `type` header, or whose payload is not a JSON object for a type the processor handles, can never be handled:
 in mode `collection` it is parked as an `INVALID` letter, in `event-store` it is published to the dead-letter source,
 and in `log` it is logged and skipped. A payload that does not decode as the handler's type is not retried either: in
 `collection` it is parked as a `HANDLER_FAILED` letter with `InvalidMessage` as its error type, and in the other modes
@@ -645,8 +660,13 @@ headers and the correlation id of the message that scheduled it.
 | `Associate(key, value)`, `RemoveAssociation(key, value)` | Add or remove an association. Removing the start association frees the start key. |
 | `End()` | Ends the instance after the handler returns and cancels its scheduled deadlines. |
 | `Send(command, routingKey)`, `Publish(event, key)` | **Record** a command or event in the saga's transaction, sent after the commit, in order. `Publish` also refuses at record time an event the outbox could never hold. |
+| `SendReply[R](saga, command, routingKey)` | `Send` for a command whose reply the caller names as `R`. |
 | `Schedule(after, name, payload)`, `ScheduleAt(at, name, payload)` | Record a deadline; both return its id. The payload is JSON with its type name. |
 | `CancelDeadline(id)`, `CancelDeadlines(name)` | Cancel a deadline, or every scheduled deadline of that name. |
+
+A recorded command keeps the two version headers it will be sent with (the version of its type, and the response
+version of its handler when this instance handles it, else the one of the `R` of `SendReply`, else 1); the relay sends
+them unchanged, also after a restart. A recorded event keeps its `snodra-schema-version`, which the relay publishes.
 
 A handling records at most 999 messages. Nothing is sent or published while the handler runs. The package-level
 `Send`, `Query` and `Publish` are refused with an error naming `SagaContext` while a saga handler runs; use the
