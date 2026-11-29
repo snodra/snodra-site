@@ -271,7 +271,16 @@ a saga publishes carries the version recorded with it. A processor consumes the 
 `snodra_events_consumed_total` under its type, never retried, never dead-lettered, and the position advances, so a newer publisher and an
 older consumer coexist. An **absent** header reads as version 1. A **malformed** one (not `[1-9][0-9]*` within an unsigned 32-bit integer) is an
 `INVALID` record, parked like any other. An event an external source or a webhook ingress takes in carries the version of the class it is
-translated into; a webhook event of another version is skipped (`accept` answers `ACCEPTED`).
+translated into; a webhook event of another version is skipped (`accept` answers `ACCEPTED`, and the skip is logged at info at most once a
+minute per source, type and version).
+
+**Replays and resets.** A record is judged by its own header whenever it is read: a replay or a reset of a processor after a version change
+reads the older records too, and skips them like any record of another version (the sagas never replay). The first time a processor skips a
+version of a type it logs it once at info (`Processor orders skips the records of event type ... that are version 1: it consumes version 2`).
+A processor consumes one version of an event type, and so does a service (the catalogue refuses two versions of one type among its handlers and
+sagas), so migrate by publishing the changed shape under a new type name and consuming that, or by draining the older records before the new
+version is deployed. A dead letter of another version is deleted by `retry` as `Skipped`, not handled. Two handler classes of one event type in one
+processor with different versions fail the registration (`InvalidContractException`), with or without a hub.
 
 ## Streaming queries
 
@@ -902,8 +911,8 @@ class DeadLetterAdmin(private val deadLetters: DeadLetters) {
 |---|---|
 | `list(processor: String? = null, limit: Int = 100): List<DeadLetter>` | sorted by `parkedAt`, then `_id` |
 | `get(id): DeadLetter?`, `count(processor: String? = null): Long` | |
-| `retry(id): RetryResult` | `Retried`, `Duplicate` (stage 1 had run: the letter is deleted), `Failed(message)` (the letter stays with `attempts + 1`, the new `error`, `lastAttemptAt`, reason `HANDLER_FAILED`), `Blocked(headId)` (retry the key's head first), `NotRetriable` (`INVALID`), `NotFound` |
-| `retryAll(processor): RetryAllResult(retried, failed, blocked, skipped)` | per key in offset order, a key stopping at its first failure (its later letters count as blocked); then the keyless letters; `INVALID` letters skipped |
+| `retry(id): RetryResult` | `Retried`, `Duplicate` (stage 1 had run: the letter is deleted), `Failed(message)` (the letter stays with `attempts + 1`, the new `error`, `lastAttemptAt`, reason `HANDLER_FAILED`), `Blocked(headId)` (retry the key's head first), `Skipped` (the letter's `snodra-schema-version` names another version than the processor consumes for its type: the letter is deleted without running its handlers, as the consumer skips such a record; over the control protocol it answers `Duplicate`), `NotRetriable` (`INVALID`, or a malformed version header), `NotFound` |
+| `retryAll(processor): RetryAllResult(retried, failed, blocked, skipped)` | per key in offset order, a key stopping at its first failure (its later letters count as blocked); then the keyless letters; `INVALID` letters, letters gone meanwhile and letters of another version (`Skipped`) are counted in `skipped` |
 | `discard(id): Boolean` | deletes the letter; discarding a key's head makes the next letter of the key retriable |
 
 A retry runs the processor's stage 1 (all its handlers for the type) once, **in the marker transaction, together with the letter's

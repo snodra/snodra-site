@@ -326,6 +326,14 @@ A consumer applies this rule after it has decided it is interested in the event'
 An event the library takes from outside, through a partner source or a webhook ingress, carries the version of the
 type the library translates it into.
 
+**A record is judged by its own header, whenever it is read.** A replay or a reset of a processor, and a retry of a dead
+letter, read records that were published earlier: after a version change, the ones of the older version are skipped like
+any other record of another version (a dead letter of another version is deleted without running its handlers). Nothing
+re-reads them as the new version. A processor consumes one version of an event type, and so does a service. To migrate, either
+publish the changed shape under a new event type name and consume that, or finish consuming the older records before the new
+version is deployed. A library says so once per processor, type and version, the first time it skips one, so a skipped replay is
+visible in the log.
+
 ## Empty registrations
 
 A `Register` that carries no types (the empty `Register` of a drain, a rollover or a shutdown) carries no contracts and
