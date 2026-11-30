@@ -7,12 +7,12 @@ title: "Configuration"
 | Variable | Default | Meaning |
 |---|---|---|
 | `SNODRA_SERVICE_NAME` | required | hub `service_name`, base of every processor's consumer group (`<service>.<processor>`, `default` included), event `source` |
-| `SNODRA_MONGODB_URI` | required | must name a database, e.g. `mongodb://mongodb:27017/service-c?replicaSet=rs0` |
+| `SNODRA_INSTANCE_ID` | a fresh UUID | this instance's id: its hub `Register.instance_id` (e.g. a pod name); unique among the service's instances |
+| `SNODRA_SERVER_ENABLED` | true | `false`: the service never connects to the hubs; events, processors, dead letters, sagas and idempotent handlers still work, own command and unary query types are answered in-process, and any other request fails at once with `HubUnavailable` |
 | `SNODRA_SERVER_ADDRESS` | `static://snodra-server:7000` | the hub's gRPC target (`static://` optional), a comma-separated list of them, or one `dns:///name:port` re-resolved every 30 s (see [Multiple hubs](/docs/messaging/rust/api/#multiple-hubs)); one target is the single-hub setup |
 | `SNODRA_SERVER_STATUS_INTERVAL_MS` | 5000 | how often `InstanceStatus` goes to every hub (at least 1); it also goes at once whenever the set of live hubs changes |
 | `SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB` | false | `Config::hub_always_route_through_hub` (builder: `always_route_through_hub`): `true` sends every command and query through the hub, also one of a type this instance handles itself, and the saga relay's commands too; `false` answers a command, or a unary query of a type not registered as shared, that this instance handles in-process (see [API](/docs/messaging/rust/api/#semantics-worth-knowing)). No effect while the hub is turned off |
-| `SNODRA_KAFKA_BOOTSTRAP` | `kafka:19092` | |
-| `SNODRA_KAFKA_TOPIC` | `snodra.events` | |
+| `SNODRA_EVENTS_SOURCE` | `snodra.events` | the event store's source the service publishes to and its processors read (a topic on Kafka) |
 | `SNODRA_JWKS_URL`, `SNODRA_ISSUER` | unset | set both to verify forwarded tokens (RS256, `exp`, `iss`); unset = no token is an identity (every caller is anonymous, the token is only forwarded; noted once), and `start()` fails when a handler has a guard |
 | `SNODRA_SERVER_REQUEST_TIMEOUT_MS` | unset | default request timeout, sent as `timeout_ms` (`SendOptions.timeout` wins per call). Unset: the hub gets `timeout_ms = 0` and applies its per-type override or its default (5 s). `0` counts as unset (here and for `SendOptions.timeout`) |
 | `SNODRA_RECONNECT_BACKOFF_MIN_MS` / `_MAX_MS` | 500 / 5000 | exponential, each wait ±20 % jitter and never above the max (at the max: 80-100 % of it); back to the min once a connect reached the handshake; the min and the max must each be at least 1 ms and the max not below the min (a startup error otherwise) |
@@ -36,10 +36,20 @@ title: "Configuration"
 | `SNODRA_SERVER_TLS_SERVER_NAME` | the host of the address (for `dns:///name:port`, `name`) | the name the hub's certificate must carry, also sent as SNI (`HubTls.server_name`); needs `SNODRA_SERVER_TLS=true` |
 | `SNODRA_SERVER_TLS_CLIENT_CERT`, `SNODRA_SERVER_TLS_CLIENT_KEY` | none | the client certificate chain (leaf first) and its PKCS#8 PEM private key for mutual TLS (`HubTls.client_cert_file`, `HubTls.client_key_file`); both or neither; **they turn TLS on** like `SNODRA_SERVER_TLS=true` (`SNODRA_SERVER_TLS=false` next to them is an error); exclude `SNODRA_SERVER_TOKEN*` and `SNODRA_SERVER_OAUTH2_*` (one credential kind per service; a startup error naming both); the files are checked at startup. See [Authenticating with a client certificate](#authenticating-with-a-client-certificate-mtls) |
 | `SNODRA_CONSUMER_ENABLED`, `SNODRA_CONSUMER_MAX_ATTEMPTS` | true, 5 | one consumer per [event processor](/docs/messaging/rust/api/#event-processors) with handlers (`default` also for sagas alone); the attempts and the 1 s backoff are shared by every processor |
-| `SNODRA_KAFKA_DEAD_LETTER_MODE` | `collection` | where a record a processor cannot handle goes (see [Dead letters](/docs/messaging/rust/dead-letters/)): `collection` (`dead_letters`, sequenced per key, admin API), `topic` (`<topic>.dlt`) or `log` (logged and skipped); case-insensitive, anything else is a startup error |
-| `SNODRA_KAFKA_DEAD_LETTER_RETENTION_MS` | 2592000000 (30 d) | how long a letter is kept (`expireAt` = `parkedAt` + this; a TTL index removes it then, which unblocks its key); at least 1000 (a startup error otherwise, also when set in code) |
+| `SNODRA_EVENTS_DEAD_LETTER_MODE` | `collection` | where a record a processor cannot handle goes (see [Dead letters](/docs/messaging/rust/dead-letters/)): `collection` (`dead_letters`, sequenced per key, admin API), `event-store` (the event store's `<source>.dlt`; needs an event store with the capability `native-dead-letter`) or `log` (logged and skipped); case-insensitive, anything else (`topic` included) is a startup error |
+| `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS` | 2592000000 (30 d) | how long a letter is kept (`expireAt` = `parkedAt` + this; a TTL index removes it then, which unblocks its key); at least 1000 (a startup error otherwise, also when set in code) |
 | `SNODRA_OUTBOX_ENABLED`, `SNODRA_OUTBOX_POLL_INTERVAL_MS`, `SNODRA_OUTBOX_BATCH_SIZE`, `SNODRA_OUTBOX_MAX_ATTEMPTS` | true, 200, 100, 10 | |
+| `SNODRA_OUTBOX_LEASE_MS` | 120000 | how long a batch the outbox relay claims stays its own; longer than one send can take (40 s; a startup error otherwise) |
+| `SNODRA_STORE_INIT_SCHEMA` | true | `start()` prepares the message store's schema (MongoDB indexes, SQL tables); `false` when it is managed elsewhere (migrations) |
 | `SNODRA_FORWARD_JWT` | true | |
+| `SNODRA_SECURITY_ROLES_CLAIM` | `roles` | where a forwarded token's roles come from: a dotted claim path (`realm_access.roles`, `groups`) or `scope` |
+
+The saga, deadline and external-call variables are in [Sagas](/docs/messaging/rust/sagas/). `SNODRA_KAFKA_BOOTSTRAP` and the
+`SNODRA_KAFKA_PROPERTY_*` variables are read by the Kafka add-on's `KafkaConfig::from_env`, not by `Config::from_env`
+([Kafka event store](/docs/add-ons/kafka-event-store/)). The message stores read no connection variable: the MongoDB and
+SQL add-ons take a client or a pool from the service's code. `SNODRA_KAFKA_TOPIC`, `SNODRA_KAFKA_DEAD_LETTER_MODE` and
+`SNODRA_KAFKA_DEAD_LETTER_RETENTION_MS` were replaced by the `SNODRA_EVENTS_*` variables above: one still set fails
+`Config::from_env`, naming its replacement.
 
 ## Security
 
@@ -160,9 +170,9 @@ running, `SnodraMessaging::hub_auth()` (also `HubPool::auth()`, `HubConnection::
 `AuthKind` (`none`, `token`, `jwt`), the current token's expiry, the last token fetch error and
 `token_fetches`, the fetch counts by result (`ok`, `http_error`, `oauth_error`, `io_error`,
 `bad_response`; also `TokenProvider::stats()`); `hub_credentials_refreshes_sent()` counts the
-refreshes written. This crate has no
-metrics registry, so these counters stand in for `snodra_messaging_hub_token_fetches_total{result}`
-and `snodra_messaging_hub_credentials_refreshes_sent_total`. A static token session whose
+refreshes written. The same counts are recorded as the OpenTelemetry instruments
+`snodra.hub.client.token.fetches{result}` and `snodra.hub.client.credentials.refreshes.sent` when the application installs
+a meter provider ([OpenTelemetry](/docs/integrations/opentelemetry/)). A static token session whose
 `SNODRA_SERVER_TOKEN_FILE` changes also sends a refresh (checked once per heartbeat) on its handshaken
 streams, so a token rotation needs no reconnect.
 
@@ -171,7 +181,7 @@ host is loopback or a single-label name: the secret then crosses the network in 
 
 Differences from the Kotlin starter: the Rust configuration has no relaxed `SNODRA_MESSAGING_*`
 binding (only `SNODRA_SERVER_OAUTH2_*`), no `/env` redaction layer to extend (`SecretString` prints
-`"***"`), and no metrics registry (accessors above).
+`"***"`).
 
 ### Authenticating with a client certificate (mTLS)
 
@@ -268,8 +278,8 @@ certificate says so.
 fingerprint, not_after, rotations })`: the first 8 hex characters of the SHA-256 of the leaf presented
 (what the hub's logs and `/api/v1/topology` show), its `notAfter`, and how many times the presented certificate
 changed since the first one. Logs name a certificate by that fingerprint and the service only; the
-key is never read into a log, an error or a `Debug` print. This crate has no metrics registry
-(accessors only).
+key is never read into a log, an error or a `Debug` print. The rotations are also counted by the instrument
+`snodra.hub.client.certificate.rotations`.
 
 **A client without a certificate against a `required` hub** fails at the transport, not as a
 rejection: with TLS 1.3 the client learns that its certificate was refused only when the stream opens,
@@ -281,7 +291,7 @@ token or JWT.
 Differences from the Kotlin starter: the settings are `HubTls.client_cert_file` / `client_key_file`
 (`SNODRA_SERVER_TLS_CLIENT_CERT` / `_KEY`) and there is no relaxed `SNODRA_MESSAGING_*` binding; rotation
 is run by the `HubPool` (a `HubConnection` used on its own re-reads the files on reconnect only); the
-rotation count is in `CertificateStatus` and there is no metrics registry.
+rotation count is in `CertificateStatus` and in `snodra.hub.client.certificate.rotations`.
 
 **Turning it on: permissive first.** (1) Run the hub with `SNODRA_SERVER_AUTH_MODE=permissive` and the
 ACL; it logs and counts every violation (`snodra_server_auth_violations_total`) and refuses nothing;

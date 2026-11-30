@@ -123,8 +123,9 @@ message_type!(
   retriable failure, marks `failedAt` after 10 attempts, or at once for non-retriable failures (oversized record, invalid or
   unauthorized topic). Delivery budget per attempt is 30 s, as in the Kotlin producer. `userId` header is `""` when anonymous.
 - **Mongo documents** use the Kotlin field names and BSON types; no `_class` field is written.
-- **Mongo access**: `builder.client()` / `app.client()` and `database()` expose the crate's client; sessions passed to
-  `events.publish_in` must come from it (the driver rejects sessions of another client).
+- **Mongo access**: the MongoDB add-on (`snodra_messaging_mongo::MongoStore::new(client, db)`) takes the service's own
+  `mongodb::Client` and database; the core exposes no client. A handler's writes join the consumer's transaction through
+  `MongoTxExt::session()` on `ctx.tx`, and `events.publish_in` takes that same `Tx`.
 - **Verified identity** checks signature, `exp`, `nbf` and `iss`; `aud` is not validated (some providers set it, Spring's
   decoder ignores it too). A JWKS outage is `UNAUTHENTICATED` for the caller, never an internal error with a URL.
   Without a JWKS no token is an identity: the caller is anonymous and the token is only forwarded. A header that is
@@ -266,8 +267,9 @@ every instance registers on every hub, and the client picks a hub per request.
   changes, the instance sends `InstanceStatus` to every hub: `connected_hub_ids` (the acknowledged hubs), `handlers_in_flight` (handlers running over all
   hubs) and the [event processors](#event-processors)' status. Each hub shows the report in its topology
   (`connectedHubIds`, `statusAgeMs`) and its dashboard flags instances missing a hub.
-- **Logs** of each connection carry its `address` (and the `hub` id once acknowledged). The crate
-  has no metrics of its own.
+- **Logs** of each connection carry its `address` (and the `hub` id once acknowledged). Its metrics
+  are `snodra.hub.client.connected.hubs`, `snodra.hub.client.handlers.in.flight` and `snodra.hub.client.request.duration`
+  (OpenTelemetry, recorded when the application installs a meter provider).
 
 ## Scatter-gather
 
@@ -681,7 +683,7 @@ Dead letters are covered in [Dead letters](/docs/messaging/rust/dead-letters/).
 
 The hub is the control plane of the event processors: its HTTP API and its
 dashboard pause, resume and reset a processor on every instance at once and work its dead letters
-(see the hub's `hub.md`, "Processor control", for the routes and the write token). Each
+(see [Processor control](/docs/server/processor-control/) for the hub's routes and the write token). Each
 `ControlRequest` is handled off the hub stream's
 read loop (heartbeats and requests never wait for it), one per processor at a time, answered on the
 stream it came on and logged at INFO (`control_id`, processor, action, result). Nothing is

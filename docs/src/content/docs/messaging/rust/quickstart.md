@@ -57,9 +57,9 @@ async fn main() -> Result<(), MessagingError> {
 ```
 
 Handlers are async closures `Fn(Message, MessageContext) -> Future<Result<Reply, MessagingError>>`.
-Event handlers receive an `EventContext { message, session }`: `session` is the Mongo session of the
-consumer's transaction (`Arc<Mutex<ClientSession>>`), so writes done through it, including
-`events.publish_in(&event, key, &mut session)`, commit together with the dedupe marker.
+Event handlers receive an `EventContext { message, tx }`: `tx` is the message store's transaction the
+consumer opened (`Arc<Mutex<Tx>>`), so writes done in it, including
+`events.publish_in(&event, key, &mut *ctx.tx.lock().await)`, commit together with the dedupe marker.
 
 Sending: `app.commands().send_command(&cmd, SendOptions::default()).await?` and
 `app.queries().send_query(&q, SendOptions { routing_key, timeout, ..Default::default() })`. Inside a handler

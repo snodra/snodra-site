@@ -27,7 +27,7 @@ the multi-hub rules against in-process fake hubs. Without Docker the integration
 image they fail with the build command. On Rancher Desktop export
 `DOCKER_HOST=unix://$HOME/.rd/docker.sock` first. A unit test and `scripts/check-proto-sync.sh` (CI
 job `proto-sync`) check that `proto/hub.proto` is byte-identical to the server's
-`protocol/hub.proto` in `../snodra-server` whenever that checkout exists.
+`proto/hub.proto` in `../snodra-server` whenever that checkout exists.
 
 ## Example
 
@@ -52,7 +52,7 @@ flowchart LR
 | `ci` | `proto-sync` | every push and pull request | `hub.proto` equals the public server's |
 | `ci` | `clippy` | every push and pull request | lint with warnings as errors |
 | `ci` | `test` | every push and pull request | the workspace suite, container-backed tests included |
-| `release` | `publish` | only on tags `vX.Y.Z` | the core and the four add-ons on crates.io, then a GitHub release |
+| `release` | `publish` | only on tags `vX.Y.Z` | the six crates (the core, the macros and the four add-ons) on crates.io, then a GitHub release |
 
 Services take the crates from crates.io (`cargo add snodra-messaging@0.12`). The sandbox compose builds
 `examples/service-c` from source.

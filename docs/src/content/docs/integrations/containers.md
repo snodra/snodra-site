@@ -45,8 +45,9 @@ services:
     environment:
       SNODRA_SERVICE_NAME: orders
       SNODRA_SERVER_ADDRESS: static://snodra-server:7000
-      SNODRA_KAFKA_BOOTSTRAP: kafka:19092
-      SNODRA_MONGODB_URI: mongodb://mongo:27017/orders?replicaSet=rs0
+      SNODRA_KAFKA_BOOTSTRAP: kafka:19092   # read by the Kafka add-on's KafkaConfig::from_env
+      # Not read by the library: the service's own code builds the MongoDB client the add-on takes.
+      MONGODB_URI: mongodb://mongo:27017/orders?replicaSet=rs0
     depends_on:
       snodra-server:
         condition: service_healthy

@@ -2,13 +2,13 @@
 title: "Dead letters"
 ---
 
-A record a processor cannot handle is kept, not lost. `SNODRA_KAFKA_DEAD_LETTER_MODE`
+A record a processor cannot handle is kept, not lost. `SNODRA_EVENTS_DEAD_LETTER_MODE`
 chooses where it goes:
 
 | Mode | What happens | Sequenced per key | Admin API |
 |---|---|---|---|
 | `collection` (default) | parked in the `dead_letters` collection, then the offset is committed | yes | `app.dead_letters()` |
-| `topic` | produced to `<topic>.dlt` (same key and value, the original headers plus `snodra-dlt-processor`, `snodra-dlt-reason`, `snodra-dlt-error` (`<type>: <message>`, at most 2000 characters), `snodra-dlt-original-topic`, `-partition`, `-offset`); the offset is committed once the broker acknowledged it. **The DLT must exist or broker auto-creation must be on** | no | none (the topic is the operator's) |
+| `event-store` | published to the event store's dead-letter source `<source>.dlt` (needs an event store with the capability `native-dead-letter`; on Kafka a topic) (same key and value, the original headers plus `snodra-dlt-processor`, `snodra-dlt-reason`, `snodra-dlt-error` (`<type>: <message>`, at most 2000 characters), `snodra-dlt-original-topic`, `-partition`, `-offset`); the offset is committed once the broker acknowledged it. **On Kafka the DLT must exist or broker auto-creation must be on** | no | none (the dead-letter source is the operator's) |
 | `log` | logged and skipped | no | none |
 
 **Reasons** (per processor, stage 1 only; saga failures keep `saga_failures`):
@@ -33,7 +33,7 @@ partition stays assigned). Sequencing keeps an in-memory set of the parked keys 
 partitions this instance holds (loaded on every assignment, added to on every park); a record
 whose key is in the set is confirmed against the collection first, and a miss (another instance
 retried or discarded the letters) removes the key and handles the record normally. **A letter that
-expires** (`SNODRA_KAFKA_DEAD_LETTER_RETENTION_MS`, 30 d; TTL index on `expireAt`) **unblocks its
+expires** (`SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS`, 30 d; TTL index on `expireAt`) **unblocks its
 key**.
 
 ### The admin API
@@ -58,7 +58,7 @@ let gone = letters.discard("projections:snodra.events:1:43").await?;       // tr
 
 - **Any instance** of the service serves it, for the processors with handlers there (whether or
   not it consumes); a processor it does not run is an error naming it (`list(None, ..)` and
-  `count(None)` cover every letter). In modes `topic` and `log` every call is an error naming the
+  `count(None)` cover every letter). In modes `event-store` and `log` every call is an error naming the
   mode.
 - **`retry` is exactly-once with respect to the handlers**: the processor's handlers for the type
   run in the marker transaction, and the letter's deletion is in the same transaction, so a

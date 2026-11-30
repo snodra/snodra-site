@@ -1247,7 +1247,7 @@ and by many parties.
 
 ### Commands and queries over the hub
 
-The gRPC `Request` message from ``protocol/hub.proto`` carries `type`,
+The gRPC `Request` message from `proto/hub.proto` carries `type`,
 `routing_key`, the JSON `payload`, and `headers` with:
 
 | Header | Content |
@@ -1346,7 +1346,7 @@ before the offset is committed; see [Delivery and consistency](#delivery-and-con
 
 ## Hub protocol walkthrough
 
-Reference: ``protocol/hub.proto``, hub internals in
+Reference: `proto/hub.proto` (in the server repository), hub internals in
 [Snodra Server](/docs/server/).
 
 1. **Connect.** At startup each instance opens `Hub.Connect` (HTTP/2 keepalive 10 s / 5 s, also

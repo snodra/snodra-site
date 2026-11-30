@@ -17,8 +17,8 @@ in one transaction, and the relay sends them after the commit, in order, with th
 
 ```rust
 use snodra_messaging::SagaDefinition;
-use snodra_messaging::external::{ExternalSource, IdempotencyKey, TranslatedEvent};
-use snodra_messaging::external::kafka::Message; // record.payload(): rdkafka's trait, re-exported
+use snodra_messaging::external::{ExternalRecord, IdempotencyKey, TranslatedEvent};
+use snodra_messaging_kafka::{ExternalSource, KafkaExternalSource}; // the Kafka add-on
 use serde::de::IgnoredAny;
 
 #[derive(Default, Serialize, Deserialize)]   // stored as its serde_json text; must round-trip from Default
@@ -52,12 +52,16 @@ let app = SnodraMessaging::builder(Config::from_env()?).await?
         async move { printer.submit(&c, &ctx.headers["idempotency-key"]).await }
     })
     // A partner's Kafka topic: records become local events (never republished to snodra.events).
-    .external_source("printer-banner", ExternalSource::new("printer.banner.events"), |record| {
-        // Malformed never heals: InvalidMessage skips the record at once (a bare `?` is Serialization, retried first).
-        let n: Notification = serde_json::from_slice(record.payload().unwrap_or_default())
-            .map_err(|e| MessagingError::InvalidMessage(format!("not a printer notification: {e}")))?;
-        Ok(Some(TranslatedEvent::new(&BannerPrinted { job_id: n.job_id }, Some(n.delivery_id))?))
-    })
+    .external_source(
+        "printer-banner",
+        KafkaExternalSource::new("printer-banner", ExternalSource::new("printer.banner.events"), "service-c", "kafka:19092")?,
+        |record: &ExternalRecord| {
+            // Malformed never heals: InvalidMessage skips the record at once (a bare `?` is Serialization, retried first).
+            let n: Notification = serde_json::from_slice(&record.payload)
+                .map_err(|e| MessagingError::InvalidMessage(format!("not a printer notification: {e}")))?;
+            Ok(Some(TranslatedEvent::new(&BannerPrinted { job_id: n.job_id }, Some(n.delivery_id))?))
+        },
+    )
     .start()
     .await?;
 
@@ -106,6 +110,7 @@ service without sagas):
 | `SNODRA_SAGAS_MAX_ATTEMPTS` | 5 | attempts of one (event, saga type) on conflicts before it is parked (200 ms doubling to 5 s); a handler error gets two |
 | `SNODRA_SAGAS_ENDED_RETENTION_MS` | 30 d | TTL of ended sagas |
 | `SNODRA_SAGAS_DISPATCH_RETENTION_MS` | 7 d | TTL of dispatched `saga_dispatch` entries |
+| `SNODRA_SAGAS_FAILED_RETENTION_MS` | 30 d | TTL of what failed for good: `saga_dispatch` entries given up on (by `failedAt`) and parked events in `saga_failures` (by `lastFailedAt`) |
 | `SNODRA_SAGAS_RELAY_POLL_INTERVAL_MS` | 500 | how often the relay looks for recorded entries |
 | `SNODRA_SAGAS_RELAY_LEASE_MS` | 30000 | one saga's dispatch lease, renewed while a send runs |
 | `SNODRA_SAGAS_RELAY_MAX_ATTEMPTS` | 10 | attempts of a command on transient failures before `EXHAUSTED` |
@@ -116,8 +121,9 @@ service without sagas):
 | `SNODRA_EXTERNAL_CALLS_LEASE_MS` | 5 min | how long an `IN_PROGRESS` call may take before its outcome is unknown |
 | `SNODRA_EXTERNAL_CALLS_RETENTION_MS` | 30 d | TTL of `external_calls` |
 
-Partner sources (`ExternalSource { topic, bootstrap_servers, group_id, properties }`; a key the library fixes in
-`properties`, an empty topic or two sources of one name fail `start()`) and the webhook secret are set in code.
+Partner sources (the Kafka add-on's `ExternalSource { topic, bootstrap_servers, group_id, properties }`, passed to
+`KafkaExternalSource::new`, which refuses a key the library fixes in `properties` or an empty topic; two sources of one
+name fail `start()`) and the webhook secret are set in code.
 `builder.clock(Clock)` replaces the clock of the runtime, the relay, the scheduler, the adapters and the ingress
 (`ManualClock` in tests). The runtime, the relay, the scheduler and the gauge sampler run only with a registered saga, the
 `external_calls` indexes only with an idempotent handler, a partner consumer per source; `app.ingress()` always exists.
@@ -149,7 +155,7 @@ crate's own runtime (no Kafka, MongoDB or hub):
 
 ```toml
 [dev-dependencies]
-snodra-messaging = { path = "../snodra-messaging-rs", features = ["testing"] }
+snodra-messaging = { version = "0.12", features = ["testing"] }
 ```
 
 ```rust
