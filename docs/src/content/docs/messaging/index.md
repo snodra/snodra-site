@@ -955,11 +955,13 @@ else the startup fails naming the key, also in a service with no saga):
 | `sagas.max-attempts` | `5` | Attempts per saga event (first try included) for conflicts (a version check, a start-key duplicate, a Mongo write conflict or transient transaction error) before the event is parked in `saga_failures`; the same bound for firing a deadline. Backoff 200 ms doubling to 5 s. A handler exception gets two attempts in all, at most 50 ms apart, then the event is parked |
 | `sagas.ended-retention` | `30d` | Ended sagas are deleted this long after they ended (TTL index on `sagas.endedAt`) |
 | `sagas.dispatch-retention` | `7d` | Dispatched `saga_dispatch` entries are deleted this long after they were sent (TTL index on `dispatchedAt`) |
+| `sagas.failed-retention` | `30d` | What failed for good is deleted this long after it failed: `saga_dispatch` entries given up on (TTL index on `failedAt`) and parked events (`saga_failures`, TTL index on `lastFailedAt`, which a failed retry moves on) |
 | `sagas.relay.poll-interval` | `500ms` | How often the dispatch relay looks for entries that saga handlers recorded |
 | `sagas.relay.lease` | `30s` | How long a relay instance holds one saga's dispatch order before another instance may take over (a crashed instance's lease expires). Renewed before each entry and, every third of the lease, while a send is running. Needs synchronised clocks across the instances (NTP): the expiry is compared with each instance's own clock |
 | `sagas.relay.max-attempts` | `10` | Attempts per command for transient failures (first try included) before it becomes `SagaCommandFailed(EXHAUSTED)` |
 | `sagas.relay.initial-backoff` | `1s` | Wait before the second attempt of a command; doubles per attempt up to `max-backoff` |
 | `sagas.relay.max-backoff` | `5m` | Upper bound of one wait between attempts of a command |
+| `sagas.relay.send-timeout` | `1m` | How long a command send may take: one with no answer by then is abandoned and retried as a transient failure; through the hub never less than the hub's deadline for the command plus 10 s |
 | `deadlines.poll-interval` | `1s` | How often the deadline scheduler looks for due deadlines |
 | `deadlines.lease` | `30s` | How long a claimed deadline stays reserved for the instance that claimed it; an expired claim lets it fire again (at least once) |
 | `deadlines.retention` | `7d` | Fired and cancelled deadlines are deleted this long after (TTL index on `deadlines.finishedAt`) |
@@ -1028,7 +1030,8 @@ the record to the dead-letter mode). The sagas do not depend on it: the dispatch
 then throws the failure, so a record the consumer retries or skips has been applied to the sagas, once (their own markers
 make the redelivery safe).
 
-Entries of `saga_dispatch` that failed for good (`failedAt` set) and `saga_failures` documents have no TTL.
+Entries of `saga_dispatch` that failed for good (`failedAt` set) and `saga_failures` documents are deleted
+`sagas.failed-retention` (30 days) after they failed.
 
 ### Testing
 
