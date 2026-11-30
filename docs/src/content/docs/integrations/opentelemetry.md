@@ -76,14 +76,17 @@ app = snodra.App(
 Like the Go library, it creates a server span for every request a handler serves, a child of the request's `traceparent`;
 its instrumentation scope is `snodra` ([Python API, Telemetry](/docs/messaging/python/api/#telemetry)).
 
-The official libraries export the same instrument names, so one dashboard works for every one.
+Where two libraries export the same signal they use the same instrument name. Every library exports the hub-client
+instruments (`snodra.hub.client.*`); only the Kotlin and Rust libraries also export the outbox, consumed-event,
+processor and dead-letter instruments, and only the Kotlin library the saga ones, so a dashboard built on those shows
+nothing for a Go or Python service.
 
 ## Signal names
 
 | Prefix | Owner |
 |---|---|
 | `snodra_server_*` | the server |
-| `snodra_*` | the client library: outbox, processors, sagas, hub client |
+| `snodra_*` | the client library: hub client (every library); outbox, processors, dead letters (Kotlin, Rust); sagas (Kotlin) |
 | `snodra_event_browser_*` | the event browser service |
 
 Dots in instrument names become underscores in Prometheus, and counters gain `_total`. Gauges from a

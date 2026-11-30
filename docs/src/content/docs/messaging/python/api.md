@@ -299,8 +299,8 @@ app = snodra.App(
 pip install snodra-messaging-observability~=0.12.0
 ```
 
-One `Observability` serves one `App`. The metrics have the names and labels of the Kotlin, Rust and Go libraries, so
-one dashboard serves every library.
+One `Observability` serves one `App`. The six hub-client instruments below are the library's only metrics: it exports
+no outbox, consumed-event, processor, dead-letter or saga metrics.
 
 | Instrument | Kind | Labels |
 |---|---|---|

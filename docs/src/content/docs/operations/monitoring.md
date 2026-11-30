@@ -11,7 +11,7 @@ the short operator's map; the exhaustive metric tables are in
 | Source | Prefix | What it tells you |
 |---|---|---|
 | Server | `snodra_server_*` | Requests, latency, queues, permits, connected instances, processor status, auth failures, events API calls |
-| Client libraries | `snodra_*` | Outbox, consumed events, processor lag and state, dead letters, sagas, hub-client latency |
+| Client libraries | `snodra_*` | Every library: hub-client latency, connected hubs, handlers in flight and credential counters (`snodra_hub_client_*`). Kotlin and Rust also: outbox, consumed events, processor lag and state, dead letters; Kotlin also sagas |
 | Event browser | `snodra_event_browser_*` | Subscription lag and refresh outcomes (when it runs as its own service) |
 
 Every series carries `job` (the service name) and `instance` (the instance id). The server uses
@@ -43,6 +43,10 @@ API only: the application installs the SDK and passes `telemetry=Observability()
 | Backlog | `snodra_outbox_pending`, `snodra_outbox_oldest_age_seconds` | Events are committed but not reaching the event store |
 | Consumption | `snodra_processor_lag`, `snodra_dead_letters` | A processor is falling behind or parking records |
 
+The backlog and consumption metrics come from the Kotlin and Rust libraries only. The Go and Python libraries export
+the `snodra_hub_client_*` instruments alone: for their services, watch the processors' lag and dead letters on the
+dashboard or `GET /api/v1/processors`, or the event browser's `snodra_event_browser_subscription_lag` on Kafka.
+
 Two more are worth a page: `snodra_server_auth_violations_total` during an access-control rollout, and
 `snodra_processor_state` for a processor stuck in `FAILING` or `PAUSED`.
 
@@ -62,6 +66,6 @@ their registries disagree.
 ## Health and logs
 
 The gRPC health service answers on the server's own port; the distroless image probes it with
-`/app/snodra-server --health-check`. Logs are JSON on stdout, filtered by `SNODRA_SERVER_LOG`. See
+`/app/snodra-server --health-check`. Logs go to stdout as text by default (`SNODRA_SERVER_LOG_FORMAT=json` for a collector), filtered by `SNODRA_SERVER_LOG`. See
 [Observability](/docs/server/observability/) for the log events, audit lines and the full metric
 reference, and [Containers](/docs/integrations/containers/) for probes.

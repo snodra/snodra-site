@@ -337,8 +337,8 @@ go get github.com/snodra/snodra-messaging-go/observability@v0.12
 ```
 
 `observability.New` takes `WithMeterProvider`, `WithTracerProvider` and `WithPropagator` to use others than the global ones. One
-instrumentation serves one `App`. The metrics have the names and labels of the Kotlin and Rust libraries, so one
-dashboard serves every library.
+instrumentation serves one `App`. The six hub-client instruments below are the library's only metrics: it exports no
+outbox, consumed-event, processor, dead-letter or saga metrics.
 
 | Instrument | Kind | Labels |
 |---|---|---|
