@@ -45,8 +45,10 @@ func (PlaceOrder) MessageVersion() uint32 { return 2 }   // optional; a type wit
 - **Generated schemas.** The library writes the JSON Schema of every request, reply, item, subscription type and consumed
   event from the Go types with `reflect` alone, following `encoding/json`: the `json` tag names, `omitempty` and
   `omitzero` (a field with either is optional), a pointer (nullable and optional), embedded structs flattened,
-  `json.RawMessage` and `any` as any JSON value, `time.Time` as a date-time, `[]byte` as base64, `map[string]T`. The
-  document is limited to 64 KiB and 100 levels. A type outside that subset (a channel, a recursive type, a
+  `json.RawMessage` and `any` as any JSON value, `time.Time` as a date-time, `[]byte` as base64, `map[string]T`. A
+  slice or map field without `omitempty` is described as a required array or object: send it non-nil, because
+  `encoding/json` writes a nil one as `null` (or make it a pointer, which is nullable). The document is limited to
+  64 KiB and 100 levels. A type outside that subset (a channel, a recursive type, a
   `time.Duration`, a map with a non-string key) fails the registration, and so `Start`, naming the type and field and
   pointing at the override, before any connection opens.
 - **Overrides.** `JSONSchema() []byte` (`snodra.SchemaOverride`) on a message type replaces the generated document of
