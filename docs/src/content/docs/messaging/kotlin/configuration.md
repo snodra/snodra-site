@@ -224,7 +224,8 @@ file still means no token. A file that disappears later likewise keeps the last 
 | a request whose type is outside `send` (unary, scatter-gather, streaming, subscription) | an immediate `Error{PERMISSION_DENIED}`, nothing routed | `AccessDeniedException`, **never retried** |
 | a request after the token left the ACL | an immediate `Error{UNAUTHENTICATED}` | `UnauthenticatedException`, never retried |
 
-A **registration rejection** (`ALREADY_EXISTS`, `INVALID_ARGUMENT`, `FAILED_PRECONDITION`, `UNAUTHENTICATED`, `PERMISSION_DENIED`, the last also for an instance id that belongs to another service): `awaitRegistered` throws `HubRegistrationRejectedException` naming the code and the hub's
+A **registration rejection** (`ALREADY_EXISTS`, `INVALID_ARGUMENT`, `FAILED_PRECONDITION`, `UNAUTHENTICATED`, `PERMISSION_DENIED`, the last also for an instance id that belongs to another service): `HubConnections.latestRejection` holds it (`HubRejection(hub, code, description, at)`, the newest
+refusal from any hub, not cleared by a later acceptance, null until a hub refuses), `awaitRegistered` throws `HubRegistrationRejectedException` naming the code and the hub's
 message, the connection reconnects at the backoff cap (80-100 % of `hub.reconnect-backoff.max`, no tight loop), logs at
 `ERROR` once per distinct message and then at `DEBUG`, and keeps retrying (a fixed ACL or token file heals it without a
 restart). The service keeps running; the hub counts every attempt as a

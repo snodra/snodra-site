@@ -89,7 +89,7 @@ registered stream: a changed token goes to the hub as a credentials refresh ([Py
 | Request type outside `send` | — | `PERMISSION_DENIED`, never retried |
 
 A closed stream is a **registration rejection**, not an outage: the client keeps retrying at the
-backoff cap, reports the message (Kotlin: `awaitRegistered` throws `HubRegistrationRejectedException`; Rust:
+backoff cap, reports the message (Kotlin: `HubConnections.latestRejection`, and `awaitRegistered` throws `HubRegistrationRejectedException`; Rust:
 `latest_rejection()`; Go: `App.Rejection()`; Python: `app.rejection`), and succeeds on its own
 once the ACL or the token is fixed. No restart is needed on either side.
 
