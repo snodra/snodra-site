@@ -104,10 +104,8 @@ every add-on and checked against its published SHA-256.
   rollback sends nothing and a commit wakes the relay at once.
 - **No silent truncation.** A missing STRICT mode, an old server, MariaDB or a one-connection pool
   fails the startup with a message naming what is supported.
-- **All ports through level 4.** The Go library (from 0.7.0) and the Python library (from 0.8.0) implement the outbox, the processed-event
-  markers, the dead letters, the processor control, the external-call records and the saga records, and pass the eleven
-  level-4 store checks. The saga runtime and the idempotent external-call adapter are part of both libraries; their
-  records are the shared tables listed above.
+- **Every port in Go and Python.** The Go library (from 0.7.0) and the Python library (from 0.8.0) implement the outbox, the processed-event
+  markers, the dead letters, the processor control, the external-call records and the saga records, on the shared tables listed above.
 
 The schema files are versioned (`V1__snodra.sql`) and the schema is applied once at startup unless
 the service runs its own migration. The Go store embeds the published files and checks their SHA-256

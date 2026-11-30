@@ -2,13 +2,10 @@
 title: "The messaging model"
 ---
 
-This document specifies the messaging layer in Snodra: the Kotlin starter
-`snodra-messaging`, the Rust crate `snodra-messaging`, the wire format, the Kafka layout, the
-outbox, and the hub protocol. The Go library, [snodra-messaging-go](/docs/messaging/go/), and the Python
-library, [snodra-messaging-python](/docs/messaging/python/), also claim feature level 4: commands, queries, events and
-processors, plus sagas, deadlines and idempotent external calls. All four libraries run the same saga model on the same
-store records. The Go and Python libraries have no event browser, so their event-store add-ons declare no `browse`
-capability.
+This document specifies the messaging layer in Snodra: the wire format, the Kafka layout, the outbox and the hub
+protocol, as the four libraries implement them ([Kotlin](/docs/messaging/kotlin/), [Rust](/docs/messaging/rust/),
+[Go](/docs/messaging/go/), [Python](/docs/messaging/python/)). All four cover commands, queries, events and processors,
+sagas, deadlines and idempotent external calls, and run the same saga model on the same store records.
 
 ## The model in one paragraph
 

@@ -107,9 +107,10 @@ or build it from the snodra-server repo with `docker build -t snodra-server:dev 
 
 ## The conformance runner
 
-The language-neutral [conformance runner](/docs/tools/conformance-runner/) proves feature level 1. The library ships its
-service for it, `examples/conformance-service`, written on the public API only, and `ConformanceLevel1Test` runs the
-whole level against it: the 39 level-1 checks (runner v0.6.0) on one real hub and the runner's scripted hubs, then the
+The language-neutral [conformance runner](/docs/tools/conformance-runner/) checks how a library talks to the hub, from
+registration to the schema catalogue, in 39 checks. The library ships its
+service for it, `examples/conformance-service`, written on the public API only, and `ConformanceLevel1Test` runs all
+of them against it (runner v0.6.0) on one real hub and the runner's scripted hubs, then the
 two-hub part of `L1-HUBS` on two real hubs. It needs Docker, the hub image and the runner binary, and is skipped without
 the binary:
 

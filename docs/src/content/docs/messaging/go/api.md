@@ -4,7 +4,7 @@ title: "API"
 
 The package is `snodra`, imported as `snodra "github.com/snodra/snodra-messaging-go"`. `go doc -all` on it is the
 complete reference; this page is the tour. Every snippet below is compiled by the library's tests, except the
-level-3 handlers, which call the service's own store and mail functions, and the saga and adapter sketches, which are
+reset and dead-letter handlers, which call the service's own store and mail functions, and the saga and adapter sketches, which are
 condensed from the library's saga and external-call tests.
 
 ## Messages
@@ -901,10 +901,10 @@ The two stores are add-ons: the core ships neither and imports neither. A servic
 
 The event-store interface expects one subscription per processor, competing instances sharing its segments, order per
 key, at-least-once delivery with acknowledgement, pause and resume, the headers as the store's native metadata, and the
-admin side of a reset (`Admin`, `Members`, `Plan`, `Apply`). The message-store interface is frozen through level 4: its
+admin side of a reset (`Admin`, `Members`, `Plan`, `Apply`). The message-store interface is frozen: its
 outbox, processed-event, dead-letter, processor-control, external-call and saga ports are implemented by both official
 stores (the dead-letter and control ports since `v0.6.0`, the external-call and saga ports since `v0.7.0`), which pass
-the eleven level-4 store checks. A third-party add-on implements the same interfaces and depends on the core only;
+every check of the store kit. A third-party add-on implements the same interfaces and depends on the core only;
 `snodratest` is its conformance kit (see [Testing](/docs/messaging/go/testing/)).
 
 `App.Start` hands the message store the application's clock, then prepares its schema (`InitSchema`) or, with
@@ -943,27 +943,24 @@ nor rolled back keeps its write reservations until the process ends; commit or r
 
 The add-on's own errors wrap these, so `errors.Is` works across the stores.
 
-## Limits and differences
+## Limits
 
-The library is at feature level 4, with these documented limits:
+The library has these documented limits:
 
 - **No event browser.** Its event-store add-ons declare no `browse` capability, and its event-store kit omits the four
   positive `browse` checks while running `no_browser_without_capability`.
 - **No permanent local `NO_HANDLER`.** Go has no hubless service mode (`New` requires a hub), so a command type the
   service does not handle goes to the hub; a hub's `NO_HANDLER` is transient and ends as `EXHAUSTED`. The
   `NO_HANDLER` notice reason is kept for records written by another library.
-- **The adapter key is the header only.** There is no typed key expression like Kotlin's
-  `@IdempotentHandler(key = ...)`; a key derived from the message must be set as `idempotency-key` by the caller.
+- **The adapter key is the header only.** There is no typed key expression; a key derived from the message must be set as `idempotency-key` by the caller.
 - **An adapter panic is an unknown outcome.** The record is settled `UNKNOWN` and the caller gets the
-  unknown-outcome marker, not Kotlin's `FAILED`; the call may have happened.
+  unknown-outcome marker, not a failure; the call may have happened.
 - **Commands only.** `HandleIdempotentCommand` is the idempotent adapter; there is no idempotent event-handler adapter.
 - **No saga or external-call metrics.** The telemetry interface has no counters for them; the outcomes are in the
-  store and the logs. The core otherwise keeps the Kotlin and Rust metric names.
+  store and the logs. The core otherwise keeps the suite's metric names.
 - **No local admin API for parked saga events.** They are in the message store's `saga_failures` records; the
-  Go library has no `SagaFailures` list/retry/discard helper like Kotlin's or Rust's.
-- **The level-4 clocks are fixed.** The saga stage, relay, deadline scheduler and external-call lease use the
+  library has no list, retry and discard helper for them.
+- **The saga and external-call clocks are fixed.** The saga stage, relay, deadline scheduler and external-call lease use the
   reference values, with no `SNODRA_*` variable or option yet ([Configuration](/docs/messaging/go/configuration/#sagas-deadlines-and-external-calls)).
 - **Leases need synchronised clocks.** The dispatch lease, the deadline claim and the external-call lease compare one
   instance's timestamp with another's; keep the clocks in step.
-
-For a language-specific API, see the [Kotlin](/docs/messaging/kotlin/) and [Rust](/docs/messaging/rust/) pages.

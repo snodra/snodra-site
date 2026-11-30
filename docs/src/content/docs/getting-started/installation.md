@@ -125,9 +125,7 @@ Next: [the Rust quick start](/docs/messaging/rust/quickstart/), then
 
 ## Go
 
-The Go library is pre-1.0 and at feature level 4: commands and queries in every query mode, events through the outbox,
-event stores and processors, the level-3 processor status, control, reset and replay and dead letters, and the level-4
-sagas, deadlines and idempotent external calls. It needs Go 1.26 or later; the [releases page](https://github.com/snodra/snodra-messaging-go/releases) has the current version:
+The Go library is pre-1.0. It needs Go 1.26 or later; the [releases page](https://github.com/snodra/snodra-messaging-go/releases) has the current version:
 
 ```sh
 go get github.com/snodra/snodra-messaging-go@v0.12
@@ -148,9 +146,7 @@ Next: [the Go quick start](/docs/messaging/go/quickstart/), then
 
 ## Python
 
-The Python library is pre-1.0 and at feature level 4: commands and queries in every query mode, events through the
-outbox, event stores and processors, the level-3 processor status, control, reset and replay and dead letters, and the
-level-4 sagas, deadlines and idempotent external calls. It needs Python 3.12 or later; the [releases page](https://github.com/snodra/snodra-messaging-python/releases) has the current version:
+The Python library is pre-1.0. It needs Python 3.12 or later; the [releases page](https://github.com/snodra/snodra-messaging-python/releases) has the current version:
 
 ```sh
 pip install snodra-messaging~=0.12.0

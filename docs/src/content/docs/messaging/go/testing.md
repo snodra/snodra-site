@@ -15,7 +15,7 @@ tests only. They are not durable, and `Start` warns when one is active. The in-m
 saga and external-call ports too, so a test can drive `store.Sagas()` and `store.ExternalCalls()` directly.
 
 A saga is a state type and a definition; test it by registering the definition on an app with the two in-memory
-stores, feeding events through the `default` processor and letting the deadline scheduler run (the level-4 clocks are
+stores, feeding events through the `default` processor and letting the deadline scheduler run (the saga clocks are
 fixed), as the library's `saga_test.go` does. An idempotent adapter is tested like any command handler, calling it with
 an `idempotency-key` header and the same in-memory store; `external_test.go` shows the record, replay and marker cases.
 There is no exported saga fixture in Go: the test drives the public `HandleSaga` API and the app.
@@ -67,21 +67,21 @@ func TestMyMessageStore(t *testing.T) {
 }
 ```
 
-`snodratest.EventStore` runs the nine level-2 event-store checks (`headers_round_trip`,
+`snodratest.EventStore` runs the nine event checks (`headers_round_trip`,
 `same_key_arrives_in_publish_order`, `every_processor_gets_every_event`, `instances_share_a_processor`, and the rest of
 the list on the [event-store contract](/docs/library-authors/event-store-add-ons/#the-conformance-kit)) and the six
-possible level-3 ids, one form per capability: `replay_from_earliest_redelivers_history` (or
+possible processor-check ids, one form per capability: `replay_from_earliest_redelivers_history` (or
 `admin_without_replay_is_unsupported` without `replay`), `lag_counts_unacked` (or `lag_unknown_without_capability`),
 `dead_letter_source_receives` when the store declares `native-dead-letter`, and `no_browser_without_capability`
-always. The four positive `browse` checks are omitted as a kit difference, because the Go library has no event
+always. The four positive `browse` checks are omitted, because the library has no event
 browser; `CheckIDs()` lists the 15 possible ids (both forms of `replay` and `lag` included), and `EventStoreKit` is
 what every check runs on.
 
-`snodratest.MessageStore` runs 28 checks: the nine level-2 outbox and processed-event checks, the eight level-3
-processor checks (`delete_markers_removes_only_the_range`, `dead_letters_sequence_per_key`,
+`snodratest.MessageStore` runs 28 checks: the nine outbox and processed-event checks, the eight
+dead-letter and processor-control checks (`delete_markers_removes_only_the_range`, `dead_letters_sequence_per_key`,
 `dead_letter_parked_inside_rolled_back_transaction_is_kept`, `dead_letter_deleted_in_a_transaction_goes_with_it`,
 `control_lock_is_exclusive_until_lease_expires`, `pause_state_round_trips`, `replay_ranges_round_trip` and
-`processor_control_write_inside_rolled_back_transaction_is_kept`) and the eleven level-4 store checks
+`processor_control_write_inside_rolled_back_transaction_is_kept`) and the eleven saga and external-call checks
 (`external_call_idempotency_returns_first_result`, `saga_ports_round_trip`,
 `two_transactions_starting_one_saga_key_leave_one_live_saga`,
 `two_transactions_updating_one_saga_version_commit_once`,
@@ -89,19 +89,19 @@ processor checks (`delete_markers_removes_only_the_range`, `dead_letters_sequenc
 `due_deadline_is_claimed_once_until_its_lease_passes`, `an_empty_deadline_correlation_id_reads_as_absent`,
 `two_schedulers_claim_each_due_deadline_once`, `dispatch_hands_out_each_saga_in_seq_order`,
 `two_relays_never_hold_one_saga_lease` and `concurrent_notice_claims_return_each_notice_once`). `StoreCheckIDs()`
-lists them in the Rust kit's order.
-Each check is a subtest named exactly as the Rust kit names it, and every check is exported, so a failing one can be run
+lists them in the [store contract](/docs/library-authors/message-store-add-ons/#the-conformance-kit)'s order.
+Each check is a subtest named exactly as the contract names it, and every check is exported, so a failing one can be run
 by itself:
 
 ```go
-// One level-3 check, on its own: the reset lock, the pause, the replay ranges, or the markers.
+// One processor-control check, on its own: the reset lock, the pause, the replay ranges, or the markers.
 func TestReplayRanges(t *testing.T) {
 	snodratest.ReplayRangesRoundTrip(t, newMyMessageStore(t))
 }
 ```
 
-The event-store kit always runs its level-3 checks and the message-store kit all 28; a level-2-only entry point is a
-follow-up.
+The event-store kit always runs its processor checks and the message-store kit all 28; an entry point for the event
+checks alone is a follow-up.
 
 `snodratest` has no Docker and no store client. The add-on's own test provides the store and the infrastructure; the
 kit only proves the contract. For a service's own tests, the in-memory message store implements the dead-letter and
@@ -111,12 +111,13 @@ declares `replay` and `lag` and **not** `native-dead-letter` (like the reference
 
 ## The conformance runner
 
-The language-neutral [conformance runner](/docs/tools/conformance-runner/) proves feature level 1. The library ships
+The language-neutral [conformance runner](/docs/tools/conformance-runner/) checks how a library talks to the hub, from
+registration to the schema catalogue, in 39 checks. The library ships
 its service for it, `examples/conformance-service`, written on the public API only; the runner drives it against
 scripted hubs and a real one. `scripts/conformance.sh` in the repository runs the whole thing, and needs Docker:
 
 ```sh
-scripts/conformance.sh                       # the 39 level-1 checks (runner v0.6.0), a hub from the snodra/snodra-server image
+scripts/conformance.sh                       # the 39 checks (runner v0.6.0), a hub from the snodra/snodra-server image
 scripts/conformance.sh --only L1-RETRY       # one check
 SNODRA_HUB_PORT=17000 scripts/conformance.sh # when port 7000 is taken (the second hub is 100 above)
 ```
@@ -144,16 +145,16 @@ only the instance serving its contract, reads the contracts and their generated 
 finds the consumed event's contract in the catalogue, and checks that a changed schema at the same version is refused
 with the hub's `FAILED_PRECONDITION` text.
 
-The runner proves level 1 only; levels 2 and 3 are proved by the add-on kits above and by the library's own tests of
+The runner covers the hub protocol; events are covered by the add-on kits above and by the library's own tests of
 the outbox, the relay and the consumer. The checks and what each asserts are listed in
 [Feature levels](/docs/library-authors/feature-levels/) and in
 [Conformance](/docs/library-authors/conformance/).
 
-## Levels 3 and 4
+## Processors, dead letters and sagas
 
-Level 3 is proved by the kits above and by the library's own tests of the status, the control plane, the reset state
-machine and the three dead-letter modes; the runner still proves level 1 only. The message-store kit carries all 28
-checks, so `snodratest.MessageStore` runs the nine level-2, eight level-3 and eleven level-4 checks on the memory store
-and both official stores; `StoreCheckIDs()` lists them in the Rust kit's order. Level 4 is also proved by
-the library's own saga tests (stage 2, the dispatch relay, the notice and deadlines) and external-call tests (the
-record lifecycle, takeover and the two markers), which run on the in-memory store.
+Processor status, the control plane, the reset state machine and the three dead-letter modes are covered by the kits
+above and by the library's own tests. The message-store kit carries all 28 checks, so `snodratest.MessageStore` runs
+the nine outbox and marker checks, the eight dead-letter and processor-control checks and the eleven saga and
+external-call checks on the memory store and both official stores; `StoreCheckIDs()` lists them. Sagas (stage 2, the
+dispatch relay, the notice and deadlines) and external calls (the record lifecycle, takeover and the two markers) are
+also covered by the library's own tests, which run on the in-memory store.

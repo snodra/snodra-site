@@ -83,8 +83,7 @@ record exhausted its attempts, and dead-letter counts are sampled every 30 s (an
 
 ### Sagas, deadlines and external calls
 
-The level-4 runtime has no `SNODRA_*` variable and no option yet; it runs with the reference libraries' values, which
-are also the Kotlin defaults unless a Kotlin property overrides them:
+The saga and external-call runtime has no `SNODRA_*` variable and no option yet; it runs with these fixed values:
 
 | Setting | Value | Meaning |
 |---|---|---|

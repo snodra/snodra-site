@@ -838,7 +838,7 @@ async def charge_card(cmd: ChargeCard) -> ChargeReceipt:
   the `HANDLER_ERROR` JSON and is raised unchanged. A settlement matches the owner token, so a call whose lease ran
   out never overwrites the record of the call that took it over.
 - **A panic** — a `BaseException` that is not an `Exception`, `asyncio.CancelledError` excepted — is settled `UNKNOWN`
-  and answered with the unknown-outcome marker, matching the Go choice. Kotlin settles `FAILED`; here the external call
+  and answered with the unknown-outcome marker, not a failure: the external call
   may have happened, so the safe answer is unknown. `CancelledError` leaves the record `IN_PROGRESS` for its lease.
 - **An unrecorded success** (the body returned but its reply could not be encoded or stored) is never reported as
   success: with a de-duplicating partner it is `Retryable` and the record stays `IN_PROGRESS`; otherwise it is
@@ -874,10 +874,10 @@ app = snodra.App(settings, store=store, event_store=event_store)
 
 The event-store interface expects one subscription per processor, competing instances sharing its segments, order per
 key, at-least-once delivery with acknowledgement, pause and resume, the headers as the store's native metadata, and the
-admin side of a reset (`admin`, `members`, `plan`, `apply`). The message-store interface is frozen through level 4: its
+admin side of a reset (`admin`, `members`, `plan`, `apply`). The message-store interface is frozen: its
 outbox, processed-event, dead-letter, processor-control, external-call and saga ports are implemented by both official
-stores (the dead-letter and control ports since 0.7.0, the external-call and saga ports since 0.8.0), which pass the
-eleven level-4 store checks. A third-party add-on implements the same interfaces and depends on the core only;
+stores (the dead-letter and control ports since 0.7.0, the external-call and saga ports since 0.8.0), which pass
+every check of the store kit. A third-party add-on implements the same interfaces and depends on the core only;
 `snodra.testing` is its conformance kit (see [Testing](/docs/messaging/python/testing/)).
 
 `App.start` hands the message store the application's clock, then prepares its schema (`init_schema`) or, with
@@ -917,30 +917,26 @@ Outside any transaction, a store call runs in a short transaction of its own.
 | `Rejected` | the event store will never take the event; the relay gives it up at once |
 | `Failed` / `MessageStoreFailed` | the store failed; another try may succeed, and the relay retries within its attempts |
 | `Conflict` | another writer got to the record first; the caller retries the operation as a whole, in a new transaction |
-| `Unsupported` / `MessageStoreUnsupported` | the port or the operation is not implemented at this level |
+| `Unsupported` / `MessageStoreUnsupported` | the port or the operation is not implemented by this store |
 
-## Limits and differences
+## Limits
 
-The library is at feature level 4, with these documented limits:
+The library has these documented limits:
 
 - **No event browser.** Its event-store add-ons declare no `browse` capability, and its event-store kit omits the four
   positive `browse` checks while running `no_browser_without_capability`.
-- **The adapter key is the header only.** There is no typed key expression like Kotlin's
-  `@IdempotentHandler(key = ...)`; a key derived from the message must be set as `idempotency-key` by the caller.
+- **The adapter key is the header only.** There is no typed key expression; a key derived from the message must be set as `idempotency-key` by the caller.
 - **An adapter panic is an unknown outcome.** A `BaseException` that is not an `Exception` (other than
-  `CancelledError`) is settled `UNKNOWN` and answered with the unknown-outcome marker, not Kotlin's `FAILED`; the call
+  `CancelledError`) is settled `UNKNOWN` and answered with the unknown-outcome marker, not a failure; the call
   may have happened.
 - **Commands only.** `@app.idempotent_command_handler` is the idempotent adapter; there is no idempotent event-handler
   adapter.
 - **No saga or external-call metrics.** The telemetry interface has no counters for them; the outcomes are in the
-  store and the logs. The rest of the metric names and labels match the Kotlin, Rust and Go libraries.
+  store and the logs. The rest of the metric names and labels are the suite's.
 - **No dedicated admin helper for parked saga events.** They are in the message store's `saga_failures` records,
-  reachable through the store's saga ports; the library has no `SagaFailures` list/retry/discard class like Kotlin's or
-  Rust's.
-- **The level-4 clocks are fixed.** The saga stage, relay, deadline scheduler and external-call lease use the
+  reachable through the store's saga ports; the library has no list, retry and discard class for them.
+- **The saga and external-call clocks are fixed.** The saga stage, relay, deadline scheduler and external-call lease use the
   library's fixed timings, with no `SNODRA_*` variable or `Settings` field yet
   ([Configuration](/docs/messaging/python/configuration/#sagas-deadlines-and-external-calls)).
 - **Leases need synchronised clocks.** The dispatch lease, the deadline claim and the external-call lease compare one
   instance's timestamp with another's; keep the clocks in step.
-
-For a language-specific API, see the [Kotlin](/docs/messaging/kotlin/) and [Rust](/docs/messaging/rust/) pages.

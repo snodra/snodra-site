@@ -106,11 +106,9 @@ database the same retentions. The package is `snodra-messaging-mongo`; the full 
   the other.
 - **One database per logical service.** Instances share it; two different services keep separate
   databases, because markers and claims carry no service name.
-- **All ports through level 4.** The Go library (from 0.7.0) and the Python library (from 0.8.0) implement the outbox, the processed-event
+- **Every port in Go and Python.** The Go library (from 0.7.0) and the Python library (from 0.8.0) implement the outbox, the processed-event
   markers, the dead letters, the processor control, the external-call records and the saga records; their claims,
   marks and retentions follow the shared layout, and times they stamp themselves come from the application's clock.
-  They pass the eleven level-4 store checks, and the saga runtime and the idempotent external-call adapter are part of
-  both libraries.
 
 ## Capabilities
 

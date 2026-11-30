@@ -11,14 +11,12 @@ consumers and the saga runtime, and you write async functions.
 pip install snodra-messaging~=0.12.0
 ```
 
-**Status: pre-1.0, feature level 4.** The library implements levels 1 to 4 of the protocol: it passes all 39
-checks of the [conformance runner](/docs/tools/conformance-runner/) through `examples/conformance-service`, the
-event-store and message-store kits through its add-on packages (including the eleven level-4 store checks and all 28
-message-store checks), and the level-4 saga and external-call rules in its own tests. The core, `snodra-messaging-observability` and
-every add-on package share one version; the six distributions are on
+The library is pre-1.0, so the API may still change between minor versions. The core,
+`snodra-messaging-observability` and every add-on package share one version; the six distributions are on
 [PyPI](https://pypi.org/project/snodra-messaging/) and the current one is on the
-[releases page](https://github.com/snodra/snodra-messaging-python/releases). All are pre-1.0, so the API
-may still change between minor versions. It needs Python 3.12 or later.
+[releases page](https://github.com/snodra/snodra-messaging-python/releases). It needs Python 3.12 or later, and
+**Snodra Server 0.8 or later**: its schema catalogue is on by default and refuses a `Register` without contracts,
+which this library declares ([Messages](/docs/messaging/python/api/#messages)).
 
 ## What it gives you
 
@@ -58,22 +56,8 @@ may still change between minor versions. It needs Python 3.12 or later.
 - Commands and queries of the service's own types answered in-process, without the hub, unless
   `always_route_through_hub` is on.
 - Telemetry behind an interface, with an OpenTelemetry implementation in the separate
-  `snodra-messaging-observability` package and the metric names and labels of the Kotlin, Rust and Go libraries.
+  `snodra-messaging-observability` package and the suite's metric names and labels ([Monitoring](/docs/operations/monitoring/)).
 - Conformance kits for add-ons, in `snodra.testing`: an add-on depends on the core, never the reverse.
-
-## Level 4
-
-The library is at [feature level 4](/docs/library-authors/feature-levels/): levels 1 to 3, plus sagas with
-start/event/deadline/`SagaCommandFailed` handlers, the dispatch relay and its leases, and idempotent external calls
-with the retryable and unknown-outcome markers. The saga and external-call store ports are implemented by the memory
-store and both official message stores, which pass the eleven level-4 store checks; `run_store_conformance(...,
-level=4)` runs all 28 checks ([Testing](/docs/messaging/python/testing/#the-add-on-kits)). Python and Go now match
-Kotlin and Rust at level 4.
-
-The Python library has no event browser, so its event-store add-ons declare no `browse` capability; its conformance
-kit runs the browser check as `no_browser_without_capability`. Its saga and external-call implementation has the limits
-listed in [API](/docs/messaging/python/api/#limits-and-differences): an adapter key is the `idempotency-key` header
-only, and a panic in an adapter is settled as an unknown outcome.
 
 ## Add-ons
 
@@ -106,3 +90,11 @@ A service needs one event store and one message store, passed to `snodra.App` wi
 The library's source, its `SPEC-GAPS.md` (where each specification rule the library had to decide comes from; the
 library follows the Kotlin library) and its releases are in the
 [repository](https://github.com/snodra/snodra-messaging-python).
+
+## Limitations
+
+- No event browser: the event-store add-ons declare no `browse` capability.
+- An idempotent adapter's key is the `idempotency-key` header only.
+- A `BaseException` in an adapter is settled as an unknown outcome.
+
+The full list is in [API](/docs/messaging/python/api/#limits).

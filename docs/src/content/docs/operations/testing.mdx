@@ -54,8 +54,8 @@ Reference: [Kotlin testing](/docs/messaging/kotlin/testing/) and
 
 ## A client library against the contract
 
-The [conformance runner](/docs/tools/conformance-runner/) proves that a client library reaches feature
-level 1: the handshake, registration, flow control, deadlines, the query modes, failover,
+The [conformance runner](/docs/tools/conformance-runner/) checks how a client library talks to the
+hub: the handshake, registration, flow control, deadlines, the query modes, failover,
 credentials and TLS. It runs fake hubs in the runner and, for the checks that need one, a real
 server. Use it when you write a library in another language, or when you change a library's hub
 client.

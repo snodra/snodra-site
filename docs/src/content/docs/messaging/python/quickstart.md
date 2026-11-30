@@ -2,7 +2,7 @@
 title: "Python quick start"
 ---
 
-The Python library is pre-1.0 and at feature level 4: the API may still change between minor versions. It
+The Python library is pre-1.0: the API may still change between minor versions. It
 needs Python 3.12 or later and Snodra Server 0.8 or later: the hub's schema catalogue is on by default and the library
 declares the contracts it asks for ([Messages](/docs/messaging/python/api/#messages)).
 
@@ -164,9 +164,9 @@ publish order. A handler without `processor=` runs in the `default` processor. T
 [API](/docs/messaging/python/api/#events), the settings in
 [Configuration](/docs/messaging/python/configuration/#events), and the stores in [Add-ons](/docs/add-ons/).
 
-## Level 3: control, reset and dead letters
+## Control, reset and dead letters
 
-Level 3 needs nothing new in the service: the hub's dashboard and API drive the processor. A record that exhausts its
+Processor control needs nothing new in the service: the hub's dashboard and API drive the processor. A record that exhausts its
 attempts is parked in the message store by default (`SNODRA_EVENTS_DEAD_LETTER_MODE=collection`), and the hub lists,
 retries and discards it. A reset runs a handler you register first, then replays the range, skipping handlers declared
 with `replay=False`:
@@ -201,7 +201,7 @@ instances release it and consume again by themselves. The status, the control pr
 [API](/docs/messaging/python/api/#processor-control) and
 [Dead letters](/docs/messaging/python/api/#dead-letters).
 
-## Level 4: a saga and an external call
+## A saga and an external call
 
 A saga is a long-running process that remembers state between events. It runs in the `default` processor, after the
 event handlers, and needs one event store and one message store even when the service has no event handler. Decorate a
@@ -262,7 +262,7 @@ async def charge_card(cmd: ChargeCard) -> ChargeReceipt:
 
 The model, the six `SagaCommandFailed` reasons, the dispatch rules and the record lifecycle are in
 [API](/docs/messaging/python/api/#sagas-and-deadlines) and
-[API](/docs/messaging/python/api/#idempotent-external-calls); the fixed level-4 clocks are in
+[API](/docs/messaging/python/api/#idempotent-external-calls); the fixed saga and external-call clocks are in
 [Configuration](/docs/messaging/python/configuration/#sagas-deadlines-and-external-calls).
 
 ## Run it against a hub

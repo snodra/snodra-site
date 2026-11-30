@@ -11,13 +11,9 @@ and the saga runtime, and you write functions.
 go get github.com/snodra/snodra-messaging-go@latest
 ```
 
-**Status: pre-1.0, feature level 4.** The library implements levels 1 to 4 of the protocol: it passes all 39
-checks of the [conformance runner](/docs/tools/conformance-runner/) through `examples/conformance-service`, the
-event-store and message-store kits through its add-on modules (including the eleven level-4 store checks and all 28
-message-store checks), and the level-4 saga and external-call rules in its own tests. The six modules (the core, the
-four add-ons and `observability`) share one version, each with its own tag; the current one is on the
-[releases page](https://github.com/snodra/snodra-messaging-go/releases). All are pre-1.0, so the API may still change
-between minor versions. It needs Go 1.26 or later, and **Snodra Server 0.8 or later**: its schema catalogue is on by
+The library is pre-1.0, so the API may still change between minor versions. The six modules (the core, the four
+add-ons and `observability`) share one version, each with its own tag; the current one is on the
+[releases page](https://github.com/snodra/snodra-messaging-go/releases). It needs Go 1.26 or later, and **Snodra Server 0.8 or later**: its schema catalogue is on by
 default and refuses a `Register` without contracts, which this library declares
 ([Contracts and versions](/docs/messaging/go/api/#contracts-and-versions)). The library's own end-to-end test runs
 against the 0.8.0 image.
@@ -63,23 +59,9 @@ against the 0.8.0 image.
 - Commands and queries of the service's own types answered in-process, without the hub, unless
   `AlwaysRouteThroughHub` is on.
 - Telemetry behind an interface, with an OpenTelemetry implementation in the separate `observability` module and the
-  metric names and labels of the Kotlin and Rust libraries.
+  suite's metric names and labels ([Monitoring](/docs/operations/monitoring/)).
 - A conformance kit for add-ons, `snodratest`, on the standard library only: an add-on depends on the core, never the
   reverse.
-
-## Level 4
-
-The library is at [feature level 4](/docs/library-authors/feature-levels/): levels 1 to 3, plus sagas with
-start/event/deadline/`SagaCommandFailed` handlers, the dispatch relay and its leases, and idempotent external calls
-with the retryable and unknown-outcome markers. The saga and external-call store ports are implemented by the memory
-store and both official message stores, which pass the eleven level-4 store checks; the store kit runs all 28 checks
-([Testing](/docs/messaging/go/testing/#the-add-on-kits)). Go and Python now match Kotlin and Rust at level 4.
-
-The Go library has no event browser, so its event-store add-ons declare no `browse` capability and its conformance kit
-omits the four `browse`-capability checks. Its saga and external-call implementation has the limits listed in
-[API](/docs/messaging/go/api/#limits-and-differences): a Go service always has a hub, so the permanent local
-`NO_HANDLER` notice reason is not producible; an adapter key is the `idempotency-key` header only; and a panic in an
-adapter is settled as an unknown outcome.
 
 ## Add-ons
 
@@ -111,3 +93,12 @@ A service needs one event store and one message store, passed with `WithEventSto
 The library's source, its `SPEC-GAPS.md` (where each specification rule the library had to decide comes from; the
 library follows the Kotlin library) and its releases are in the
 [repository](https://github.com/snodra/snodra-messaging-go).
+
+## Limitations
+
+- No event browser: the event-store add-ons declare no `browse` capability.
+- A Go service always has a hub, so the permanent local `NO_HANDLER` notice reason of a saga is not producible.
+- An idempotent adapter's key is the `idempotency-key` header only.
+- A panic in an adapter is settled as an unknown outcome.
+
+The full list is in [API](/docs/messaging/go/api/#limits).
