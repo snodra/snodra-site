@@ -261,7 +261,7 @@ drain or a shutdown carries none. The rules (what is generated, titles, versions
   A rollout is two instances of one service at two versions: each request goes to the one that serves what it names.
 - **Refusals.** A hub answers `INVALID_ARGUMENT` for a missing, extra or disagreeing contract and `FAILED_PRECONDITION` for a contract that
   is live with another schema. Both are registration rejections: no tight loop (one `Register` per backoff cap), the message in
-  `HubConnection.lastRejection` and in `HubRegistrationRejectedException`.
+  the `HubRegistrationRejectedException` that `awaitRegistered` throws.
 
 ### Version headers
 
@@ -661,7 +661,7 @@ class PrinterTranslator(private val codec: JsonCodec) : ExternalRecordTranslator
 The library runs one consumer per source (group `<service-name>.external.<name>`, `earliest` for a new group), translates each
 record and dispatches the event **locally**: the service's `@EventHandler`s and sagas, never `snodra.events`. The `dedupeKey` (the
 partner's own id) makes two records for one event apply once; without it the key is `<name>:<partition>:<offset>`. A translator
-exception retries the record up to `kafka.consumer.max-attempts` times, then logs and skips it. `properties` cannot set the
+exception retries the record up to `events.consumer.max-attempts` times, then logs and skips it. `properties` cannot set the
 servers, the group id, the deserializers or auto-commit: such an entry fails the startup, naming it. `kafka-clients` is an `api` dependency of the starter, so the
 translator's `ConsumerRecord` compiles without declaring it.
 
@@ -831,7 +831,7 @@ class Notifier {                         // no annotation: processor "default"
   bad name fails the startup naming the handler. Classes without the annotation are in processor `default`. Command and query
   handlers of an annotated class are not affected.
 - **Groups.** Every processor, `default` included, uses `<service group>.<name>`, the service group being
-  `snodra.messaging.kafka.group-id`, else the service name (`orders-service.default`, `orders-service.orders`), so a processor
+  `snodra.messaging.events.subscription-prefix`, else the service name (`orders-service.default`, `orders-service.orders`), so a processor
   starts from the earliest offset the first time it runs.
 - **Markers.** Every processor, `default` included, writes `processor:<name>:<eventId>` in `processed_events`, so one event type
   handled in two processors is handled by both, each exactly once. A marker a processor writes for a Kafka record also carries
@@ -841,7 +841,7 @@ class Notifier {                         // no annotation: processor "default"
   only its handlers.
 - **Which processors start.** At startup, one consumer per processor that has a handler; `default` also when sagas run. A
   service with no `@EventHandler` and no saga starts no consumer.
-- **Attempts and back-off** (`kafka.consumer.max-attempts`, 1 s between attempts) are shared by all processors.
+- **Attempts and back-off** (`events.consumer.max-attempts`, 1 s between attempts) are shared by all processors.
 - **External sources and webhooks** dispatch locally to the handlers of every processor, each in its own transaction under its
   own marker (`processor:<name>:<dedupeId>`), and to the sagas once. Their records are never dead-lettered. The source names
   `processor`, `saga`, `ingress` and `failed` are refused (a partner source at startup, a webhook at the call): their markers
@@ -854,7 +854,7 @@ projection that rebuilds idempotently may want exactly that; a handler with effe
 call) repeats every one of them. For such code either leave the handler where it is and put only new handlers in the named
 processor, or commit the new group's offsets at the end of the topic before you deploy it:
 `kafka-consumer-groups --bootstrap-server <broker> --group <group>.<name> --topic <events topic> --reset-offsets --to-latest --execute`
-(`<group>` is `snodra.messaging.kafka.group-id` or the service name; the group must have no running member). Records produced
+(`<group>` is `snodra.messaging.events.subscription-prefix` or the service name; the group must have no running member). Records produced
 between that reset and the moment the old instances stop are handled twice, once by the old `default` and once by the new
 processor, so reset right before the rollout. Once it runs, a reset to `latest` through the hub does the same without a shell
 ([Processor control](#processor-control)), but by then it has already run once over the topic.
@@ -885,7 +885,7 @@ application that wants it.
 
 ## Dead letters
 
-A record a processor cannot handle is not only logged: by default (`snodra.messaging.kafka.dead-letter.mode: collection`)
+A record a processor cannot handle is not only logged: by default (`snodra.messaging.events.dead-letter.mode: collection`)
 it is **parked** in the service's MongoDB collection `dead_letters`, the later records of the same Kafka key wait behind it, and an
 operator retries or discards it through the `DeadLetters` bean.
 
@@ -935,13 +935,14 @@ A retry runs the processor's stage 1 (all its handlers for the type) once, **in 
 deletion**: handled and deleted commit together or not at all, so a retry is exactly-once with respect to stage 1, also when two
 instances retry the same letter. The sagas are not run again. A key stays blocked for new records until all its letters are retried
 or discarded. Any instance of the service can serve the calls for the processors it runs; a processor it does not run (or a letter
-of one) is an `IllegalArgumentException` naming it. In modes `topic` and `log` every call is an `IllegalStateException` naming the
+of one) is an `IllegalArgumentException` naming it. In modes `event-store` and `log` every call is an `IllegalStateException` naming the
 mode.
 
-**Mode `topic`** produces the failed or `INVALID` record to `<topic>.dlt` (same key, value and headers, plus `snodra-dlt-processor`,
+**Mode `event-store`** publishes the failed or `INVALID` record to the event store's dead-letter source `<source>.dlt`
+(on Kafka, a topic; the event store needs the capability `native-dead-letter`) (same key, value and headers, plus `snodra-dlt-processor`,
 `snodra-dlt-reason`, `snodra-dlt-error`, `snodra-dlt-original-topic`, `-partition` and `-offset`) and acknowledges it only after the
-broker did. Nothing is sequenced and there is no admin API: the topic belongs to your tooling. **The DLT must exist, or broker
-auto-creation must be on.** **Mode `log`** logs (never the payload) and skips: nothing is parked.
+broker did. Nothing is sequenced and there is no admin API: the dead-letter source belongs to your tooling. **On Kafka the DLT
+must exist, or broker auto-creation must be on.** **Mode `log`** logs (never the payload) and skips: nothing is parked.
 
 The document (the same from the Rust library; no `_class`, an absent field is absent):
 
@@ -1257,7 +1258,7 @@ connection attempt to each hub) instead of a `() -> ManagedChannel`, and the exp
 | `UnauthenticatedException` | handler requires authentication and the request carried no identity, or the forwarded JWT failed validation (`UNAUTHENTICATED`); or the hub's token left its ACL while the stream was open (an immediate hub `Error`) |
 | `AccessDeniedException` | `PERMISSION_DENIED`: a handler's `@RequiresAuthentication` expression denied an authenticated caller, or the hub's access control refused a `send`/`stream`/`subscribe`/`scatterGather` because the type is outside the token's `send` patterns (an immediate hub `Error`, before anything is routed). Never retried |
 | `InvalidContractException` | a contract cannot be declared, thrown at startup before any hub is dialled: a version below 1, a type the generator cannot describe (a recursive or polymorphic type, a Java class, a time type outside the timestamps, a map with non-string keys, an enum whose constants share a written value), a schema over 64 KiB or 100 levels, a schema override that would not be used, two handlers of one event type that disagree on version or schema. The message names the type, the field and the override resource |
-| `HubRegistrationRejectedException` | thrown by `awaitRegistered` when the hub closed the stream and refuses this registration: `ALREADY_EXISTS` (a type or service another registrant owns), `INVALID_ARGUMENT` (also a missing, extra or disagreeing contract on a hub with its catalogue on), `FAILED_PRECONDITION` (a contract live with a different schema: a changed schema needs a new version), `UNAUTHENTICATED` (no or unknown token) or `PERMISSION_DENIED` (service name or handled type outside the token's ACL entry). The message names the code and the hub's reason; the connection keeps retrying at the backoff cap and the rejection is in `lastRejection` |
+| `HubRegistrationRejectedException` | thrown by `awaitRegistered` when the hub closed the stream and refuses this registration: `ALREADY_EXISTS` (a type or service another registrant owns), `INVALID_ARGUMENT` (also a missing, extra or disagreeing contract on a hub with its catalogue on), `FAILED_PRECONDITION` (a contract live with a different schema: a changed schema needs a new version), `UNAUTHENTICATED` (no or unknown token) or `PERMISSION_DENIED` (service name or handled type outside the token's ACL entry). The message names the code and the hub's reason; the connection keeps retrying at the backoff cap |
 | `InvalidMessageException` | payload did not deserialise on the handler side (`INVALID_REQUEST`) |
 | `HubUnavailableException` | the request was **never written** to a live hub stream: no stream came up within the wait, or the stream closed before the write. Safe to retry |
 | `HubConnectionLostException` | the request **was written** to a hub stream and that stream broke before an answer: outcome unknown, the handler may or may not have run. Retry like a `TIMEOUT` (idempotent commands only) |

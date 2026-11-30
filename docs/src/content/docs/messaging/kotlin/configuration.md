@@ -31,7 +31,8 @@ All keys (`snodra.messaging.*`; durations accept `200ms`, `5s`, `7d`; relaxed bi
 
 | Key | Default | Meaning |
 |---|---|---|
-| `service-name` | required | Kafka consumer group, event `source`, hub `Register.service_name`. |
+| `service-name` | required | Prefix of the event processors' subscriptions (on Kafka, the consumer groups) unless `events.subscription-prefix` is set, event `source`, hub `Register.service_name`. |
+| `instance-id` | a random UUID per start | This instance's id: its hub `Register.instance_id` and the `service.instance.id` of its metrics; unique among the instances of the service (a pod name, for example). |
 | `type-prefix` | required | Prefix of the wire type name for message classes without `@MessageType`. |
 | `hub.enabled` | `true` | Connect to the hub and expose the hub-backed `CommandBus`/`QueryBus` (addition beyond the spec table). |
 | `hub.address` | `static://snodra-server:7000` | The hub or hubs: one gRPC target (`host:port`, optional `static://` prefix), a comma-separated list of them (`hub-1:7000,hub-2:7000`, one connection per hub), or one `dns:///name:port` whose addresses are re-resolved every 30 s. See [Multiple hubs](/docs/messaging/kotlin/api/#multiple-hubs). A malformed value fails the startup. |
@@ -62,29 +63,37 @@ All keys (`snodra.messaging.*`; durations accept `200ms`, `5s`, `7d`; relaxed bi
 | `hub.retry.initial-backoff` | `100ms` | Wait before the second attempt. Every wait is jittered by ±20 % and capped at `max-backoff` (at the cap: 80-100 % of it). |
 | `hub.retry.multiplier` | `2` | Growth of the wait per further attempt. |
 | `hub.retry.max-backoff` | `2s` | Upper bound of a single wait. |
-| `kafka.bootstrap-servers` | `broker:19092` | Kafka bootstrap servers. |
-| `kafka.topic` | `snodra.events` | Events topic. |
-| `kafka.consumer.enabled` | `true` | Set `false` in tools that only publish. |
-| `kafka.group-id` | `service-name` | The service's consumer group: every event processor, `default` included, uses `<this>.<name>`. See [Event processors](/docs/messaging/kotlin/api/#event-processors). |
-| `kafka.consumer.max-attempts` | `5` | Handler invocations per record (first try included, 1 s apart) before the record goes to the dead letters; shared by every processor. |
-| `kafka.dead-letter.mode` | `collection` | What a processor does with a record it cannot handle: `collection` (park it in `dead_letters`, sequence its key, `DeadLetters` admin API), `topic` (produce it to `<topic>.dlt`) or `log` (log and skip: nothing is parked). Case-insensitive; anything else fails the startup. See [Dead letters](/docs/messaging/kotlin/api/#dead-letters). |
-| `kafka.dead-letter.retention` | `30d` | A letter is deleted this long after it was parked (TTL index on `expireAt`), which also unblocks its key. At least `1s`. |
+| `event-store` | the only one on the classpath | The event store's name: `kafka`, `rabbitmq-streams` or `memory`. Picks one when two event-store add-ons are on the classpath; the only way to run the in-memory one. |
+| `memory.segments` | `4` | Segments of every source of the in-memory event store (`event-store=memory`), 1 to 1024. |
+| `store.type` | the only one on the classpath | The message store's name: `mongo`, `jdbc` or `memory`. Picks one when two are available; the only way to run the in-memory one. |
+| `store.init-schema` | `true` | Apply the message store's schema (indexes, tables) at startup; `false` when the service applies it itself. |
+| `kafka.bootstrap-servers` | `broker:19092` | Kafka bootstrap servers (the Kafka event store, `snodra-messaging-kafka`). |
+| `events.source` | `snodra.events` | The source events are published to and read from (a topic on Kafka). |
+| `events.consumer.enabled` | `true` | Set `false` in tools that only publish. |
+| `events.subscription-prefix` | `service-name` | The prefix of every event processor's subscription: every processor, `default` included, uses `<this>.<name>` (on Kafka, the consumer group). Changing it on a running deployment starts the subscriptions from the earliest position. See [Event processors](/docs/messaging/kotlin/api/#event-processors). |
+| `events.consumer.max-attempts` | `5` | Handler invocations per record (first try included, 1 s apart) before the record goes to the dead letters (`events.dead-letter.mode`); shared by every processor. |
+| `events.dead-letter.mode` | `collection` | What a processor does with a record it cannot handle: `collection` (park it in the message store's dead letters, sequence its key, `DeadLetters` admin API), `event-store` (publish it to the event store's `<source>.dlt`; needs an event store with the capability `native-dead-letter`) or `log` (log and skip: nothing is parked). Case-insensitive; anything else, `topic` included, fails the startup. See [Dead letters](/docs/messaging/kotlin/api/#dead-letters). |
+| `events.dead-letter.retention` | `30d` | A letter is deleted this long after it was parked (TTL index on `expireAt`), which also unblocks its key. At least `1s`. |
 | `outbox.enabled` | `true` | Run the outbox publisher that relays `outbox` documents to Kafka. |
 | `outbox.poll-interval` | `200ms` | Outbox poll period. |
 | `outbox.batch-size` | `100` | Documents per poll. |
 | `outbox.retention` | `7d` | Sent outbox documents older than this are deleted (TTL index). |
 | `outbox.max-attempts` | `10` | Send attempts per outbox document before it is marked failed (`failedAt`) and skipped. |
+| `outbox.lease` | `2m` | How long a batch the relay claimed stays its own; another instance relays it only after that (its claimer crashed). Must be longer than one send can take (45 s). |
 | `idempotency.retention` | `30d` | `processed_events` documents older than this are deleted (TTL index). |
 | `security.forward-jwt` | `true` | Put the current request's bearer token in the hub request's `authorization` header. |
+| `security.roles-claim` | `roles` | Where a forwarded token's roles are read: a dotted claim path (`realm_access.roles`, `groups`) or `scope` (space-separated scopes). |
 | `sagas.enabled` | `true` | Switch for the saga runtime, the dispatch relay and the deadline scheduler. They exist only when the application has a `@Saga` class (found by scanning its packages) anyway. See [Sagas](/docs/messaging/kotlin/api/#sagas). |
 | `sagas.max-attempts` | `5` | Attempts per saga event (first try included) for **conflicts** (a version check, a start-key duplicate, a Mongo write conflict or transient transaction error) before the event is parked in `saga_failures`; also the bound for firing a deadline. Backoff 200 ms doubling to 5 s (not configurable). A **handler exception** is not cured by waiting: it gets two attempts in all, at most 50 ms apart, and the event is then parked. |
 | `sagas.ended-retention` | `30d` | Ended sagas are deleted this long after they ended (TTL index on `sagas.endedAt`). Must be positive. |
 | `sagas.dispatch-retention` | `7d` | Dispatched `saga_dispatch` entries are deleted this long after they were sent (TTL index on `dispatchedAt`). Must be positive. |
+| `sagas.failed-retention` | `30d` | What failed for good is deleted this long after it failed: `saga_dispatch` entries given up on (TTL index on `failedAt`) and parked events (`saga_failures`, TTL index on `lastFailedAt`). Must be positive. |
 | `sagas.relay.poll-interval` | `500ms` | How often the dispatch relay looks for entries that saga handlers recorded. Must be positive. |
 | `sagas.relay.lease` | `30s` | How long a relay instance holds one saga's dispatch order before another instance may take over (a crashed instance's lease expires); renewed before each entry and, every third of the lease, while a send runs. Needs synchronised clocks (NTP) across instances. Must be positive. |
 | `sagas.relay.max-attempts` | `10` | Attempts per command for transient failures (first try included, at least 1) before it becomes `SagaCommandFailed(EXHAUSTED)`. |
 | `sagas.relay.initial-backoff` | `1s` | Wait before the second attempt of a command; doubles per attempt up to `max-backoff`. |
 | `sagas.relay.max-backoff` | `5m` | Upper bound of one wait between attempts of a command. |
+| `sagas.relay.send-timeout` | `1m` | How long a command send may take: one with no answer by then is abandoned and retried as a transient failure. Through the hub never less than the hub's deadline for the command plus 10 s. |
 | `deadlines.poll-interval` | `1s` | How often the deadline scheduler looks for due deadlines. Must be positive. |
 | `deadlines.lease` | `30s` | How long a claimed deadline stays reserved for the instance that claimed it; an expired claim lets it fire again (at least once). Must be positive. |
 | `deadlines.retention` | `7d` | Fired and cancelled deadlines are deleted this long after (TTL index on `deadlines.finishedAt`). Must be positive. |
@@ -94,7 +103,7 @@ All keys (`snodra.messaging.*`; durations accept `200ms`, `5s`, `7d`; relaxed bi
 | `external.kafka.sources.<name>.topic` | required | A partner's topic, consumed into local Snodra events (never republished to `snodra.events`). Each source needs an `ExternalRecordTranslator` bean named `<name>`; a source without one fails the startup naming it. |
 | `external.kafka.sources.<name>.bootstrap-servers` | `kafka.bootstrap-servers` | The partner's cluster. |
 | `external.kafka.sources.<name>.group-id` | `<service-name>.external.<name>` | The source's consumer group. |
-| `external.kafka.sources.<name>.properties.*` | none | Extra consumer properties (for example `security.protocol`); bootstrap servers, group id, deserializers and auto-commit are fixed by the library: an entry for one of those keys fails the startup, naming it. `auto.offset.reset` is `earliest` unless set here. Record retries use `kafka.consumer.max-attempts`. |
+| `external.kafka.sources.<name>.properties.*` | none | Extra consumer properties (for example `security.protocol`); bootstrap servers, group id, deserializers and auto-commit are fixed by the library: an entry for one of those keys fails the startup, naming it. `auto.offset.reset` is `earliest` unless set here. Record retries use `events.consumer.max-attempts`. |
 
 ## Security
 
@@ -120,8 +129,9 @@ fun handle(cmd: RecomputeStats) { ... }   // no annotation: any caller, includin
 The expression is Spring Security SpEL evaluated by the **receiving** library before the handler runs:
 `isAuthenticated()`, `hasRole('x')`, `hasAnyRole(...)`, `hasAuthority('ROLE_x')`, `principal` (a `MessagePrincipal`
 with `userId`, `roles`, and `verified`, which is always true), plus `#message` (the decoded command or query) and `#ctx` (the `MessageContext`),
-e.g. `"hasRole('snodra-user') and #message.ownerId == #ctx.userId"`. Realm roles from the token's `realm_access.roles`
-become `ROLE_<role>` authorities. A syntax error fails startup naming the handler; `@RequiresAuthentication` is not
+e.g. `"hasRole('snodra-user') and #message.ownerId == #ctx.userId"`. The roles in the token's claim named by
+`snodra.messaging.security.roles-claim` (`roles` by default; `realm_access.roles`, `groups` or `scope` where the provider
+puts them there) become `ROLE_<role>` authorities. A syntax error fails startup naming the handler; `@RequiresAuthentication` is not
 allowed on `@EventHandler` (events carry no identity). Annotated handlers are listed at startup at `INFO`.
 
 **A guarded handler needs a JWKS.** A `@RequiresAuthentication` handler in a service without a `JwtDecoder` bean
@@ -146,7 +156,7 @@ How the receiver resolves the forwarded identity (`ForwardedIdentityResolver`):
 | Forwarded `authorization` header | `JwtDecoder` bean | Result |
 |---|---|---|
 | absent or blank | any | anonymous; `MessageContext.userId = null`, request proceeds |
-| `Bearer <jwt>`, valid | present | identity `{sub, realm roles}` |
+| `Bearer <jwt>`, valid | present | identity `{sub, roles}` (the roles from `security.roles-claim`) |
 | `Bearer <jwt>`, invalid or expired | present | `UNAUTHENTICATED` (a forged or stale token is a bug or an attack) |
 | `Bearer <jwt>`, a signed JWS | absent | anonymous: the token is never read into an identity, only forwarded by the handler's nested sends; logged once at `INFO` |
 | `Bearer <token>` that is not a signed JWS: encrypted (five segments), unreadable, `alg: none` or an empty signature | absent | `UNAUTHENTICATED` ("unsupported token", "unreadable token", "unsigned token") |
@@ -155,8 +165,8 @@ How the receiver resolves the forwarded identity (`ForwardedIdentityResolver`):
 The token is checked before the handler is looked up, so a bad token is `UNAUTHENTICATED` for every handler, guarded or
 not, and also for a type this instance does not handle. On the local short-circuit the handler sees the caller the hub
 path would carry: with `security.forward-jwt` on, the current Spring `Authentication`, normalised the same way (`sub`
-and `realm_access.roles` are read from the token of a `JwtAuthenticationToken` or `BearerTokenAuthentication`, so
-`hasRole('x')` means the realm role regardless of how the application maps authorities for its own REST endpoints);
+and the roles of `security.roles-claim` are read from the token of a `JwtAuthenticationToken` or `BearerTokenAuthentication`, so
+`hasRole('x')` means a role from that claim regardless of how the application maps authorities for its own REST endpoints);
 with it off, an anonymous caller and no token.
 
 Notes:
@@ -214,11 +224,10 @@ file still means no token. A file that disappears later likewise keeps the last 
 | a request whose type is outside `send` (unary, scatter-gather, streaming, subscription) | an immediate `Error{PERMISSION_DENIED}`, nothing routed | `AccessDeniedException`, **never retried** |
 | a request after the token left the ACL | an immediate `Error{UNAUTHENTICATED}` | `UnauthenticatedException`, never retried |
 
-A **registration rejection** (`ALREADY_EXISTS`, `INVALID_ARGUMENT`, `FAILED_PRECONDITION`, `UNAUTHENTICATED`, `PERMISSION_DENIED`, the last also for an instance id that belongs to another service): the status is
-in `HubConnection.lastRejection`, `awaitRegistered` throws `HubRegistrationRejectedException` naming the code and the hub's
+A **registration rejection** (`ALREADY_EXISTS`, `INVALID_ARGUMENT`, `FAILED_PRECONDITION`, `UNAUTHENTICATED`, `PERMISSION_DENIED`, the last also for an instance id that belongs to another service): `awaitRegistered` throws `HubRegistrationRejectedException` naming the code and the hub's
 message, the connection reconnects at the backoff cap (80-100 % of `hub.reconnect-backoff.max`, no tight loop), logs at
 `ERROR` once per distinct message and then at `DEBUG`, and keeps retrying (a fixed ACL or token file heals it without a
-restart; `lastRejection` clears when a stream completes its handshake). The service keeps running; the hub counts every attempt as a
+restart). The service keeps running; the hub counts every attempt as a
 violation. In `permissive` nothing is refused: the hub logs and counts what `enforce` would refuse (except an instance-id
 takeover, below, which it refuses too).
 
@@ -288,7 +297,7 @@ without a token URI: a stray client id or secret would otherwise leave the servi
   same one until its margin runs out. `PERMISSION_DENIED` (wrong `azp`, no `[[service]]` entry) keeps it: a new token would not help
   and the identity provider is not asked again for every retry.
 - **No token, no stream.** When the endpoint cannot give a token (401 `invalid_client`, down, TLS, an unusable answer) the stream is
-  not opened: the attempt fails locally, `HubConnection.lastRejection` holds `UNAUTHENTICATED` and `awaitRegistered` throws
+  not opened: the attempt fails locally with `UNAUTHENTICATED` and `awaitRegistered` throws
   `HubRegistrationRejectedException` ("no access token for ...: invalid_client: ..." with the endpoint's `error` and
   `error_description`, clipped to 200 characters), the connection retries with the normal reconnect back-off, logs `ERROR` once
   per distinct error and then `DEBUG`, and recovers by itself when the endpoint does. A hub that is not ready (`UNAVAILABLE`
@@ -401,7 +410,7 @@ PKIX validation rules apply to the hub's certificate (the Rust library uses rust
 
 | Key | Default | Meaning |
 |---|---|---|
-| `snodra.messaging.service-name` | required | Logical name; Kafka consumer group; `Register.service_name` |
+| `snodra.messaging.service-name` | required | Logical name; prefix of the event processors' subscriptions (on Kafka, the consumer groups); `Register.service_name` |
 | `snodra.messaging.type-prefix` | required | Prefix for classes without `@MessageType` |
 | `snodra.messaging.hub.enabled` | `true` | Set false to skip the hub connection (publish-only tools, unit tests) |
 | `snodra.messaging.hub.address` | `static://snodra-server:7000` | The hub or hubs (plaintext gRPC): one target (`host:port`, `static://` optional), a comma-separated list (`static://hub:7000,hub-2:7000`; `static://` optional per entry, blanks and repeats dropped), or one `dns:///name:port` (port required, not combinable with other entries) whose addresses are re-resolved every 30 s. One connection per hub, see [Several hubs](/docs/messaging/kotlin/api/#several-hubs). A malformed value fails startup |
@@ -426,9 +435,9 @@ PKIX validation rules apply to the hub's certificate (the Rust library uses rust
 | `snodra.messaging.hub.retry.multiplier` | `2` | Growth of the wait per further attempt |
 | `snodra.messaging.hub.retry.max-backoff` | `2s` | Upper bound of a single wait |
 | `snodra.messaging.kafka.bootstrap-servers` | `broker:19092` | Kafka |
-| `snodra.messaging.kafka.topic` | `snodra.events` | Events topic |
-| `snodra.messaging.kafka.consumer.enabled` | `true` | Set false in tools that only publish |
-| `snodra.messaging.kafka.consumer.max-attempts` | `5` | Handler attempts per record before it is logged and skipped |
+| `snodra.messaging.events.source` | `snodra.events` | Events source (a topic on Kafka) |
+| `snodra.messaging.events.consumer.enabled` | `true` | Set false in tools that only publish |
+| `snodra.messaging.events.consumer.max-attempts` | `5` | Handler attempts per record before it goes to the dead letters (`events.dead-letter.mode`) |
 | `snodra.messaging.outbox.enabled` | `true` | Outbox collection + publisher |
 | `snodra.messaging.outbox.poll-interval` | `200ms` | Publisher poll period |
 | `snodra.messaging.outbox.batch-size` | `100` | Documents per poll |

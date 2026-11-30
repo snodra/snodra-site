@@ -7,7 +7,11 @@ title: "Modules, build and examples"
 | Module | Coordinates | Purpose |
 |---|---|---|
 | `snodra-messaging-api` | `com.damoreira.snodra:snodra-messaging-api` | `@MessageType`, `Event`, `Command<R>`, `Query<R>`, `StreamingQuery<R>`. No Spring. Depended on by every `*-api` module. |
-| `snodra-messaging` | `com.damoreira.snodra:snodra-messaging` | Spring Boot starter: buses, handler annotations, hub client, outbox, Kafka consumer, sagas, deadlines and the external-integration toolkit, auto-configuration. |
+| `snodra-messaging` | `com.damoreira.snodra:snodra-messaging` | Spring Boot starter: buses, handler annotations, hub client, outbox, event processors, sagas, deadlines and the external-integration toolkit, auto-configuration. |
+| `snodra-messaging-kafka` | `com.damoreira.snodra:snodra-messaging-kafka` | The [Kafka event store](/docs/add-ons/kafka-event-store/). |
+| `snodra-messaging-rabbitmq` | `com.damoreira.snodra:snodra-messaging-rabbitmq` | The [RabbitMQ Streams event store](/docs/add-ons/rabbitmq-streams-event-store/). |
+| `snodra-messaging-mongo` | `com.damoreira.snodra:snodra-messaging-mongo` | The [MongoDB message store](/docs/add-ons/mongodb-message-store/). |
+| `snodra-messaging-jdbc` | `com.damoreira.snodra:snodra-messaging-jdbc` | The [SQL message store](/docs/add-ons/sql-message-store/). |
 | `snodra-messaging-test` | `com.damoreira.snodra:snodra-messaging-test` | `InMemoryBuses`, `InProcessHub`, `SnodraContainers`, `SnodraTestKafka`, `SagaTestFixture`. |
 | `examples/examples-api`, `examples/service-a`, `examples/service-b` | not published | Two sample services talking through the hub; see [Examples](#examples). |
 
@@ -92,7 +96,7 @@ are built from source by their Docker Compose file.
   (`HANDLER_DISCONNECTED`), and the library never resumes it. A subscription's update targets are fixed when it opens
   (at-most-once updates): an instance that starts later is never added and the library never resubscribes, so a
   subscriber that must hear every instance resubscribes itself (opt-in auto-resubscribe is future work).
-- Library metrics are limited to the JWT credential counters and the saga toolkit's (see [Sagas](/docs/messaging/kotlin/api/#sagas)), both Micrometer and optional; there are no metrics for the buses, the outbox or the consumer yet. OpenTelemetry comes from the application.
+- Library metrics are Micrometer and optional (bound when the application has a `MeterRegistry`): the hub client (`snodra.hub.client.*`), the outbox (`snodra.outbox.*`), consumed events and their handling time (`snodra.events.consumed`, `snodra.event.handler.duration`), the event processors (`snodra.processor.lag`, `snodra.processor.state`), the dead letters (`snodra.dead.letters`) and the saga toolkit's (see [Sagas](/docs/messaging/kotlin/api/#sagas)). OpenTelemetry comes from the application.
 - Configuration metadata is hand-maintained in `META-INF/spring-configuration-metadata.json`.
 - `TraceHeaders` is only active with Micrometer Tracing on the classpath.
 - Trace context is injected on outbound messages (hub requests, outbox events) but not yet extracted on inbound hub
@@ -101,6 +105,6 @@ are built from source by their Docker Compose file.
   only reach handlers without `@RequiresAuthentication` (a `snodra-system` client-credentials token is future work).
 - Sagas: a new saga type does not see events from before its deployment (no replay);
   parked saga events are retried by a person through `SagaFailures`; a saga belongs to one service.
-- Sagas, reviewed and left as they are: `saga_dispatch` entries that failed for good and `saga_failures` documents have no TTL; a
+- Sagas, reviewed and left as they are: a
   `startKey` is `"<type>|<key>=<value>"`, so an association key that contains `=` can make two pairs share one live instance
   (avoid `=` in keys); the smoke test does not check that a restart replays nothing twice (the tests do).

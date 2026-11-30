@@ -907,7 +907,7 @@ topic**: if the partner deletes and recreates the topic, the new records start a
 new records are skipped as duplicates, silently. A partner that can recreate its topic needs a `dedupeKey` (its own id of the
 event), or the service needs a different source name for the new topic. Delivery is the main consumer's: manual
 acknowledgement after the dispatch, at least once. A translator or handler exception redelivers the record up to
-`kafka.consumer.max-attempts` times in all (5), 1 s apart, then logs it (never the payload) and skips it, offset committed. A
+`events.consumer.max-attempts` times in all (5), 1 s apart, then logs it (never the payload) and skips it, offset committed. A
 `null` translation is acknowledged and applies nothing. The consumer starts at `earliest` for a new group. `properties` are
 extra consumer properties; bootstrap servers, group id, deserializers (`String` key, `byte[]` value) and auto-commit
 (`false`) are fixed by the library: a `properties` entry for one of those keys fails the startup, naming the source and the key. A source without its translator bean fails the startup, naming it.
@@ -976,7 +976,7 @@ Go and Python have the same behaviour with fixed timings and no settings yet; th
 pages ([Go](/docs/messaging/go/configuration/#sagas-deadlines-and-external-calls),
 [Python](/docs/messaging/python/configuration/#sagas-deadlines-and-external-calls)).
 
-A source's record retries use `kafka.consumer.max-attempts` (5) with a fixed 1 s wait. Not every knob is a property: the relay's
+A source's record retries use `events.consumer.max-attempts` (5) with a fixed 1 s wait. Not every knob is a property: the relay's
 backoff multiplier (2), parallelism (4 sagas at a time) and batch size (100 sagas per poll), the deadline scheduler's batch
 size (100 per poll), the saga retry's backoff, and the gauge sampler's interval (15 s) are constants of the library; every
 saga bean is `@ConditionalOnMissingBean`, so a service that needs them different supplies its own.
@@ -1065,8 +1065,9 @@ Built in every official library and on the hub; the hub side:
   with no running member; records produced between the reset and the old instances' stop are handled by both). There is
   no start position per processor: the reset of [Processor control](#processor-control) moves the group of a processor
   that already runs.
-- **Dead letters.** `snodra.messaging.kafka.dead-letter.mode` (Rust `SNODRA_KAFKA_DEAD_LETTER_MODE`): `collection`
-  (default; the `dead_letters` collection, retention `dead-letter.retention`, 30 d), `topic` (`<topic>.dlt`) or `log`
+- **Dead letters.** `snodra.messaging.events.dead-letter.mode` (Rust `SNODRA_EVENTS_DEAD_LETTER_MODE`): `collection`
+  (default; the `dead_letters` collection, retention `dead-letter.retention`, 30 d), `event-store` (the event store's
+  `<source>.dlt`, for an event store with the capability `native-dead-letter`) or `log`
   (log the failure and skip the record). A record whose handlers failed every attempt is parked (`HANDLER_FAILED`) before its offset is
   acknowledged; the later records of its key are parked behind it (`SEQUENCED`; sagas still see them); a malformed
   record is parked as `INVALID` and blocks nothing.
@@ -1268,7 +1269,7 @@ JWKS, expiry, required realm role); see [Forwarded identity](/docs/library-autho
 | Cleanup policy | `delete` |
 | Replication | 1 (single broker) |
 | Producer | `acks=all`, `enable.idempotence=true`, key = aggregate id |
-| Consumer group | `<service group>.<processor>` for every processor, `default` included, the service group being `snodra.messaging.kafka.group-id` or the service name (Rust: the service name) ([Event processors and dead letters](#event-processors-and-dead-letters)); all instances share them |
+| Consumer group | `<service group>.<processor>` for every processor, `default` included, the service group being `snodra.messaging.events.subscription-prefix` or the service name (Rust: the service name) ([Event processors and dead letters](#event-processors-and-dead-letters)); all instances share them |
 | Offset commit | after the handler's transaction commits (manual ack) |
 
 Why one topic: ordering per aggregate across event types, a single place to look, and a single
@@ -1329,8 +1330,8 @@ For each record: skip if `type` has no handler and no saga reacts to it (commit 
 insert `processed_events{_id = header id}`; if that insert fails with a duplicate key, skip and commit
 the offset. Otherwise invoke the handler inside the same transaction, commit, then commit the offset.
 A handler exception rolls back both and the record is retried with backoff; after
-`snodra.messaging.kafka.consumer.max-attempts` (default 5) the record is logged and skipped, with
-the offset committed.
+`snodra.messaging.events.consumer.max-attempts` (default 5) the record goes to the dead letters
+(`snodra.messaging.events.dead-letter.mode`) and the offset is committed.
 
 Handlers run inside the Mongo transaction on the listener thread. A handler that relies on the
 transaction must not switch threads.
@@ -1423,7 +1424,7 @@ handler can detect duplicates.
 - `SnodraContainers`: Testcontainers 2.0.5 helpers `kafka()` (`apache/kafka:4.4.0`), `mongo()` (a
   replica set), `hub()`, `hubAcl(...)`, `hubJwt(...)`, `hubMtls(...)` (the hub with access control) and
   `hubImageAvailable()`, all on the image under test.
-- `SnodraTestKafka(bootstrap, topic, typePrefix)`: reads events from the events topic.
+- `SnodraTestKafka(bootstrap, typePrefix, topic = "snodra.events")`: reads events from the events topic.
 - `SagaTestFixture(SagaClass::class, beans…)`: drives one saga with events and time, in memory, on the library's own saga runtime
   (see [Sagas and deadlines](#sagas-and-deadlines)): `givenEvents`, `givenCurrentTime`, `whenEvent(event, headers)`,
   `whenCommandFailed(command, reason, message)`, `whenTimeElapses(duration)`, `expectActiveSagas`, `expectAssociation`,
