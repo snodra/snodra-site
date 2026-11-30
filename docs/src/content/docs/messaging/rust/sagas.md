@@ -8,8 +8,7 @@ Sagas, deadlines and the integration toolkit: the model of the Kotlin starter, o
 collections and document shapes (`sagas`, `saga_dispatch`, `saga_dispatch_leases`, `deadlines`, `saga_failures`,
 `external_calls`, markers in `processed_events`), so a Kotlin and a Rust instance read each other's documents. The
 programming model, the delivery guarantees and the command-failure taxonomy are in
-[Sagas and deadlines](/docs/messaging/#sagas-and-deadlines) (its "Rust"
-subsection maps every Kotlin element to this crate). The sandbox's banner saga
+[Sagas and deadlines](/docs/messaging/#sagas-and-deadlines). The sandbox's banner saga
 (`examples/service-c/src/banner.rs`) is a complete example.
 
 A saga is a state type and a definition closure. Handlers are **synchronous** closures that change the state and record

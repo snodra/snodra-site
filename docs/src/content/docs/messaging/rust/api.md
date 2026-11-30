@@ -62,7 +62,7 @@ message_type!(
 - **Refusals.** A hub refuses a `Register` whose contract is live with another schema (`FAILED_PRECONDITION`, "a changed
   schema needs a new version"), one that lacks a contract, or one whose schema breaks the limits (`INVALID_ARGUMENT`).
   The instance keeps running and retries at the backoff cap; `hub_rejections()` and `latest_rejection()` have the hub's
-  message ([Rejections](/docs/messaging/rust/configuration/#rejections)).
+  message ([Security, Rejections](/docs/messaging/rust/configuration/#security)).
 - **Unserved versions.** A request for a contract nobody serves, with the catalogue on, fails with
   `MessagingError::NoHandler { type_name, detail }`, whose `detail` is the hub's text, such as
   `no handler for orders.PlaceOrder (payload 1, response 1); live: (payload 2, response 2)`: the versions an instance

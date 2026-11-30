@@ -613,8 +613,8 @@ ends. It is the saga model: `@Saga`, `@StartSaga`, `@SagaEventHandler`, `@EndSag
 needs it for: driving **integrations with external systems**, that is asking an outside system to do something, waiting
 for its answer and handling the answer that never comes. Sagas live in the service's library, inside each service,
 against that service's message store and event-store consumer; the hub only carries the commands a saga sends to
-another service. Service authors start with the "Sagas" section of the
-`snodra-messaging` README and the sandbox's postcard saga (`snodra-messaging/examples/README.md`).
+another service. Service authors start with [Sagas](/docs/messaging/kotlin/api/#sagas) in the Kotlin API page
+and the sandbox's postcard saga (`snodra-messaging/examples/README.md`).
 
 Kotlin, Rust, Go and Python all have it, on the same collections and document shapes. The sections below describe the
 model with the Kotlin API; Rust gives the crate's API next to it and what differs, and Go and Python have their own
@@ -934,8 +934,9 @@ calls `ExternalEventIngress.accept(source, dedupeKey, event, headers = emptyMap(
 - `accept` blocks: call it from a request thread, not from a coroutine that switches threads. `headers` are extra message
   headers for the handlers (a saga's `associationHeader` reads them); a `correlationId` header becomes the correlation id.
 
-A ready `@RestController` is not provided (authentication, body shape and response codes differ per partner); the
-`snodra-messaging` README shows the controller, and the sandbox's `PrinterWebhookController` is one.
+A ready `@RestController` is not provided (authentication, body shape and response codes differ per partner);
+[Hearing from the partner: a webhook](/docs/messaging/kotlin/api/#hearing-from-the-partner-a-webhook) shows the
+controller, and the sandbox's `PrinterWebhookController` is one.
 
 #### Inbound 3: long polling
 
@@ -1032,8 +1033,8 @@ Entries of `saga_dispatch` that failed for good (`failedAt` set) and `saga_failu
 ### Testing
 
 `SagaTestFixture` in `snodra-messaging-test` drives one saga class with events and time, in memory, with no Kafka, MongoDB or
-Spring context, on the library's own runtime (see [Testing support](#testing-support)). The README of `snodra-messaging` has an
-example.
+Spring context, on the library's own runtime (see [Testing support](#testing-support)).
+[Testing a saga](/docs/messaging/kotlin/api/#testing-a-saga) has an example.
 
 ### What is not supported
 
@@ -1124,7 +1125,7 @@ Built in every official library and on the hub; the hub side, its routes, creden
 
 ### Reset handlers, no-replay handlers, the local API
 
-Kotlin (`snodra-messaging`; the README's "Processor control" section is the user guide):
+Kotlin (`snodra-messaging`; [Processor control](/docs/messaging/kotlin/api/#processor-control) is the user guide):
 
 ```kotlin
 @Component
@@ -1149,7 +1150,7 @@ processorControl.pause("orders")
 processorControl.resume("orders")
 ```
 
-Rust (`snodra-messaging`; the crate README's "Processor control" section is the user guide):
+Rust (`snodra-messaging`; [Processor control](/docs/messaging/rust/api/#processor-control) is the user guide):
 
 ```rust
 use snodra_messaging::processors::{EventOptions, ResetContext, ResetTarget};

@@ -18,16 +18,16 @@ route any request while at least one is up.
   every 5 s on each stream. The hub keeps the latest report per session (replaced by each,
   dropped with the session; at most 64 hub ids of at most 128 bytes, empty, over-long and
   duplicate ids ignored) and shows it as `connectedHubIds` and `statusAgeMs` in the
-  [topology](https://snodra.damoreira.com/docs/server/topology/).
+  [topology](/docs/server/topology/).
 - `SNODRA_SERVER_PEERS` lists the hubs' dashboards; the page reads every peer's
   `/api/v1/topology` in the browser and, under "All hubs", merges them and flags where the
   reachable hubs disagree: an instance missing on a hub, an instance with different types on
   different hubs, a type owned by different services on different hubs, an instance whose
   reported hubs omit a reachable hub. An unreachable peer is shown as unreachable, not as a
   disagreement. The traffic graph and the Types page stay per hub.
-- The sandbox runs two hubs: `hub` (gRPC `localhost:7002`, dashboard `http://localhost:7001/`) and
-  `hub-2` (gRPC `localhost:7012`, dashboard `http://localhost:7011/`), each listing both
-  dashboards as peers ([Hub quick start](/docs/server/quickstart/)).
+- The examples sandbox ([snodra-examples](https://github.com/snodra/snodra-examples)) runs two hubs: `hub` (gRPC
+  `localhost:7002`, dashboard `http://localhost:7001/`) and `hub-2` (gRPC `localhost:7012`, dashboard
+  `http://localhost:7011/`), each listing both dashboards as peers.
 
 **Client side** (every official library: Kotlin, Rust, Go and Python): one connection per hub (deduplicated by
 `hub_id`), identical registration on each, unkeyed requests round-robin over acknowledged hubs,
