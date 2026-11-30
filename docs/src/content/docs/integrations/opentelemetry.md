@@ -78,15 +78,14 @@ its instrumentation scope is `snodra` ([Python API, Telemetry](/docs/messaging/p
 
 Where two libraries export the same signal they use the same instrument name. Every library exports the hub-client
 instruments (`snodra.hub.client.*`); only the Kotlin and Rust libraries also export the outbox, consumed-event,
-processor and dead-letter instruments, and only the Kotlin library the saga ones, so a dashboard built on those shows
-nothing for a Go or Python service.
+processor, dead-letter and saga instruments, so a dashboard built on those shows nothing for a Go or Python service.
 
 ## Signal names
 
 | Prefix | Owner |
 |---|---|
 | `snodra_server_*` | the server |
-| `snodra_*` | the client library: hub client (every library); outbox, processors, dead letters (Kotlin, Rust); sagas (Kotlin) |
+| `snodra_*` | the client library: hub client (every library); outbox, processors, dead letters, sagas (Kotlin, Rust) |
 | `snodra_event_browser_*` | the event browser service |
 
 Dots in instrument names become underscores in Prometheus, and counters gain `_total`. Gauges from a
