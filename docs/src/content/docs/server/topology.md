@@ -80,7 +80,7 @@ Top level:
 | `tags` | map | `Register.tags` |
 | `connectedHubIds` | list of string | `InstanceStatus.connected_hub_ids` as last reported: the hubs the instance holds a stream to; empty when never reported |
 | `statusAgeMs` | int64 | time since that report, ms; `-1` when never reported |
-| `processors` | list | `InstanceStatus.processors` of that report, as kept (see [Event processors](/docs/server/event-processors/)): `name`, `groupId`, `topic`, `state`, `partitions[]` (`partition`, `position`, `committed`, `highWatermark`, `lag`), `processedTotal`, `failedTotal`, `deadLetters`, `lastError`, `lastErrorAtMs`, `eventTypes`, `deadLetterMode`; `[]` when never reported |
+| `processors` | list | `InstanceStatus.processors` of that report, as kept (see [Event processors](/docs/server/event-processors/)): `name`, `subscription`, `source`, `eventStore`, `capabilities`, `state`, `segments[]` (`segment`, `position`, `committed`, `head`, `lag`, `replayUntil`), `processedTotal`, `failedTotal`, `deadLetters`, `lastError`, `lastErrorAtMs`, `eventTypes`, `deadLetterMode`, `replaying`, `operationId`; `[]` when never reported |
 
 `types[]`:
 

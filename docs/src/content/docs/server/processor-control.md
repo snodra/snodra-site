@@ -44,7 +44,7 @@ included; gone with `SNODRA_SERVER_DASHBOARD_ENABLED=false`):
 | Method and path | Credential | Body | Does |
 |---|---|---|---|
 | `POST pause`, `POST resume` | write | none | pause or resume on every instance that reports the processor |
-| `POST reset` | write | `{"to":"earliest"}`, `{"to":"latest"}`, `{"to":{"timestampMs":n}}` or `{"to":{"offsets":[{"partition":0,"offset":12}]}}`; at most 4 KiB and 1024 offsets | the leased reset |
+| `POST reset` | write | `{"to":"earliest"}`, `{"to":"latest"}`, `{"to":{"timestampMs":n}}` or `{"to":{"positions":[{"segment":"0","position":"12"}]}}` (segment and position are strings of 1 to 128 bytes); at most 64 KiB and 1024 positions | the leased reset |
 | `GET dead-letters?limit=n` | read | | the oldest `n` letters (default 50, clamped to 1..100) and the total |
 | `POST dead-letters/{id}/retry` | write | none | retry one letter |
 | `POST dead-letters/retry-all` | write | none | retry every letter of the processor |
@@ -79,7 +79,7 @@ An instance's answer, wherever it appears: `{"result":"ok"|"refused"|"timeout"|"
 { "service": "service-b", "processor": "audit", "action": "reset",
   "operationId": "0f3c9a1e-7d2b-4c1a-9e8f-5a6b7c8d9e0f", "target": { "to": "earliest" },
   "outcome": "ok", "executedBy": "b-2", "replay": true,
-  "ranges": [ { "segment": 0, "from": 0, "until": 42 } ], "markersDeleted": 3, "resetHandlers": 1, "error": null,
+  "ranges": [ { "segment": "0", "from": "0", "until": "42" } ], "markersDeleted": 3, "resetHandlers": 1, "error": null,
   "instances": [
     { "instanceId": "b-1", "prepare": { "result": "ok", "code": null, "message": "" },
       "finish": { "result": "ok", "code": null, "message": "" } },
@@ -94,7 +94,7 @@ An instance's answer, wherever it appears: `{"result":"ok"|"refused"|"timeout"|"
 // GET .../dead-letters?limit=50  (200)
 { "service": "service-b", "processor": "audit", "instanceId": "b-1", "total": 3,
   "letters": [ { "id": "audit:snodra.events:1:141", "processor": "audit", "source": "snodra.events",
-                 "segment": 1, "position": 141, "key": "order-7", "eventId": "...", "eventType": "examples.OrderPlaced",
+                 "segment": "1", "position": "141", "key": "order-7", "eventId": "...", "eventType": "examples.OrderPlaced",
                  "reason": "HANDLER_FAILED", "errorType": "IllegalStateException", "errorMessage": "boom",
                  "blockedBy": "", "attempts": 3, "parkedAtMs": 1762250000000, "lastAttemptAtMs": 1762250001000 } ] }
 
@@ -125,7 +125,7 @@ curl -s -X POST -H "$W" "$HUB/resume"
 curl -s -X POST -H "$W" -H 'Content-Type: application/json' -d '{"to":"earliest"}' "$HUB/reset"
 curl -s -X POST -H "$W" -H 'Content-Type: application/json' -d '{"to":{"timestampMs":1762250000000}}' "$HUB/reset"
 curl -s -X POST -H "$W" -H 'Content-Type: application/json' \
-  -d '{"to":{"offsets":[{"partition":0,"offset":120},{"partition":1,"offset":98}]}}' "$HUB/reset"
+  -d '{"to":{"positions":[{"segment":"0","position":"120"},{"segment":"1","position":"98"}]}}' "$HUB/reset"
 curl -s -H "Authorization: Bearer $SNODRA_SERVER_DASHBOARD_TOKEN" "$HUB/dead-letters?limit=20"
 curl -s -X POST -H "$W" "$HUB/dead-letters/audit:snodra.events:1:141/retry"
 curl -s -X POST -H "$W" "$HUB/dead-letters/retry-all"
@@ -148,7 +148,7 @@ field, "Write token", kept in `sessionStorage` (this tab only, its own key, neve
 control calls only. Pause and Resume act at once; Reset opens a dialog that names the service and the processor, says
 that every instance leaves its consumer group until the reset ends and that a replay re-runs the processor's event
 handlers (sagas and `@DisallowReplay` handlers excepted, after its `@ResetHandler`s), and takes the target (earliest,
-latest, a time, or `partition:offset` pairs). Discard asks for confirmation. A refused call shows its reason and never
+latest, a time, or `segment=position` lines). Discard asks for confirmation. A refused call shows its reason and never
 signs the page out. With peers, a control goes to the hub that served the page: it reaches every instance.
 
 ### Audit and metrics

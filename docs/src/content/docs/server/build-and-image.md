@@ -6,9 +6,9 @@ Build from source, run the container and pull the published image.
 
 ## Build and test
 
-Requires Rust 1.99.1 (`rust-toolchain.toml` pins it), `protoc` and `cmake` (librdkafka is built from source for the
-[event browser](/docs/server/event-browser/)). The event browser's tests (`tests/event_browser.rs`, one test in `src/http.rs` and
-one in `tests/dashboard_ui.rs`) start a Kafka Testcontainer, so `cargo test` needs Docker.
+Requires Rust 1.99.1 (`rust-toolchain.toml` pins it). The build uses the `protoc` that `PROTOC` names, else a bundled
+one. The tests need no Docker: the [event browser](/docs/server/event-browser/)'s tests (`tests/event_browser.rs`) run
+against a fake browser.
 
 ```sh
 cargo build
@@ -18,7 +18,7 @@ cargo fmt --check
 ```
 
 Unit tests live next to the code in `src/`; integration tests in `tests/` start a real hub on an
-ephemeral port and drive it over gRPC (and over HTTP, with Kafka in a container for the event browser).
+ephemeral port and drive it over gRPC (and over HTTP).
 
 ## Image
 
@@ -27,8 +27,7 @@ docker build -t snodra-server:dev .
 docker run --rm -p 7000:7000 -p 7001:7001 -e SNODRA_SERVER_OTLP_ENDPOINT= snodra-server:dev
 ```
 
-The builder installs `cmake` and `protobuf-compiler`; librdkafka and zlib are linked into the binary, so the runtime
-stays distroless (no shell, no curl, no extra library). Its `HEALTHCHECK` runs the binary's own probe:
+The builder installs `protobuf-compiler`; the runtime stays distroless (no shell, no curl, no extra library). Its `HEALTHCHECK` runs the binary's own probe:
 `HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD ["/app/snodra-server", "--health-check"]`.
 In compose, `depends_on` can wait for it:
 
@@ -59,9 +58,9 @@ releases (`<version>`) to `snodra/snodra-server:<tag>` and `:latest`.
 
 ```text
 snodra-server/
-├── Cargo.toml            # bin "snodra-server"; deps tonic, prost, tokio, tracing, opentelemetry, snodra-messaging (codec feature only)
-├── build.rs              # tonic-build over protocol/hub.proto (git submodule at ./protocol)
-├── protocol/             # git submodule: the server's proto
+├── Cargo.toml            # bin "snodra-server"; deps tonic, prost, tokio, tracing, opentelemetry, axum, rustls
+├── build.rs              # tonic-prost-build over proto/hub.proto
+├── proto/                # hub.proto, the protocol's source of truth
 ├── src/
 │   ├── main.rs           # config, telemetry init, server start
 │   ├── config.rs         # SNODRA_SERVER_* settings, effective request timeout
@@ -73,8 +72,7 @@ snodra-server/
 │   ├── topology.rs       # topology snapshot shared by the RPC, the HTTP endpoint and the CLI
 │   ├── edges.rs          # edge statistics per (sender service, type): window, latency sketch, cap
 │   ├── http.rs           # the HTTP port: /api/v1 (JSON, the summary stream, the processor controls, the event browser), headers
-│   ├── browser.rs        # the event browser's Kafka reads (rdkafka): search, record, tail, consumer groups
-│   ├── events.rs         # the event browser's rules: filters, cursor, newest-first merge, record views, payload access
+│   ├── events.rs         # the events API over the event browser add-on: requests, payload access, record views
 │   ├── api.rs            # dashboard API views (types, graph, settings, version, summary)
 │   ├── assets.rs         # ui/ embedded with rust-embed, build id, caching
 │   ├── cli.rs            # --health-check, --topology and `acl hash` modes
@@ -85,8 +83,8 @@ snodra-server/
 │   ├── client.rs         # TLS client side of the probes (--tls-ca, pinned local certificate)
 │   └── telemetry.rs
 ├── ui/                   # the dashboard: index.html, app.css, plain JavaScript modules, no third-party code
-├── tests/                # integration tests over a real tonic server (connect.rs, topology.rs, http.rs, dashboard_api.rs, dashboard_ui.rs, cli.rs, auth.rs, tls.rs, dashboard_auth.rs among them); event_browser.rs against a Kafka Testcontainer
-├── scripts/check-proto-sync.sh   # SHA-256 of proto/hub.proto against the published server's proto
+├── tests/                # integration tests over a real tonic server (connect.rs, topology.rs, http.rs, dashboard_api.rs, dashboard_ui.rs, cli.rs, auth.rs, tls.rs, dashboard_auth.rs among them); event_browser.rs against a fake event browser
+├── scripts/              # the release scripts (next version, bump, last tag) and their tests
 └── Dockerfile
 ```
 
@@ -95,8 +93,7 @@ Dockerfile shape:
 ```dockerfile
 # syntax=docker/dockerfile:1
 FROM rust:1.99-bookworm AS builder
-RUN apt-get update && apt-get install -y --no-install-recommends cmake protobuf-compiler \
-    libcurl4-openssl-dev libssl-dev zlib1g-dev libsasl2-dev libzstd-dev \
+RUN apt-get update && apt-get install -y --no-install-recommends protobuf-compiler \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY Cargo.toml Cargo.lock build.rs ./
@@ -108,9 +105,10 @@ RUN cargo build --release --locked
 FROM gcr.io/distroless/cc-debian12:nonroot
 WORKDIR /app
 COPY --from=builder /app/target/release/snodra-server /app/snodra-server
+ENV SNODRA_SERVER_LISTEN=0.0.0.0:7000
 EXPOSE 7000 7001
 USER nonroot
-HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 CMD ["/app/snodra-server", "--health-check"]
+HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD ["/app/snodra-server", "--health-check"]
 ENTRYPOINT ["/app/snodra-server"]
 ```
 

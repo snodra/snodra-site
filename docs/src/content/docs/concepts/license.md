@@ -32,7 +32,8 @@ licence. If you fork the project, rename it and replace the mascot.
 
 ## Third-party components
 
-The stack uses Apache Kafka, MongoDB, RustFS, Spring Boot, tonic and librdkafka, each under
-its own licence. The server image contains those dependencies; redistributing it means honouring their
-notices. Run `cargo metadata` or the dependency report of each repository for the exact set at a
+The libraries and their add-ons use Spring Boot, tonic and the clients of the stores they support (Apache Kafka and
+librdkafka, RabbitMQ, MongoDB, PostgreSQL, MySQL), each under its own licence. The server image contains only the
+server's own Rust dependencies (tonic, axum, rustls and the rest of its `Cargo.lock`); redistributing it means honouring
+their notices. Run `cargo metadata` or the dependency report of each repository for the exact set at a
 given tag.
