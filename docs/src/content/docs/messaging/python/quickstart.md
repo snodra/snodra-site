@@ -215,6 +215,19 @@ class ChargeCard:
     order_id: str
 
 
+@snodra.message_type("payments.ChargeSucceeded")
+@dataclass
+class ChargeSucceeded:
+    payment_ref: str
+
+
+@snodra.message_type("orders.OrderPaymentFailed")
+@dataclass
+class OrderPaymentFailed:
+    order_id: str
+    reason: str = "TIMEOUT"
+
+
 @app.saga("orders")
 class OrderSaga:
     order_id: str = ""
