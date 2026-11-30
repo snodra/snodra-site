@@ -36,14 +36,14 @@ answer.
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
   -e SNODRA_SERVER_OTLP_ENDPOINT= \
-  -e SNODRA_SERVER_CATALOG=off \
   snodra/snodra-server:latest
 ```
 
-> The hub keeps a schema catalogue by default and refuses a `Register` without contracts. The released Kotlin, Rust
-> and Python libraries do not declare contracts yet, so for them add `-e SNODRA_SERVER_CATALOG=off` (or pin an earlier
-> release); the Go library declares them and needs no setting. See
-> [Schema catalogue](/docs/server/catalog/#switching-it-off).
+> The hub keeps a [schema catalogue](/docs/server/catalog/) by default and refuses a `Register` without contracts.
+> Every official library declares them (Kotlin from 0.8.0, Rust and Python from 0.10.0, Go from 0.9.0; use the latest
+> release of each), so nothing has to be switched off. A service on an earlier library release, the event browser up to
+> 0.3.3 or the conformance runner up to v0.4.x needs `-e SNODRA_SERVER_CATALOG=off` until it is upgraded; see
+> [Switching it off](/docs/server/catalog/#switching-it-off).
 
 The dashboard is at [http://localhost:7001/ui/](http://localhost:7001/ui/). [The quick start](/docs/server/quickstart/) checks health and
 sends a first request; [server settings](/docs/server/configuration/server/) lists every environment variable.

@@ -29,14 +29,26 @@ A release that changes the gRPC package is a coordinated window: the server and 
 move together. There is no mixed-version mode and no negotiation. Upgrade the server and all services
 in the same window, then confirm registration.
 
-## Server 0.7: the schema catalogue
+## Server 0.7 and later: the schema catalogue
 
 Server 0.7.0 keeps a [schema catalogue](/docs/server/catalog/) by default and then refuses a `Register` that declares
-no contracts. The released client libraries do not declare contracts yet, so a 0.7 hub with the default setting
-refuses their handler instances (a refusal each service logs and retries; nothing is routed to it). To upgrade the hub
-under them, set `SNODRA_SERVER_CATALOG=off` on every hub: contracts and the version headers are then ignored and
-routing is by type name alone, as on 0.6. Count refusals in `snodra_server_register_refused_total{reason="missing_contract"}`.
-Turn the catalogue on once every service you run declares its contracts.
+no contracts. Every official library declares them: Kotlin from 0.8.0, Rust and Python from 0.10.0 and Go from 0.9.0.
+The latest release of each also runs cleanly on a catalogue-on hub (Kotlin 0.10.0, Rust 0.12.0, Python 0.12.0, Go 0.12.0:
+earlier ones that declare contracts work, but a request for a version nobody serves loses the list of live versions in
+its error). The event browser declares contracts from 0.3.4 and the conformance runner from v0.5.0.
+
+To upgrade the hub to 0.7 or later:
+
+1. Upgrade every service to the latest release of its library (and the event browser and runner you run), then the hub;
+   or
+2. while any service is on an older release, set `SNODRA_SERVER_CATALOG=off` on every hub: contracts and the version
+   headers are then ignored and routing is by type name alone, as on 0.6. Do this on **every** hub, never on some of
+   them during a rolling upgrade: hubs with the catalogue on and off route by different rules. Count refusals in
+   `snodra_server_register_refused_total{reason="missing_contract"}`, and remove the setting once every service you run
+   declares its contracts.
+
+Services in different languages that serve one type must declare the same checked-in schema for it; see
+[Message contracts](/docs/library-authors/contracts/#services-in-different-languages).
 
 ## Stores and schema
 

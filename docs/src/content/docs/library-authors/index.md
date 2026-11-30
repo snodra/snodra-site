@@ -23,7 +23,10 @@ A Snodra library is what a service links to take part in Snodra. It:
 - runs sagas and deadlines.
 
 What a library must do for each is graded in four [feature levels](/docs/library-authors/feature-levels/): **1 Core** (commands, queries,
-every query mode, credentials, several hubs), **2 Events**, **3 Processors**, **4 Sagas**.
+every query mode, credentials, several hubs, and the [message contracts](/docs/library-authors/contracts/) of every
+handled type, checked by conformance contract version 2, runner v0.6.0 or later), **2 Events**, **3 Processors**,
+**4 Sagas**. Every official library passes level 1 at that version. Services in different languages that serve one type
+declare the same checked-in schema for it ([Services in different languages](/docs/library-authors/contracts/#services-in-different-languages)).
 
 ## Official libraries
 
@@ -40,7 +43,7 @@ implement level 4: commands and queries through the hub, events through the outb
 processors with their status, control, leased reset and replay and dead letters, and sagas, deadlines and idempotent
 external calls. They have no event browser yet. The
 [conformance runner](/docs/library-authors/conformance/) ([releases](https://github.com/snodra/snodra-conformance/releases)) proves level 1
-for all four, each at the runner release its CI pins; levels 2 to 4 are proved by the add-on kits and, for the rules the runner does not check yet, each
+for all four (contract version 2, runner v0.6.0 or later); levels 2 to 4 are proved by the add-on kits and, for the rules the runner does not check yet, each
 library's own tests.
 
 ### Interoperability

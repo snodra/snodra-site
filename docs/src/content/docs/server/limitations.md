@@ -33,9 +33,12 @@ What the hub deliberately does not do, and what is planned next.
 - **The catalogue is live, per hub and in memory** ([Schema catalogue](/docs/server/catalog/)). It lists what the
   connected services declare now: a contract disappears with its last instance, and a version number can then be
   reused with a different schema, so a restart or a full outage forgets every schema until the services register
-  again. Hubs do not compare catalogues. The hub does not validate payloads against the schemas. The released Kotlin,
-  Rust and Python libraries do not declare contracts yet, so a hub that serves them runs with
-  `SNODRA_SERVER_CATALOG=off`; the Go library declares them.
+  again. Hubs do not compare catalogues. The hub does not validate payloads against the schemas. A service on a
+  library release that declares no contracts (before Kotlin 0.8.0, Rust 0.10.0, Python 0.10.0 and Go 0.9.0), the event
+  browser up to 0.3.3 and the conformance runner up to v0.4.x are refused by a hub with the catalogue on and need
+  `SNODRA_SERVER_CATALOG=off`, which is not safe during a rolling upgrade that mixes hubs with it on and off. Services in
+  different languages that serve one type must declare the same checked-in schema for it, because the generators differ
+  ([Message contracts](/docs/library-authors/contracts/#services-in-different-languages)).
 - **A subscription's targets are fixed at its open** (updates at most once): an instance that
   registers later never serves it, a target that leaves is not replaced, and the sender learns
   of it only when the last target leaves. The libraries do not resubscribe (a caller that needs

@@ -149,7 +149,7 @@ against a fake hub and against snodra-server and require the same answers. What 
   schema. Differences: it does not require a contract for every type a `Register` lists (a library that declares none
   fails `L1-CONTRACTS` alone, instead of every check), it routes nothing by the two version headers (it forwards what a
   check sends), and it has no `Catalog` service (`L1-CATALOGUE` runs on a real hub, and is skipped on one whose catalogue
-  is off). The runner's own instances declare their contracts, so the real hub must be a snodra-server of 0.7 or later.
+  is off). The runner's own instances declare their contracts, so the real hub must be a snodra-server of 0.7 or later with its catalogue on (the default): a runner before v0.5.0 declares no contracts and needs the hub's `SNODRA_SERVER_CATALOG=off`.
 - A fake hub routes nothing between instances: it is the only other party. It forwards what a check sends, including
   requests snodra-server would not route (a type the instance does not list, a unary request to a streaming handler, a
   request of a subscription type in another mode), and answers the library's own requests as the check scripts them,

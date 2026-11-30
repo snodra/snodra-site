@@ -85,7 +85,7 @@ export const releases: Release[] = [
     date: "28 Nov 2026",
     iso: "2026-11-28",
     summary:
-      "The live schema catalogue: services declare versioned message contracts, requests route by contract version, and the dashboard, JSON API and a gRPC Catalog service show them. The released client libraries do not declare contracts yet, so run the hub with SNODRA_SERVER_CATALOG=off for now.",
+      "The live schema catalogue: services declare versioned message contracts, requests route by contract version, and the dashboard, JSON API and a gRPC Catalog service show them. The catalogue is on by default; every official library declares its contracts.",
     href: "https://github.com/snodra/snodra-server/releases/tag/v0.7.0",
     accent: "emerald",
   },

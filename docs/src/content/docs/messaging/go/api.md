@@ -24,6 +24,14 @@ request only to an instance that serves exactly the contract the request names. 
 the handlers are registered and declares them in every `Register`; the rules are the
 [contract rules](/docs/library-authors/contracts/) every Snodra library follows.
 
+> **Services in different languages.** Go generates its own schema for a type, and the generators of the libraries differ.
+> Two services in different languages that serve one type must therefore declare the same checked-in schema for it (`JSONSchema()` and `ResponseJSONSchema()`, below),
+> with the same version; otherwise the hub refuses the second `Register` as a conflict. A service whose peers all use
+> Go needs no override. The conformance types are the worked example: every language's service declares their
+> [shared schemas](https://github.com/snodra/snodra-conformance/blob/main/docs/contract.md#shared-schemas) as overrides ([Services in different languages](/docs/library-authors/contracts/#services-in-different-languages)).
+>
+> This library declares contracts from 0.9.0; use the latest release.
+
 ```go
 func (PlaceOrder) MessageType() string    { return "orders.PlaceOrder" }
 func (PlaceOrder) MessageVersion() uint32 { return 2 }   // optional; a type without it is version 1
@@ -323,7 +331,7 @@ app, err := snodra.New(
 ```
 
 ```sh
-go get github.com/snodra/snodra-messaging-go/observability@v0.7.0
+go get github.com/snodra/snodra-messaging-go/observability@v0.12
 ```
 
 `observability.New` takes `WithMeterProvider`, `WithTracerProvider` and `WithPropagator` to use others than the global ones. One

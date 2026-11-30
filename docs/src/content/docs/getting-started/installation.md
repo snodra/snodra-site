@@ -11,8 +11,7 @@ The published image contains the gRPC listener, the dashboard, the HTTP API and 
 
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
-  -e SNODRA_SERVER_CATALOG=off \
-  snodra/snodra-server:0.7.0
+  snodra/snodra-server:0.8.0
 ```
 
 | Port | Purpose |
@@ -23,20 +22,22 @@ docker run --rm -p 7000:7000 -p 7001:7001 \
 Nothing else is needed: telemetry is off unless `SNODRA_SERVER_OTLP_ENDPOINT` names a collector.
 Pin the tag you deploy.
 
-`SNODRA_SERVER_CATALOG=off` is there on purpose. Server 0.7.0 keeps a [schema catalogue](/docs/server/catalog/) by
-default and refuses a `Register` that declares no contracts; the released client libraries do not declare them yet,
-so their handler instances would be refused until the catalogue is off (or the tag is 0.6.0).
+The hub keeps a [schema catalogue](/docs/server/catalog/) by default and refuses a `Register` that declares no
+contracts. Every official library declares them (Kotlin from 0.8.0, Rust and Python from 0.10.0, Go from 0.9.0), so the
+latest release of each runs on it with nothing to switch off. A service on an earlier release, the event browser up to
+0.3.3 or the conformance runner up to v0.4.x needs `-e SNODRA_SERVER_CATALOG=off` until you upgrade it
+([Schema catalogue](/docs/server/catalog/#switching-it-off)).
 
 No Docker? Every [release](https://github.com/snodra/snodra-server/releases) ships the binary for
 Linux (static musl, and gnu), macOS and Windows, on amd64 and arm64:
 
 ```sh
 curl -fsSL -o snodra-server.tar.gz \
-  https://github.com/snodra/snodra-server/releases/download/v0.7.0/snodra-server-v0.7.0-x86_64-unknown-linux-musl.tar.gz
-tar xzf snodra-server.tar.gz && SNODRA_SERVER_CATALOG=off ./snodra-server
+  https://github.com/snodra/snodra-server/releases/download/v0.8.0/snodra-server-v0.8.0-x86_64-unknown-linux-musl.tar.gz
+tar xzf snodra-server.tar.gz && ./snodra-server
 ```
 
-Replace `0.7.0` with another release when you upgrade; `latest` exists, but a fixed tag keeps a restart reproducible.
+Replace `0.8.0` with another release when you upgrade; `latest` exists, but a fixed tag keeps a restart reproducible.
 
 Check it:
 
@@ -62,10 +63,10 @@ repositories {
 }
 
 dependencies {
-    implementation("com.damoreira.snodra:snodra-messaging:0.6.1")
-    implementation("com.damoreira.snodra:snodra-messaging-kafka:0.6.1")   // or snodra-messaging-rabbitmq
-    implementation("com.damoreira.snodra:snodra-messaging-mongo:0.6.1")   // or snodra-messaging-jdbc
-    testImplementation("com.damoreira.snodra:snodra-messaging-test:0.6.1")
+    implementation("com.damoreira.snodra:snodra-messaging:0.10.+")
+    implementation("com.damoreira.snodra:snodra-messaging-kafka:0.10.+")   // or snodra-messaging-rabbitmq
+    implementation("com.damoreira.snodra:snodra-messaging-mongo:0.10.+")   // or snodra-messaging-jdbc
+    testImplementation("com.damoreira.snodra:snodra-messaging-test:0.10.+")
 }
 ```
 
@@ -93,9 +94,9 @@ Next: [the Kotlin quick start](/docs/messaging/kotlin/quickstart/), then
 The crate and its add-ons come from crates.io:
 
 ```sh
-cargo add snodra-messaging@0.8
-cargo add snodra-messaging-kafka@0.8        # or snodra-messaging-rabbitmq
-cargo add snodra-messaging-mongo@0.8        # or snodra-messaging-sqlx with a database feature
+cargo add snodra-messaging@0.12
+cargo add snodra-messaging-kafka@0.12        # or snodra-messaging-rabbitmq
+cargo add snodra-messaging-mongo@0.12        # or snodra-messaging-sqlx with a database feature
 ```
 
 | Crate | Use |
@@ -109,14 +110,14 @@ cargo add snodra-messaging-mongo@0.8        # or snodra-messaging-sqlx with a da
 The SQL crate takes its database from its features:
 
 ```toml
-snodra-messaging-sqlx = { version = "0.7", default-features = false, features = ["postgres"] }
+snodra-messaging-sqlx = { version = "0.12", default-features = false, features = ["postgres"] }
 ```
 
 For tests, enable the library's `testing` feature in dev-dependencies:
 
 ```toml
 [dev-dependencies]
-snodra-messaging = { version = "0.8", features = ["testing"] }
+snodra-messaging = { version = "0.12", features = ["testing"] }
 ```
 
 Next: [the Rust quick start](/docs/messaging/rust/quickstart/), then
@@ -126,17 +127,17 @@ Next: [the Rust quick start](/docs/messaging/rust/quickstart/), then
 
 The Go library is pre-1.0 and at feature level 4: commands and queries in every query mode, events through the outbox,
 event stores and processors, the level-3 processor status, control, reset and replay and dead letters, and the level-4
-sagas, deadlines and idempotent external calls. The release is 0.7.0 and needs Go 1.26 or later:
+sagas, deadlines and idempotent external calls. It needs Go 1.26 or later; the [releases page](https://github.com/snodra/snodra-messaging-go/releases) has the current version:
 
 ```sh
-go get github.com/snodra/snodra-messaging-go@v0.7.0
-go get github.com/snodra/snodra-messaging-go/observability@v0.7.0   # optional: OpenTelemetry metrics and traces
+go get github.com/snodra/snodra-messaging-go@v0.12
+go get github.com/snodra/snodra-messaging-go/observability@v0.12   # optional: OpenTelemetry metrics and traces
 
 # One event store and one message store, when the service publishes or handles events:
-go get github.com/snodra/snodra-messaging-go/kafka@v0.7.0           # Kafka event store
-go get github.com/snodra/snodra-messaging-go/rabbitmq@v0.7.0        # RabbitMQ Streams event store
-go get github.com/snodra/snodra-messaging-go/mongo@v0.7.0           # MongoDB message store
-go get github.com/snodra/snodra-messaging-go/sql@v0.7.0             # SQL message store (PostgreSQL, MySQL)
+go get github.com/snodra/snodra-messaging-go/kafka@v0.12           # Kafka event store
+go get github.com/snodra/snodra-messaging-go/rabbitmq@v0.12        # RabbitMQ Streams event store
+go get github.com/snodra/snodra-messaging-go/mongo@v0.12           # MongoDB message store
+go get github.com/snodra/snodra-messaging-go/sql@v0.12             # SQL message store (PostgreSQL, MySQL)
 ```
 
 The package is named `snodra`; import it as `snodra "github.com/snodra/snodra-messaging-go"`. The core module depends
@@ -149,17 +150,17 @@ Next: [the Go quick start](/docs/messaging/go/quickstart/), then
 
 The Python library is pre-1.0 and at feature level 4: commands and queries in every query mode, events through the
 outbox, event stores and processors, the level-3 processor status, control, reset and replay and dead letters, and the
-level-4 sagas, deadlines and idempotent external calls. The release is 0.8.0 and needs Python 3.12 or later:
+level-4 sagas, deadlines and idempotent external calls. It needs Python 3.12 or later; the [releases page](https://github.com/snodra/snodra-messaging-python/releases) has the current version:
 
 ```sh
-pip install snodra-messaging==0.8.0
-pip install snodra-messaging-observability==0.8.0   # optional: OpenTelemetry metrics and traces
+pip install snodra-messaging~=0.12.0
+pip install snodra-messaging-observability~=0.12.0   # optional: OpenTelemetry metrics and traces
 
 # One event store and one message store, when the service publishes or handles events:
-pip install snodra-messaging-kafka==0.8.0           # Kafka event store
-pip install snodra-messaging-rabbitmq==0.8.0        # RabbitMQ Streams event store
-pip install snodra-messaging-mongo==0.8.0           # MongoDB message store
-pip install snodra-messaging-sql==0.8.0             # SQL message store (PostgreSQL, MySQL)
+pip install snodra-messaging-kafka~=0.12.0           # Kafka event store
+pip install snodra-messaging-rabbitmq~=0.12.0        # RabbitMQ Streams event store
+pip install snodra-messaging-mongo~=0.12.0           # MongoDB message store
+pip install snodra-messaging-sql~=0.12.0             # SQL message store (PostgreSQL, MySQL)
 ```
 
 The package is named `snodra`. The core package depends only on `grpcio`, `protobuf` and `cryptography`. Each add-on is a

@@ -22,8 +22,7 @@ Every series carries `job` (the service name) and `instance` (the instance id). 
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
   -e SNODRA_SERVER_OTLP_ENDPOINT=http://otel-lgtm:4317 \
-  -e SNODRA_SERVER_CATALOG=off \
-  snodra/snodra-server:0.7.0
+  snodra/snodra-server:0.8.0
 ```
 
 An empty endpoint disables export. The Rust library records through the OpenTelemetry API only: the

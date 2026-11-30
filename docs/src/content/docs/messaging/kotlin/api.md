@@ -232,6 +232,14 @@ startup from the handlers and the Kotlin types, before the first connection, and
 drain or a shutdown carries none. The rules (what is generated, titles, versions) are those of the
 [library authors' contracts page](/docs/library-authors/contracts/).
 
+> **Services in different languages.** Kotlin generates its own schema for a type, and the generators of the libraries differ.
+> Two services in different languages that serve one type must therefore declare the same checked-in schema for it (a classpath resource `snodra/schemas/<type>.v<version>.schema.json`, below),
+> with the same version; otherwise the hub refuses the second `Register` as a conflict. A service whose peers all use
+> Kotlin needs no override. The conformance types are the worked example: every language's service declares their
+> [shared schemas](https://github.com/snodra/snodra-conformance/blob/main/docs/contract.md#shared-schemas) as overrides ([Services in different languages](/docs/library-authors/contracts/#services-in-different-languages)).
+>
+> This library declares contracts from 0.8.0; use the latest release.
+
 - **Versions.** `@MessageType("orders.PlaceOrder", version = 2)`. The response version is the reply type's own (`@MessageType` on it), or 1.
   A version below 1 is an `InvalidContractException`, at startup and on a send.
 - **Any-JSON classes.** A class the codec writes as one JSON document (a `@JsonValue` member, with a delegating `@JsonCreator`) takes the schema of that

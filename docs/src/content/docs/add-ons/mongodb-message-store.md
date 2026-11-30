@@ -10,10 +10,10 @@ change and the event commit together.
 
 | Library | Coordinate |
 |---|---|
-| Kotlin | `com.damoreira.snodra:snodra-messaging-mongo:0.6.1` |
+| Kotlin | `com.damoreira.snodra:snodra-messaging-mongo:0.10.+` |
 | Rust | `snodra-messaging-mongo = "0.8"` |
-| Go | `github.com/snodra/snodra-messaging-go/mongo` (`go get github.com/snodra/snodra-messaging-go/mongo@v0.7.0`) |
-| Python | `snodra-messaging-mongo` (`pip install snodra-messaging-mongo==0.8.0`) |
+| Go | `github.com/snodra/snodra-messaging-go/mongo` (`go get github.com/snodra/snodra-messaging-go/mongo@v0.12`) |
+| Python | `snodra-messaging-mongo` (`pip install snodra-messaging-mongo~=0.12.0`) |
 
 The Kotlin module brings Spring Data MongoDB; a service needs a `MongoTemplate`. The Rust crate takes
 a `mongodb::Client` and a database from your code; it reads no connection setting of its own. The Go
@@ -106,7 +106,7 @@ database the same retentions. The package is `snodra-messaging-mongo`; the full 
   the other.
 - **One database per logical service.** Instances share it; two different services keep separate
   databases, because markers and claims carry no service name.
-- **All ports through level 4.** The Go (0.7.0) and Python (0.8.0) releases implement the outbox, the processed-event
+- **All ports through level 4.** The Go library (from 0.7.0) and the Python library (from 0.8.0) implement the outbox, the processed-event
   markers, the dead letters, the processor control, the external-call records and the saga records; their claims,
   marks and retentions follow the shared layout, and times they stamp themselves come from the application's clock.
   They pass the eleven level-4 store checks, and the saga runtime and the idempotent external-call adapter are part of

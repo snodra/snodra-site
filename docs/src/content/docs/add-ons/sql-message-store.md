@@ -10,10 +10,10 @@ already owns a relational database and wants the outbox in the same transaction 
 
 | Library | Coordinate |
 |---|---|
-| Kotlin | `com.damoreira.snodra:snodra-messaging-jdbc:0.6.1` |
+| Kotlin | `com.damoreira.snodra:snodra-messaging-jdbc:0.10.+` |
 | Rust | `snodra-messaging-sqlx = "0.8"`, with feature `postgres` or `mysql` |
-| Go | `github.com/snodra/snodra-messaging-go/sql` (`go get github.com/snodra/snodra-messaging-go/sql@v0.7.0`) |
-| Python | `snodra-messaging-sql` (`pip install snodra-messaging-sql==0.8.0`) |
+| Go | `github.com/snodra/snodra-messaging-go/sql` (`go get github.com/snodra/snodra-messaging-go/sql@v0.12`) |
+| Python | `snodra-messaging-sql` (`pip install snodra-messaging-sql~=0.12.0`) |
 
 The Kotlin module runs on the application's `DataSource` through Spring's `JdbcClient`; it needs at
 least two connections in the pool. The Rust crate runs on `sqlx` and takes your pool. The Go module
@@ -104,7 +104,7 @@ every add-on and checked against its published SHA-256.
   rollback sends nothing and a commit wakes the relay at once.
 - **No silent truncation.** A missing STRICT mode, an old server, MariaDB or a one-connection pool
   fails the startup with a message naming what is supported.
-- **All ports through level 4.** The Go (0.7.0) and Python (0.8.0) releases implement the outbox, the processed-event
+- **All ports through level 4.** The Go library (from 0.7.0) and the Python library (from 0.8.0) implement the outbox, the processed-event
   markers, the dead letters, the processor control, the external-call records and the saga records, and pass the eleven
   level-4 store checks. The saga runtime and the idempotent external-call adapter are part of both libraries; their
   records are the shared tables listed above.

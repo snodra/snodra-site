@@ -37,6 +37,11 @@ snodra-conformance run \
   --report text
 ```
 
+The hubs keep their schema catalogue on (the default): the runner declares the contracts of its own instances from v0.5.0,
+and checks the contracts of your service from contract version 2 (runner v0.6.0 or later), including that it declares the
+shared schemas of the `conformance.*` types as its overrides. A runner before v0.5.0 declares none and needs the hubs'
+`SNODRA_SERVER_CATALOG=off`.
+
 `snodra-conformance list` prints the checks and what each needs. The runner, its reference service
 and a deliberately broken service live in `snodra-conformance`; each release publishes
 binaries for Linux and macOS (no Windows binary) on its

@@ -2,7 +2,7 @@
 title: "API"
 ---
 
-The package is `snodra`, installed via `pip install snodra-messaging==0.12.2`. This page is the tour of the API.
+The package is `snodra`, installed via `pip install snodra-messaging~=0.12.0`. This page is the tour of the API.
 
 ## Messages
 
@@ -23,6 +23,14 @@ zone), one over the hub's limits (64 KiB, 100 levels), a version below 1 and a `
 request type raise `snodra.InvalidContract`, naming the type, before the app connects: at `message_type(...)` for a bad
 version or a bad override, at `app.start()` for the rest. See [Message contracts](/docs/library-authors/contracts/) for
 the rules.
+
+> **Services in different languages.** Python generates its own schema for a type, and the generators of the libraries differ.
+> Two services in different languages that serve one type must therefore declare the same checked-in schema for it (`schema=` and `response_schema=` on `message_type`, above),
+> with the same version; otherwise the hub refuses the second `Register` as a conflict. A service whose peers all use
+> Python needs no override. The conformance types are the worked example: every language's service declares their
+> [shared schemas](https://github.com/snodra/snodra-conformance/blob/main/docs/contract.md#shared-schemas) as overrides ([Services in different languages](/docs/library-authors/contracts/#services-in-different-languages)).
+>
+> This library declares contracts from 0.10.0; use the latest release.
 
 A hub with its [schema catalogue](/docs/server/catalog/) on, which is the default of Snodra Server 0.8, keeps one contract
 for each handled type, routes a request only to an instance that serves exactly the contract it names, and refuses a
@@ -288,7 +296,7 @@ app = snodra.App(
 ```
 
 ```sh
-pip install snodra-messaging-observability==0.12.2
+pip install snodra-messaging-observability~=0.12.0
 ```
 
 One `Observability` serves one `App`. The metrics have the names and labels of the Kotlin, Rust and Go libraries, so

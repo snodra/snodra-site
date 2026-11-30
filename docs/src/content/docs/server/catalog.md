@@ -5,13 +5,30 @@ title: "Schema catalogue"
 The live list of the message contracts the connected services declare, the version rules the router applies to
 requests, and the dashboard page, JSON API and gRPC service that show it.
 
-> **Compatibility.** The hub keeps the catalogue on by default and then refuses a `Register` that carries no
-> contracts. The released Kotlin, Rust and Python libraries do not send contracts yet, so a hub with the
-> default setting refuses their handler instances (and the event browser add-on, which registers query types the
-> same way). Run the hub with `SNODRA_SERVER_CATALOG=off` until the library you use declares contracts, or pin an
-> earlier server release. The Go library declares them (see
-> [Go: contracts and versions](/docs/messaging/go/api/#contracts-and-versions)) and runs on a hub with the catalogue on.
-> See [Switching it off](#switching-it-off).
+> **Compatibility.** The catalogue has been on by default since server 0.7.0, and a hub with it on refuses a
+> `Register` that carries no contracts. Every official library declares them from the release below, and the latest
+> release of each runs on a catalogue-on hub:
+>
+> | Library | Declares contracts from | Runs fully on a catalogue-on hub from |
+> |---|---|---|
+> | [Kotlin](/docs/messaging/kotlin/api/#contracts) (`snodra-messaging`) | 0.8.0 | 0.10.0 |
+> | [Rust](/docs/messaging/rust/api/#contracts-and-versions) (`snodra-messaging`) | 0.10.0 | 0.12.0 |
+> | [Python](/docs/messaging/python/api/#messages) (`snodra-messaging`) | 0.10.0 | 0.12.0 |
+> | [Go](/docs/messaging/go/api/#contracts-and-versions) (`snodra-messaging-go`) | 0.9.0 | 0.12.0 |
+>
+> A release between the two declares contracts and is accepted by the hub, but has gaps: the earliest ones send no
+> version headers, and a request for a version nobody serves is answered without the hub's list of live versions. Use
+> the latest release of each library. The [event browser](/docs/tools/event-browser/) declares its query contracts from
+> 0.3.4 and the [conformance runner](/docs/tools/conformance-runner/) from v0.5.0 (the current runner is v0.6.1).
+>
+> A service or tool on an earlier release (a library before the first column, an event browser up to 0.3.3, a runner up to
+> v0.4.x) is refused by a hub with the catalogue on. Upgrade it, or run the hub with `SNODRA_SERVER_CATALOG=off`; see
+> [Switching it off](#switching-it-off). Switching it off is not safe during a rolling upgrade that mixes versions:
+> hubs with it on and off route by different rules.
+>
+> **Services in different languages.** Generators differ between libraries, so two services in different languages that
+> serve one type must both declare the same checked-in schema for it (an override); otherwise the second `Register` is
+> refused as a conflict. See [Message contracts for library authors](/docs/library-authors/contracts/#services-in-different-languages).
 
 ## What a contract is
 
@@ -113,7 +130,7 @@ With `off`:
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
   -e SNODRA_SERVER_CATALOG=off \
-  snodra/snodra-server:0.7.0
+  snodra/snodra-server:0.8.0
 ```
 
 ## Dashboard

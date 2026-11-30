@@ -1358,9 +1358,9 @@ Reference: ``protocol/hub.proto``, hub internals in
    confirmation that the `Register` was processed: a stream without one within 10 s fails with `DEADLINE_EXCEEDED`
    ("registration not confirmed in time") and the client reconnects. The hub and the libraries ship together, a hub
    and a client of different builds are not supported. A hub with its
-   [schema catalogue](/docs/server/catalog/) on (the default of server 0.7) also expects `Register.contracts`, which
-   the released Kotlin, Rust and Python libraries do not send yet (the Go library does): run a hub that serves them with
-   `SNODRA_SERVER_CATALOG=off` for now.
+   [schema catalogue](/docs/server/catalog/) on (the default since server 0.7.0) also expects `Register.contracts`,
+   which every official library sends (Kotlin from 0.8.0, Rust and Python from 0.10.0, Go from 0.9.0; use the latest
+   release of each). A service on an earlier release needs the hub's `SNODRA_SERVER_CATALOG=off`.
 2. **Heartbeat.** The client heartbeats at the interval from the ack (3 s by default); the hub echoes it with
    `sent_at_ms` unchanged. Silence for the hub's heartbeat timeout (10 s) or a closed stream removes the instance and fails its in-flight requests with `HANDLER_DISCONNECTED`. A
    client drops the stream and reconnects when the hub is silent: on a heartbeat tick, more than three intervals since

@@ -14,7 +14,7 @@ const products = [
       { label: "Repository", href: "https://github.com/snodra/snodra-server" },
       { label: "Server docs", href: "/docs/server/" },
     ],
-    get: "docker run -e SNODRA_SERVER_CATALOG=off snodra/snodra-server:0.7.0",
+    get: "docker run snodra/snodra-server:0.8.0",
   },
   {
     name: "Snodra Messaging",
@@ -30,7 +30,7 @@ const products = [
       { label: "Go", href: "https://github.com/snodra/snodra-messaging-go" },
       { label: "Python", href: "https://github.com/snodra/snodra-messaging-python" },
     ],
-    get: "com.damoreira.snodra:snodra-messaging:0.6.1",
+    get: "com.damoreira.snodra:snodra-messaging:0.10.+",
   },
   {
     name: "Snodra Conformance",
@@ -58,7 +58,7 @@ const products = [
       { label: "Repository", href: "https://github.com/snodra/snodra-event-browser" },
       { label: "Docs", href: "/docs/tools/event-browser/" },
     ],
-    get: "docker run snodra/snodra-event-browser:0.3.3",
+    get: "docker run snodra/snodra-event-browser:0.3.4",
   },
 ];
 ---

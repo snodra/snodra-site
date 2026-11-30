@@ -31,6 +31,10 @@ services:
         condition: service_healthy
 ```
 
+From 0.3.4 the browser declares the contracts of its query types, so it registers on a hub with the
+[schema catalogue](/docs/server/catalog/) on, which is the default. Version 0.3.3 and earlier declare none and need the
+hub's `SNODRA_SERVER_CATALOG=off`.
+
 ## What it shows
 
 | View | Question |

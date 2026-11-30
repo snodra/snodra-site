@@ -11,7 +11,7 @@ and the saga runtime, and you write functions.
 go get github.com/snodra/snodra-messaging-go@latest
 ```
 
-**Status: pre-1.0, feature level 4.** The library implements levels 1 to 4 of the protocol: it passes all 33
+**Status: pre-1.0, feature level 4.** The library implements levels 1 to 4 of the protocol: it passes all 39
 checks of the [conformance runner](/docs/tools/conformance-runner/) through `examples/conformance-service`, the
 event-store and message-store kits through its add-on modules (including the eleven level-4 store checks and all 28
 message-store checks), and the level-4 saga and external-call rules in its own tests. The six modules (the core, the

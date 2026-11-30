@@ -10,14 +10,17 @@ to the hub's refusals. The hub's side of the same rules (what it checks, stores 
 [the hub protocol, Message contracts](/docs/library-authors/protocol/#message-contracts) and, for operators, in the
 [server's schema catalogue page](/docs/server/catalog/).
 
-> **Status.** This page is the specification. The official libraries' API names below are the ones landing in this
-> release cycle; a library does not ship contracts until its own documentation says so. The rules are part of
+> **Status.** This page is the specification, and every official library implements it. The rules are part of
 > [feature level 1](/docs/library-authors/feature-levels/#level-1-core): the
-> [conformance runner](/docs/library-authors/conformance/) (contract version 2) checks the contract of every type a
+> [conformance runner](/docs/library-authors/conformance/) (contract version 2, runner v0.6.0 or later) checks the contract of every type a
 > service declares (`L1-CONTRACTS`, `L1-CONTRACT-VERSIONS`), the version headers on every request
 > (`L1-VERSION-HEADERS`), the empty `Register` of a drain (`L1-EMPTY-CONTRACTS`), the refusal of a contract
 > (`L1-CONTRACT-REFUSED`) and what a hub's catalogue shows (`L1-CATALOGUE`). The generated documents themselves are
 > asserted by each library's own tests against the [golden schema](#the-golden-schema), not by the runner.
+>
+> **Services in different languages.** The libraries generate different documents for one type, so services in
+> different languages that serve one type must declare the same checked-in schema for it
+> ([below](#services-in-different-languages)).
 
 A **contract** is `(type, payload version, response version)` for one command or query type, with the JSON Schema of
 the payload and of the response. An **event contract** is `(type, payload version)` and one schema.
@@ -274,6 +277,22 @@ offers a way to give it (see [the official libraries' API](#in-the-official-libr
 - an override is the only way to describe a recursive type, a custom wire format or anything the generated subset does
   not cover.
 
+## Services in different languages
+
+Two libraries do not generate the same JSON Schema for the same type: field order, the way a number or a date is
+described and a title written by one generator and not another all differ. A hub with its catalogue on refuses a
+`Register` whose contract is live with another schema at the same `(type, payload version, response version)`
+(`FAILED_PRECONDITION`, [Refusals](#refusals)). So **services in different languages that serve one type, or one
+service that runs on two libraries during a migration, must declare the same checked-in schema for it, as an
+[override](#overrides)**, with the same version. Write the document once, keep it in one place that every service
+builds from or copies byte for byte, and let each library send it as written; a service in a single language needs no
+override.
+
+The conformance suite is the worked example: its services in Rust, Kotlin, Go and Python serve the same `conformance.*`
+types on one hub, each declaring the
+[shared schemas](https://github.com/snodra/snodra-conformance/blob/main/docs/contract.md#shared-schemas) from the
+runner's `contract/overrides/` as its overrides.
+
 ## Local limit checks
 
 A library checks every schema, generated or overridden, **before it connects**, with the hub's limits. A schema outside
@@ -362,8 +381,9 @@ the changed type, or by stopping the instances that serve the old one.
 
 ## In the official libraries
 
-The official libraries' API (landing in this release cycle) declares a version and an override as follows. Each
-library generates the documents above from its own type definitions.
+The official libraries declare a version and an override as follows. Each library generates the documents above from
+its own type definitions; for a type that services in another language serve too, give every one the same override
+([Services in different languages](#services-in-different-languages)).
 
 **Kotlin.** The version is the `version` attribute of the type annotation; an override is a classpath resource named
 after the type and version.

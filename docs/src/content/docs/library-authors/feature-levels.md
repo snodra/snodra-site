@@ -17,11 +17,18 @@ whose checks it passes together with every lower level's.
 Commands and queries alone need neither an event store nor a message store: a level 1 library is complete without
 them.
 
-The official libraries claim: **Kotlin 4**, **Rust 4**, **Go 4** (`v0.7.0`) and **Python 4** (0.8.0). The Go and
+The official libraries claim: **Kotlin 4**, **Rust 4**, **Go 4** and **Python 4**. The Go and
 Python libraries have no event browser, so their event-store add-ons declare no `browse` capability. Their
 event-store kits omit the four positive `browse` checks and run `no_browser_without_capability`: a store that does
 not declare `browse` proves the absence, and one that does is a kit difference — Go skips the check, Python reports it
 with a note — because neither library can run the positive checks.
+
+Message contracts are part of level 1: a library declares the contract of every type it handles, sends the version
+headers and refuses a version it does not serve, as [Message contracts](/docs/library-authors/contracts/) specifies. The
+checks are `L1-CONTRACTS` and the ones after it in the table below (conformance contract version 2, runner v0.6.0 or
+later), and every official library passes them. Libraries in different languages that serve one type must declare the
+same checked-in schema for it
+([Services in different languages](/docs/library-authors/contracts/#services-in-different-languages)).
 
 ## How the checks are named and run
 

@@ -385,11 +385,11 @@ gets the hub's flow control, priorities, deadline and metrics. The Kotlin librar
 ## Message contracts
 
 This section is the hub's side of the schema catalogue: what a hub with the catalogue on (the default) expects in a
-`Register` and does with the version headers of a request. It is not a feature level: the levels and their checks do
-not change, no official library sends contracts yet, and the conformance runner does not check them yet. How a
+`Register` and does with the version headers of a request. It is not a feature level of its own: contracts are part of
+[level 1](/docs/library-authors/feature-levels/#level-1-core), which every official library passes with the conformance
+runner (contract version 2, runner v0.6.0 or later). How a
 library generates the schemas and versions a type, what it sends in every mode and how it filters events is specified in
-[Message contracts for library authors](/docs/library-authors/contracts/); those rules become part of level 1 when the
-conformance runner checks them. The operator's view is in the [server's schema catalogue page](/docs/server/catalog/).
+[Message contracts for library authors](/docs/library-authors/contracts/). The operator's view is in the [server's schema catalogue page](/docs/server/catalog/).
 
 A **contract** is `(type, payload version, response version)` for one command or query type, with the JSON Schema of
 the payload and of the response. An **event contract** is `(type, payload version)` and one schema. A version of 0

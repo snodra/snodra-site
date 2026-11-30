@@ -154,6 +154,6 @@ the outbox, the relay and the consumer. The checks and what each asserts are lis
 Level 3 is proved by the kits above and by the library's own tests of the status, the control plane, the reset state
 machine and the three dead-letter modes; the runner still proves level 1 only. The message-store kit carries all 28
 checks, so `snodratest.MessageStore` runs the nine level-2, eight level-3 and eleven level-4 checks on the memory store
-and both official stores in `v0.7.0`; `StoreCheckIDs()` lists them in the Rust kit's order. Level 4 is also proved by
+and both official stores; `StoreCheckIDs()` lists them in the Rust kit's order. Level 4 is also proved by
 the library's own saga tests (stage 2, the dispatch relay, the notice and deadlines) and external-call tests (the
 record lifecycle, takeover and the two markers), which run on the in-memory store.
