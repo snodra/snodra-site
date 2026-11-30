@@ -14,7 +14,8 @@ events, processor status, control, reset and replay, dead letters, sagas and ide
 - Docker, for the server.
 - A JVM with Gradle, a Rust toolchain, Go 1.26 or later, or Python 3.12 or later, depending on the service you write.
 - A Kafka broker or a RabbitMQ Streams cluster for events, and MongoDB or PostgreSQL/MySQL for the
-  message store. The quickstarts assume Kafka and MongoDB; substitute the stores you run. A service
+  message store. The Kotlin quickstart adds the Kafka and MongoDB add-ons, the Go and Python quickstarts Kafka and an SQL
+message store, and the Rust quickstart wires no store; substitute the stores you run. A service
   that only answers commands and queries needs neither store.
 
 ## 1. Start the server

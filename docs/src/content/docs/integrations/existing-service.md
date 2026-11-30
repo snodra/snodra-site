@@ -10,13 +10,15 @@ answer requests. This page is the integration checklist; the exact messages are 
 ## What the service must implement
 
 1. **Connect.** Open `Hub.Connect`, a bidirectional stream, once per instance.
-2. **Register.** Send `Register` first, with `service_name`, `instance_id`, the `commands` and
-   `queries` (and `shared_queries`) it handles, `initial_permits` and optionally `credentials`.
-   Wait for `RegisterAck` before relying on routing.
+2. **Register.** Send `Register` first, with `service_name`, `instance_id`, the `command_types` and
+   `query_types` (and `shared_query_types`, `subscription_query_types`) it handles, `initial_permits` (at least 1),
+   and optionally `credentials`. A server with its [schema catalogue](/docs/server/catalog/) on (the default) also
+   needs a `contracts` entry (versions and JSON Schemas) for every handled type and an `event_contracts` entry for every
+   consumed event type, and refuses a `Register` without them. Wait for `RegisterAck` before relying on routing.
 3. **Serve.** Read `ServerMessage.request`, decode the payload, run the handler and send
    `ClientMessage.reply` with the same `request_id`. A handler error goes in `Reply.error`, not in a
    dropped stream.
-4. **Heartbeat.** Send `Heartbeat` on the interval from the ack and echo the server's heartbeats.
+4. **Heartbeat.** Send `Heartbeat` on the interval from the ack; the server echoes each one.
 5. **Flow control.** Grant permits as handlers complete; do not expect more concurrent requests than
    the permits you offered.
 6. **Reconnect.** On a stream end, reconnect with backoff and register again. Requests in flight when

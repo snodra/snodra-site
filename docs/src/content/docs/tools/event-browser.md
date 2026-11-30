@@ -19,7 +19,7 @@ service (`SNODRA_SERVER_ADDRESS` takes a list).
 ```yaml
 services:
   snodra-event-browser:
-    image: snodra-event-browser:0.3.4
+    image: snodra/snodra-event-browser:0.3.4
     environment:
       SNODRA_SERVER_ADDRESS: static://snodra-server:7000
       SNODRA_KAFKA_BOOTSTRAP: kafka:19092
@@ -57,7 +57,7 @@ The browser's own settings; the server's side of the event browser is two settin
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SNODRA_EVENT_STORE` | `kafka` | The store to read |
+| `SNODRA_EVENT_STORE` | `kafka` | The store to read: `kafka` is the only one; any other value (`rabbitmq-streams` included) stops the browser at startup, so a RabbitMQ Streams deployment has no event browser |
 | `SNODRA_EVENT_BROWSER_SOURCES` | `snodra.events` | Comma-separated sources; the first is the default |
 | `SNODRA_EVENT_BROWSER_MAX_SCANNED` | `50000` | Records one search reads at most |
 | `SNODRA_EVENT_BROWSER_MAX_RESULTS` | `100` | Results one page returns at most |
@@ -66,7 +66,12 @@ The browser's own settings; the server's side of the event browser is two settin
 | `SNODRA_EVENT_BROWSER_MAX_TAILS` | `4` | Tails open at once |
 | `SNODRA_EVENT_BROWSER_TAIL_DURATION_MS` | `900000` | A tail's longest duration |
 | `SNODRA_EVENT_BROWSER_MAX_PAYLOAD_BYTES` | `262144` | Payload bytes one record carries |
+| `SNODRA_EVENT_BROWSER_TAIL_BUFFER` | `256` | Events a tail holds for a reader that is behind; one more ends the tail (`slowReader`); at most 65536 |
+| `SNODRA_EVENT_BROWSER_LAG_INTERVAL_MS` | `30000` | Period of the lag metric (exported only with `SNODRA_OTLP_ENDPOINT`); `0` turns it off, otherwise at least 1000 |
+| `SNODRA_EVENT_BROWSER_HEALTH_LISTEN` | `0.0.0.0:7010` | Where the gRPC health service listens (`snodra-event-browser --health-check` probes it); `off` turns it off |
+| `SNODRA_SERVICE_NAME` | `snodra-event-browser` | The service name it registers as |
 | `SNODRA_KAFKA_BOOTSTRAP` | `kafka:19092` | The brokers |
+| `SNODRA_KAFKA_PROPERTY_<NAME>` | none | One librdkafka property for every client, the name in capitals with `_` for `.` and `__` for `_` (`SNODRA_KAFKA_PROPERTY_SECURITY_PROTOCOL=SASL_SSL`); the properties the add-on fixes itself (`group.id`, ...) are refused |
 
 Under access control, the ACL entry needs the event-browser right, for example
 `event-browser = true` on the service's `[[service]]` table. Without it the browser cannot register
