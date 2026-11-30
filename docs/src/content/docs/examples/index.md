@@ -8,7 +8,7 @@ Runnable starting points for the hub and its clients. Full reference: [the serve
 
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
-  snodra/snodra-server:latest
+  snodra/snodra-server:0.8.0
 ```
 
 Or with Compose:
@@ -16,7 +16,7 @@ Or with Compose:
 ```yaml
 services:
   snodra-server:
-    image: snodra/snodra-server:latest
+    image: snodra/snodra-server:0.8.0
     ports: ["7000:7000", "7001:7001"]
     healthcheck:
       test: ["CMD", "/app/snodra-server", "--health-check"]
@@ -31,14 +31,16 @@ open. The [Kotlin starter](/docs/messaging/kotlin/quickstart/) and the
 [Rust crate](/docs/messaging/rust/quickstart/) do it for you.
 
 ```text
-Register{ service_name: "orders", instance_id: "orders-1",
-          commands: ["orders.PlaceOrder"], queries: [] }
+Register{ service_name: "orders", instance_id: "orders-1", initial_permits: 16,
+          command_types: ["orders.PlaceOrder"], query_types: [],
+          contracts: [{ type: "orders.PlaceOrder", kind: CONTRACT_KIND_COMMAND,
+                        payload_schema: <JSON Schema>, response_schema: <JSON Schema> }] }
 ```
 
 ## Send a request
 
 ```text
-Request{ request_id: "r-1", type: "orders.PlaceOrder",
+Request{ id: "r-1", kind: COMMAND, type: "orders.PlaceOrder",
          payload: {"id":"o-1","item":"banner"}, timeout_ms: 5000 }
 ```
 
@@ -49,13 +51,13 @@ The hub routes it to a live `orders` instance and relays `Reply` or `Error`.
 ```sh
 openssl rand -hex 32                       # the service's token
 echo '<the token>' | docker run --rm -i --entrypoint /app/snodra-server \
-  snodra/snodra-server:latest acl hash -  # its SHA-256 for the ACL
+  snodra/snodra-server:0.8.0 acl hash -  # its SHA-256 for the ACL
 
 docker run --rm -p 7000:7000 -p 7001:7001 \
   -e SNODRA_SERVER_AUTH_MODE=permissive \
   -e SNODRA_SERVER_ACL_FILE=/etc/snodra/snodra.acl.toml \
   -v "$PWD/snodra.acl.toml:/etc/snodra/snodra.acl.toml:ro" \
-  snodra/snodra-server:latest
+  snodra/snodra-server:0.8.0
 ```
 
 Then follow [the authentication pages](/docs/server/configuration/).

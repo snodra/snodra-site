@@ -30,9 +30,11 @@ This is the simplest credential for a small deployment without an identity provi
 3. Enable it:
 
    ```sh
-   SNODRA_SERVER_AUTH_MODE=permissive \
-   SNODRA_SERVER_ACL_FILE=/etc/snodra/snodra.acl.toml \
-   snodra/snodra-server:latest
+   docker run --rm -p 7000:7000 -p 7001:7001 \
+     -e SNODRA_SERVER_AUTH_MODE=permissive \
+     -e SNODRA_SERVER_ACL_FILE=/etc/snodra/snodra.acl.toml \
+     -v "$PWD/snodra.acl.toml:/etc/snodra/snodra.acl.toml:ro" \
+     snodra/snodra-server:0.8.0
    ```
 
 `permissive` evaluates and logs every rule but refuses nothing except an instance-id takeover.
@@ -87,7 +89,8 @@ registered stream: a changed token goes to the hub as a credentials refresh ([Py
 | Request type outside `send` | — | `PERMISSION_DENIED`, never retried |
 
 A closed stream is a **registration rejection**, not an outage: the client keeps retrying at the
-backoff cap, exposes the message in `lastRejection` / `awaitRegistered`, and succeeds on its own
+backoff cap, reports the message (Kotlin: `awaitRegistered` throws `HubRegistrationRejectedException`; Rust:
+`latest_rejection()`; Go: `App.Rejection()`; Python: `app.rejection`), and succeeds on its own
 once the ACL or the token is fixed. No restart is needed on either side.
 
 ## Rotate

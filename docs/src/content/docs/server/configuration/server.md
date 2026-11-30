@@ -18,7 +18,7 @@ The common ones, with their variables:
 | `--log <filter>` | `SNODRA_SERVER_LOG` | `info` |
 | `--log-format <text\|json>` | `SNODRA_SERVER_LOG_FORMAT` | `text`; `json` for a collector |
 | `--otlp-endpoint <url\|"">` | `SNODRA_SERVER_OTLP_ENDPOINT` | off |
-| `--auth-mode <off\|permissive\|enforce>` | `SNODRA_SERVER_AUTH_MODE` | `permissive` |
+| `--auth-mode <off\|permissive\|enforce>` | `SNODRA_SERVER_AUTH_MODE` | `off` |
 | `--acl-file <path>` | `SNODRA_SERVER_ACL_FILE` | none |
 | `--dashboard-token-file <path>` | `SNODRA_SERVER_DASHBOARD_TOKEN_FILE` | none |
 | `--write-token-file <path>` | `SNODRA_SERVER_DASHBOARD_WRITE_TOKEN_FILE` | none |
@@ -128,7 +128,7 @@ answers with an HTTP/2 frame error is talking to it — pass `--listen` or `--ad
 | `SNODRA_SERVER_TLS_HANDSHAKE_TIMEOUT` | `5s` | a TLS handshake that takes longer is dropped; positive |
 | `SNODRA_SERVER_TLS_HANDSHAKES_PER_IP` | `32` | TLS handshakes in progress at once from one peer IP; more are dropped at once; `0` removes the cap |
 | `SNODRA_SERVER_DASHBOARD_TOKEN` | none | at least 16 characters; when set `/api/v1/*` (the catalogue endpoints included) and the gRPC `Topology` call need `Authorization: Bearer <token>` |
-| `SNODRA_SERVER_DASHBOARD_TOKEN_FILE` | none | a file holding the dashboard token (trailing newline trimmed, same rules as the variable); read at startup and again on the reload poll, so a rotation needs no restart. Wins over `SNODRA_SERVER_DASHBOARD_TOKEN` when both are set (as `SNODRA_MESSAGING_HUB_TOKEN_FILE` does in the client libraries). An unreadable or invalid file stops the hub at startup; at a reload it keeps the previous token and logs an error. Prefer it to the variable: an environment variable shows in `docker inspect` and `/proc` |
+| `SNODRA_SERVER_DASHBOARD_TOKEN_FILE` | none | a file holding the dashboard token (trailing newline trimmed, same rules as the variable); read at startup and again on the reload poll, so a rotation needs no restart. Wins over `SNODRA_SERVER_DASHBOARD_TOKEN` when both are set (as `SNODRA_SERVER_TOKEN_FILE` does in the client libraries). An unreadable or invalid file stops the hub at startup; at a reload it keeps the previous token and logs an error. Prefer it to the variable: an environment variable shows in `docker inspect` and `/proc` |
 | `SNODRA_SERVER_DASHBOARD_WRITE_TOKEN`, `SNODRA_SERVER_DASHBOARD_WRITE_TOKEN_FILE` | none | at least 16 characters; the processor controls' token (`Authorization: Bearer <token>` on the mutating calls), which also reads what the dashboard token reads; the file variant is read and reloaded like `SNODRA_SERVER_DASHBOARD_TOKEN_FILE`. Equal to the dashboard token (whatever the source) is a config error at start, and a reload that would make them equal keeps both previous tokens. Unset and no ACL entry with `control = true`: the controls answer 403 `controls are disabled` |
 
 ## Event browser

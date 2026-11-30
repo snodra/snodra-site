@@ -9,7 +9,7 @@ The hub running in five minutes. You need Docker; a routed command needs a servi
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
   -e SNODRA_SERVER_OTLP_ENDPOINT= \
-  snodra/snodra-server:latest
+  snodra/snodra-server:0.8.0
 ```
 
 - `7000` — gRPC, where services connect.
@@ -23,8 +23,11 @@ curl -s localhost:7001/api/v1/version
 ```
 
 ```json
-{"version": "1.0.0", "hubId": "hub-1", "startedAtMs": 1762250000000}
+{"hubId": "hub-1", "version": "0.8.0", "startedAtMs": 1762250000000, ...}
 ```
+
+The answer is abridged here: it also carries the dashboard's build id, the peers and whether an event browser is
+connected.
 
 The image has no shell; it probes itself with `/app/snodra-server --health-check`, which is what the
 `HEALTHCHECK` in the image runs.
@@ -48,10 +51,10 @@ fun handle(command: PlaceOrder) { /* ... */ }
 
 The starter opens `Hub.Connect`, sends `Register` with every handled type, and reconnects on its
 own. The Rust crate does the same through one builder, and the Go and Python libraries through their `App`. See
-[the Kotlin quick start](https://snodra.damoreira.com/docs/messaging/kotlin/quickstart/),
-[the Rust quick start](https://snodra.damoreira.com/docs/messaging/rust/quickstart/),
-[the Go quick start](https://snodra.damoreira.com/docs/messaging/go/quickstart/) and
-[the Python quick start](https://snodra.damoreira.com/docs/messaging/python/quickstart/).
+[the Kotlin quick start](/docs/messaging/kotlin/quickstart/),
+[the Rust quick start](/docs/messaging/rust/quickstart/),
+[the Go quick start](/docs/messaging/go/quickstart/) and
+[the Python quick start](/docs/messaging/python/quickstart/).
 
 ## 5. Send a first request
 
@@ -60,7 +63,7 @@ normal gRPC `Request` message on the same stream; the client library's `send_com
 `send_query` is the supported way to build one.
 
 ```text
-Request{ request_id, type: "orders.PlaceOrder", payload: {...}, timeout_ms: 5000 }
+Request{ id, type: "orders.PlaceOrder", payload: {...}, timeout_ms: 5000 }
 ```
 
 The hub forwards it to a live `orders` instance, enforces the deadline, and returns the handler's
@@ -70,4 +73,4 @@ The hub forwards it to a live `orders` instance, enforces the deadline, and retu
 
 - [The four authentication modes](/docs/server/configuration/) — start `permissive`, move to `enforce`.
 - [Server settings](/docs/server/configuration/server/) — timeouts, queues, dashboard, event browser.
-- [The protocol](https://snodra.damoreira.com/docs/server/protocol/) — the whole message contract.
+- [The protocol](/docs/server/protocol/) — the whole message contract.

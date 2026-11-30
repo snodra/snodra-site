@@ -4,8 +4,8 @@ title: "Snodra Server"
 
 A stateless gRPC router for synchronous commands and queries between services. Services open one
 bidirectional stream, register the command and query types they handle, and the hub forwards each
-request to a live instance and relays the reply. Events never pass through the hub; they go
-straight to Kafka.
+request to a live instance and relays the reply. Events never pass through the hub; the libraries write
+them to an event store (Kafka or RabbitMQ Streams).
 
 ## Why run it
 
@@ -23,12 +23,12 @@ straight to Kafka.
   consumed event; the hub keeps the live list and routes a request only to instances that serve the version it
   names ([Schema catalogue](/docs/server/catalog/)).
 - **One protocol, four clients.** One `.proto`, a Kotlin Spring Boot starter, a Rust crate, a Go
-  module and a Python package (commands and queries only); anything that speaks gRPC can talk to it.
+  module and a Python package; anything that speaks gRPC can talk to it.
 
 ## What it is not
 
-A message broker, an event store, a durable queue, or a workflow engine. Kafka carries events and
-MongoDB carries state; the hub only routes commands and queries to a live handler and relays the
+A message broker, an event store, a durable queue, or a workflow engine. An event store (Kafka or RabbitMQ
+Streams) carries events and each service's message store (MongoDB or SQL) carries its state; the hub only routes commands and queries to a live handler and relays the
 answer.
 
 ## Run it
@@ -36,7 +36,7 @@ answer.
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
   -e SNODRA_SERVER_OTLP_ENDPOINT= \
-  snodra/snodra-server:latest
+  snodra/snodra-server:0.8.0
 ```
 
 > The hub keeps a [schema catalogue](/docs/server/catalog/) by default and refuses a `Register` without contracts.
@@ -59,7 +59,7 @@ sends a first request; [server settings](/docs/server/configuration/server/) lis
 4. The handler answers `Reply` (or parts, for streaming); the hub relays them to the sender and
    enforces the deadline.
 
-The full contract is in [the protocol page](https://snodra.damoreira.com/docs/server/protocol/).
+The full contract is in [the protocol page](/docs/server/protocol/).
 
 ## Licence
 
