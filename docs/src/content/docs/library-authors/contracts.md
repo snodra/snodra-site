@@ -304,6 +304,10 @@ every [version](#versions) and to the [conflict between two handlers of one even
 - **Shape.** One JSON value, an object, with no content after it and no repeated key in an object.
 - **Depth.** At most 100 levels, counting each `{` and `[` outside strings, with the root object at level 1. A
   bracket inside a string does not count.
+- **Values the hub cannot read.** The hub parses each document as standard JSON with 64-bit floating-point numbers:
+  a number too large for that (such as `1e400`) or an escaped unpaired surrogate (such as `"\ud800"`) is refused by
+  the hub with `INVALID_ARGUMENT`. The official libraries do not check these two locally yet; keep overrides to
+  ordinary numbers and characters.
 
 A library checks an [override](#overrides) in this order, and the first failure is reported with the type name:
 
