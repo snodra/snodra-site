@@ -337,8 +337,10 @@ go get github.com/snodra/snodra-messaging-go/observability@v0.12
 ```
 
 `observability.New` takes `WithMeterProvider`, `WithTracerProvider` and `WithPropagator` to use others than the global ones. One
-instrumentation serves one `App`. The six hub-client instruments below are the library's only metrics: it exports no
-outbox, consumed-event, processor, dead-letter or saga metrics.
+instrumentation serves one `App`. The library exports the hub client's, the outbox's, the event processors' and the
+dead letters' metrics below; it exports no saga metrics. Through an OTLP to Prometheus pipeline the dots become
+underscores, a unit `s` adds `_seconds` and a counter `_total` (`snodra_events_consumed_total`,
+`snodra_outbox_oldest_age_seconds`, `snodra_event_handler_duration_seconds_bucket`).
 
 | Instrument | Kind | Labels |
 |---|---|---|
@@ -348,11 +350,38 @@ outbox, consumed-event, processor, dead-letter or saga metrics.
 | `snodra.hub.client.token.fetches` | counter | `result` |
 | `snodra.hub.client.certificate.rotations` | counter | |
 | `snodra.hub.client.credentials.refreshes.sent` | counter | |
+| `snodra.outbox.published` | counter | `outcome` (`ok`, `failed`) |
+| `snodra.outbox.pending` | gauge | |
+| `snodra.outbox.oldest.age` | gauge, s | |
+| `snodra.events.consumed` | counter | `processor`, `type`, `outcome` |
+| `snodra.event.handler.duration` | histogram, s | `processor`, `type` |
+| `snodra.processor.state` | gauge | `processor`, `state` |
+| `snodra.processor.lag` | gauge | `processor`, `segment` |
+| `snodra.dead.letters` | gauge | `processor` |
 
 The request duration covers a `Send` or `Query` from the call to its result, retries included; a call its caller
-cancels, a call its options refuse and a call answered in-process record no metric. The instrumentation scope is the
+cancels, a call its options refuse and a call answered in-process record no metric.
+
+- **Outbox.** Every send attempt of the relay counts once, `ok` when the event store took the event, else `failed`; both
+  series exist at 0 from the relay's first count of the outbox. The relay counts the outbox after a poll, at most every
+  5 seconds: the entries neither sent nor given up, whichever instance holds them (`pending`), and the age of the
+  oldest of them (`oldest.age`, 0 when none). An instance whose relay is off (`OutboxEnabled(false)`) has no outbox
+  gauges.
+- **Consumed events.** Each record counts once per processor at its final outcome: `handled` (its handlers ran, or
+  only the default processor's sagas), `duplicate` (its marker or its own dead letter existed), `skipped` (a type the
+  processor does not handle, or another version of one it does), `failed` (given up without a dead letter: mode
+  `log`) or `parked` (taken by the dead letters). `type` is the record's type when the processor handles it, else
+  `other`, a record without a type included, so the label set stays bounded. A record left unacknowledged for a
+  redelivery counts nothing until then. Each attempt of a processor's handlers for a delivered record (its transaction,
+  marker and handlers) is timed into `snodra.event.handler.duration`, whether the handlers ran, failed or found the
+  marker.
+- **Processors.** Sampled every 5 seconds from the status the instance reports to the hubs, for every processor it
+  started: `state` is 1 for the current one of `starting`, `running`, `paused`, `failing` and `stopped` and 0 for the
+  others; `lag` has one series per segment assigned here whose lag is known (0 means caught up), and a segment that
+  leaves the assignment reads 0 at the next collection, then its series ends; `dead.letters` is the processor's letter
+  count in mode `collection`, 0 in the other modes. The instrumentation scope is the
 module's import path, `github.com/snodra/snodra-messaging-go/observability`. A request a handler serves gets a server span named after the message type, a child of the
-request's `traceparent`, and the requests the handler sends carry its trace context. That span is the Go library's
+request's `traceparent`, and the requests the handler sends and the events it publishes carry its trace context. That span is the Go library's
 own: the Kotlin and Rust libraries create none for the requests they serve.
 
 ## Events
@@ -381,13 +410,14 @@ the type, id, timestamp and source from the entry, so a store never holds a stal
 | `timestamp` | when the event was created, RFC 3339 in UTC with milliseconds (`2026-10-28T14:03:22.000Z`) |
 | `source` | the publishing service's name, not the event store's source |
 | `userId` | the acting user's id: the verified caller's subject, or the userId of the event being handled; empty for a system event. A token never crosses into an event |
-| `traceparent` | the W3C trace context of the work that published it, when that work carries one |
+| `traceparent` | the W3C trace context of the work that published it, when that work carries one; with a `Telemetry` instrumentation, the one its `Inject` writes (the handling's span, or the application's own, with its `tracestate`), as for a sent request |
 | `snodra-schema-version` | the `MessageVersion` of the event type, always explicit (`HeaderSchemaVersion`); not one of the seven in `EventHeaders` |
 
 `snodra.EventHeaders` lists the seven names in order, and `snodra.HeaderID`, `HeaderType`, `HeaderCorrelationID`,
 `HeaderTimestamp`, `HeaderSource`, `HeaderUserID` and `HeaderTraceparent` are the constants, with `HeaderSchemaVersion` beside them. The names are
 header keys of `snodra.OutgoingEvent` and `snodra.Delivery`; the event key is not a header, it is the event store's
-key. Outside any handling an event has no traceparent and its correlation id is a fresh UUID.
+key. Outside any handling an event has no traceparent (unless the instrumentation writes the application's own span)
+and its correlation id is a fresh UUID.
 
 ### The outbox and the relay
 
