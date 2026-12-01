@@ -45,6 +45,9 @@ against the 0.8.0 image.
 - Events from outside: `VerifyWebhook` checks a partner's webhook request (a shared secret or the HMAC-SHA256 of the
   raw body, current or previous secret, constant time), and `AcceptExternal` applies the decoded event to the
   service's event handlers and sagas once per `<source>:<dedupeKey>`, without publishing it.
+- Partner topics: `ExternalSource` reads a partner's own Kafka topic (`kafka.NewExternalSource`, in the group
+  `<service>.external.<name>`), translates each record into one of the service's events and applies it locally once,
+  committing the offset after the dispatch; a record that keeps failing is logged and skipped, never a dead letter.
 - Processor status and control: every started processor reports its state, segments, counters, last error and
   dead-letter count to the hub; the hub pauses and resumes it persistently, resets it to earliest, latest, a timestamp
   or explicit positions (a leased operation, with `HandleReset` handlers), and lists, retries and discards its dead
@@ -85,7 +88,7 @@ A service needs one event store and one message store, passed with `WithEventSto
   option that sets each, and every hub credential.
 - [API](/docs/messaging/go/api/): handlers, sending, the four query modes, events, stores, processors, processor
   status and control, reset and replay, dead letters, sagas and deadlines, idempotent external calls, events from
-  outside, errors, identity, lifecycle and telemetry.
+  outside, partner topics, errors, identity, lifecycle and telemetry.
 - [Testing](/docs/messaging/go/testing/): testing handlers and sagas, the `snodratest` kits, and running the
   conformance runner against the library's own service.
 - [Kafka event store](/docs/add-ons/kafka-event-store/),

@@ -962,6 +962,67 @@ http.HandleFunc("POST /payments/webhook", func(w http.ResponseWriter, r *http.Re
 - **Needs** a message store (`WithStore`) and a started app: the handlers and sagas it runs are fixed by `Start`.
   Call it from the request's goroutine; `ctx` bounds the store work and the handlers.
 
+## Partner topics
+
+A partner that produces to **its own Kafka topic** (not the service's events source) reaches the service through an
+external source: the Kafka module reads the topic in a consumer group of its own, a translator the service writes turns
+each record into one of the service's events, and the core applies it to the event handlers and sagas once.
+
+```go
+printer, err := kafka.NewExternalSource("printer", "orders-service", kafka.ExternalSourceConfig{
+	Topic: "printer.events", // group "orders-service.external.printer", SNODRA_KAFKA_BOOTSTRAP's cluster
+})
+if err != nil {
+	log.Fatal(err)
+}
+defer func() { _ = printer.Close() }() // after the app shut down
+app, err := snodra.New(snodra.FromEnv(), snodra.WithStore(snodra.NewMemoryMessageStore()),
+	snodra.ExternalSource("printer", printer, func(r snodra.ExternalRecord) (*snodra.TranslatedEvent, error) {
+		var n PrinterNotification
+		if err := json.Unmarshal(r.Payload, &n); err != nil {
+			return nil, fmt.Errorf("%w: %v", snodra.ErrInvalid, err) // unreadable: skipped at once
+		}
+		if n.Status != "printed" {
+			return nil, nil // ignored, acknowledged
+		}
+		return &snodra.TranslatedEvent{Event: PostcardPrinted{JobID: n.JobID}, DedupeKey: n.DeliveryID}, nil
+	}))
+```
+
+- **`ExternalSource(name, provider, translate)`** is an option of `New`. The provider is the add-on's reader of the
+  partner's source; with the Kafka module it is `kafka.NewExternalSource(name, service, config)` (see
+  [Kafka event store](/docs/add-ons/kafka-event-store/#partner-topics)): the group `<service>.external.<name>` unless
+  `GroupID` is set, the earliest offset for a new group, the servers of `SNODRA_KAFKA_BOOTSTRAP` unless
+  `BootstrapServers` is set. Give the provider the same name. Each instance runs one reader per source, from `Start`
+  until `Shutdown`, beside the event processors; a service whose only events come from partners needs no event store
+  of its own, but it needs a message store (`WithStore`), which keeps the markers: `New` refuses a source without one.
+- **The translator** gets an `ExternalRecord`: the topic (`Source`), the key, the headers and the payload as the partner
+  produced them, the partition (`Segment`) and the offset (`Position`) in decimal. It returns a `*TranslatedEvent` (the
+  event and, optionally, a `DedupeKey`), or `nil, nil` to ignore the record: it is committed and leaves no marker.
+- **Once.** The dedupe id is `<name>:<DedupeKey>`, or `<name>:<partition>:<offset>` without one. It keys the markers
+  of the local dispatch (`processor:<processor>:<id>` for each processor, then the sagas'), so a redelivered record,
+  or two records of one partner event under one key, is applied once. Give a `DedupeKey` (the partner's own event or
+  delivery id) when the partner may produce an event twice or recreate its topic: a recreated topic starts again at
+  offset 0, and its records would meet the markers of the old ones.
+- **What the handlers see.** The dedupe id in `MessageFrom(ctx).ID` and the `id` header, the source's name in the
+  `source` header, the type and `snodra-schema-version` of the event's Go type (a handler or saga that consumes another
+  version of the type does not get it), the record's own headers, and as correlation id the record's `correlationId`
+  header, else the dedupe id. The library's headers replace any of the same name. A record names no caller: `userId`
+  is always empty, and no header of the record becomes a caller or a forwarded token. The event is dispatched locally
+  only: it is never appended to the outbox or published.
+- **Delivery.** At least once: the offset is committed only after the dispatch returned, or when the record is ignored
+  or given up. A translator or handler error retries the record, up to the consumer's attempts with its backoff (five,
+  one second apart); then it is logged at error, without its payload, skipped and committed. An error wrapping
+  `snodra.ErrInvalid` skips it at once; a translator's panic counts as an error. Such a record is never a dead letter,
+  and the source goes on with the next one. A failed read or a refused commit closes the subscription and subscribes
+  again after 1 s, doubling to 30 s. A reader that a panic outside the translator ends (in the add-on) stays stopped,
+  logged at error and listed by `app.StoppedSources()`, until the service restarts: an automatic restart would retry a
+  poison record without end.
+- **Names.** A source's name is unique, not blank, and not `processor`, `saga`, `ingress` or `failed`, whose dedupe ids
+  would collide with the library's marker families: `New` refuses it. A pause or a reset of a processor does not touch
+  the sources; there is no hub control or status for them.
+- **Close** the Kafka source after the app shut down: it releases the source's clients.
+
 ## Event stores and message stores
 
 The two stores are add-ons: the core ships neither and imports neither. A service passes one of each to `New`, with
