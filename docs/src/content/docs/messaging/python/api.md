@@ -908,14 +908,22 @@ partner's topic.
   processor that runs idempotent handlers, one per concurrent `accept_external` call and per partner source, on top of
   the service's other work (`SqlConfig.max_size`, at least 2). When the pool has no connection left, the record write
   waits until the bound above, the attempt fails, and the processor retries it.
-- **In progress.** A second event whose key is still in flight, or a redelivery within the lease after a hard stop of
-  the instance that ran the body, fails as "in progress" (`Retryable`): the processor retries it with its backoff, then
-  parks it as a dead letter, which can be retried once the lease lapsed and the record says what happened.
+- **In progress.** A second event whose key is still in flight, or one that comes again within the lease after a body
+  was cancelled (a shutdown past its budget, a reset past the handler drain, a caller that went away) or the instance
+  stopped, fails as "in progress" (`Retryable`).
+- **Its failures** — "in progress", a stored `FAILED`, an unknown outcome — are handled where the event came from:
+  - **a processor** retries the event with its attempts and backoff, then parks it as a dead letter, which can be
+    retried once the lease lapsed and the record says what happened;
+  - **`accept_external`** raises the failure to its caller (answer 5xx; the partner retries later);
+  - **a partner's source** (`@app.external_source`) retries the record its attempts, then logs it, skips it and
+    commits its offset, like any record that keeps failing.
 - **A webhook client that disconnects** mid-delivery cancels `accept_external`: the record stays `IN_PROGRESS` until
   its lease lapses, no `ingress:` marker is written, and the partner's retry within the lease is refused as in
-  progress (answer 5xx; the partner retries later).
-- **Its failures** are the processor's: a stored `FAILED`, an unknown outcome or an "in progress" is retried with the
-  processor's attempts and then parked as a dead letter, like any failing event handler.
+  progress.
+- **Known limit: a partner's record and a cancelled body.** A source's body cancelled mid-call (a shutdown) leaves the
+  record `IN_PROGRESS`; the record read again from the partner's topic within the lease fails as "in progress" on every
+  attempt and is skipped for good (its offset is committed), so whether its external call happened stays unknown and
+  the handler never learns it.
 
 ## Events from outside
 
