@@ -788,8 +788,11 @@ local dispatch as [an event from outside](#events-from-outside). It is **never**
 | `UNKNOWN_OUTCOME` | An idempotent adapter cannot tell whether its external call happened. |
 | `EXHAUSTED` | A transient failure lasted through all 10 attempts. |
 
-A notice that cannot be delivered is retried on the command backoff and given up after 10 attempts, logged at error; a
-notice nobody handles is logged at error. A permanently failed command does not hold back the saga's later entries.
+A notice that cannot be delivered (an ordinary handler raised, or the store failed) is retried on the command backoff
+and given up after 10 attempts, logged at error. A notice nothing in the service handles, or that no live saga instance
+took and no ordinary handler handles, is logged at error and cleared at once: a retry would find nothing either. When
+an ordinary handler raises, the saga still takes the notice and the other processors still run; the retry applies only
+what did not commit. A permanently failed command does not hold back the saga's later entries.
 
 ### Deadlines
 
@@ -912,7 +915,8 @@ async def partner_webhook(request: Request) -> Response:
 - `X-Snodra-Webhook-Secret` (`snodra.WEBHOOK_SECRET_HEADER`) holds the secret itself, or
 - `X-Snodra-Signature` (`snodra.WEBHOOK_SIGNATURE_HEADER`) holds `sha256=<hex>`, the HMAC-SHA256 of the **raw** body
   keyed by the secret's UTF-8 bytes. The `sha256=` prefix is optional and the hex may be in either case.
-  `snodra.webhook_hmac_hex(secret, body)` computes it (lower-case hex), for a test or a partner simulator.
+  `snodra.webhook_hmac_hex(secret, body)` computes it (lower-case hex), for a test or a partner simulator; it raises
+  `ValueError` for an empty secret.
 
 The current secret or, during a rotation, `previous_secret` (`None` or `""` for none) verifies. Header names are
 case-insensitive, so a plain `dict` and a web framework's headers both do. Every comparison is constant time
@@ -931,7 +935,11 @@ JSON parsing.
 - **What the handlers see.** `current_message()` has the dedupe id as its id, the event's type, and as correlation id
   the `correlationId` of `headers` or else the dedupe id. The headers are `headers` with `id`, `type`, `source` (the
   `source` argument) and `snodra-schema-version` (the event class's version) set over them; a saga's `header=`
-  association reads them. A handler has no caller and an empty user id.
+  association reads them.
+- **No caller, no user.** An event from outside carries no identity: `current_caller()` is `None`, the events a handler
+  publishes carry an empty `userId`, and the commands it sends forward no token. The `authorization` and `userId`
+  headers of `headers` (in any letter case) are dropped, so passing a partner's request headers through cannot give
+  the event one.
 - **Synchronous.** The ordinary `@app.event_handler` handlers of every processor that has one for the type run first
   (`default`, then the others by name), each in its own transaction of the message store under its marker
   `processor:<processor>:<dedupe id>`; then the sagas, under `saga:<sagaType>:<dedupe id>`. When the call returns,
@@ -940,9 +948,11 @@ JSON parsing.
   recorded in the processed events; a later call finds it and answers `DUPLICATE` without running anything. It is not
   one transaction: the handlers' and the sagas' transactions are their own, and the marker comes after them, so a
   retry after a crash in between applies nothing twice, by the handlers' markers.
-- **At the same time.** Two simultaneous deliveries of one dedupe id in one instance run one after the other: the
-  second finds the marker and answers `DUPLICATE`. Across instances the markers make the second one a no-op, and only
-  one caller is told `ACCEPTED`.
+- **At the same time.** Two simultaneous deliveries of one dedupe id, in one instance or in two, may both dispatch:
+  the markers apply the event once, and only one caller is told `ACCEPTED`. The other gets the message store's answer
+  for the marker both write at once: `DUPLICATE` with the SQL store (the second write waits for the first and finds
+  it), a `snodra.Conflict` with the in-memory and MongoDB stores. The sample answers that error with 503: the partner
+  retries, and the retry is a `DUPLICATE`.
 - **A handler failure** is raised, after the other processors and the sagas ran (it carries a note for each further
   failure), and records no `ingress:` marker. Answer 5xx: the partner retries, and the retry applies only what did not
   commit. A call that returned is final.
