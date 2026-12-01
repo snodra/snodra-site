@@ -49,19 +49,20 @@ Go, through `mongo.FromEnv` and `mongo.Config`:
 |---|---|---|
 | `SNODRA_STORE_MONGO_URI` | required | The connection string, `mongodb://...` or `mongodb+srv://...`; the database must be a replica set (a single-node one is enough) |
 | `SNODRA_STORE_MONGO_DATABASE` | required | The service's database, which holds the shared collections |
-| `Config.OutboxRetention` | 7d | Sent outbox documents are deleted after this (`sentAt` TTL) |
-| `Config.ProcessedRetention` | 30d | Processed-event markers are deleted after this (`processedAt` TTL) |
-| `Config.ExternalCallRetention` | 30d | External-call records, after their last update |
-| `Config.SagaEndedRetention` | 30d | Ended sagas |
-| `Config.SagaDispatchRetention` | 7d | Dispatched saga entries |
-| `Config.DeadlineRetention` | 7d | Fired or cancelled deadlines |
-| `Config.FailedRetention` | 30d | What failed for good |
+| `SNODRA_OUTBOX_RETENTION_MS` / `Config.OutboxRetention` | 7d | Sent outbox documents are deleted after this (`sentAt` TTL) |
+| `SNODRA_IDEMPOTENCY_RETENTION_MS` / `Config.ProcessedRetention` | 30d | Processed-event markers are deleted after this (`processedAt` TTL) |
+| `SNODRA_EXTERNAL_CALLS_RETENTION_MS` / `Config.ExternalCallRetention` | 30d | External-call records, after their last update |
+| `SNODRA_SAGAS_ENDED_RETENTION_MS` / `Config.SagaEndedRetention` | 30d | Ended sagas |
+| `SNODRA_SAGAS_DISPATCH_RETENTION_MS` / `Config.SagaDispatchRetention` | 7d | Dispatched saga entries |
+| `SNODRA_DEADLINES_RETENTION_MS` / `Config.DeadlineRetention` | 7d | Fired or cancelled deadlines |
+| `SNODRA_SAGAS_FAILED_RETENTION_MS` / `Config.FailedRetention` | 30d | What failed for good |
 
-`mongo.FromEnv` reads the URI and the database and leaves the retentions at their defaults; set them
-on the returned `Config`. `Store.InitSchema` creates every index and TTL index idempotently;
-`SNODRA_STORE_INIT_SCHEMA=false` makes `App.Start` check them instead. Give every instance sharing a
-database the same retentions. The full Go settings are in
-[Go configuration](/docs/messaging/go/configuration/#mongodb-mongofromenv).
+`mongo.FromEnv` reads the URI, the database and the retentions (milliseconds, each positive; a value
+it cannot read makes `New` fail, naming the variable); an unset retention keeps its default. The
+dead letters' retention is the core's `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS`. `Store.InitSchema`
+creates every index and TTL index idempotently; `SNODRA_STORE_INIT_SCHEMA=false` makes `App.Start`
+check them instead. Give every instance sharing a database the same retentions. The full Go settings
+are in [Go configuration](/docs/messaging/go/configuration/#mongodb-mongofromenv).
 
 Python, through `MongoConfig.from_env` and `MongoConfig`:
 

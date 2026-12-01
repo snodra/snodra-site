@@ -50,14 +50,15 @@ Go, through `sql.FromEnv` and `sql.Config`:
 | `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` | 60000 | How often retention runs; `0` turns the purge off |
 | `Config.MaxOpenConns` / `Config.MaxIdleConns` | 10 / 5 | The pool; at least two connections, because a write that commits on its own inside the service's transaction takes a second one. Each idempotent event in flight (`HandleIdempotentEvent`) takes two: size the pool above the number of processors plus the concurrent `AcceptExternal` calls |
 | `Config.ConnMaxLifetime` | 30m | How long a pooled connection is reused |
-| `Config.OutboxRetention` | 7d | Sent outbox rows |
-| `Config.ProcessedRetention` | 30d | Processed-event markers |
-| `Config.ExternalCallRetention`, `Config.SagaEndedRetention`, `Config.FailedRetention` | 30d | External calls after their last update, ended sagas, what failed for good |
-| `Config.SagaDispatchRetention`, `Config.DeadlineRetention` | 7d | Dispatched saga entries, fired or cancelled deadlines |
+| `SNODRA_OUTBOX_RETENTION_MS` / `Config.OutboxRetention` | 7d | Sent outbox rows |
+| `SNODRA_IDEMPOTENCY_RETENTION_MS` / `Config.ProcessedRetention` | 30d | Processed-event markers |
+| `SNODRA_EXTERNAL_CALLS_RETENTION_MS`, `SNODRA_SAGAS_ENDED_RETENTION_MS`, `SNODRA_SAGAS_FAILED_RETENTION_MS` / `Config.ExternalCallRetention`, `Config.SagaEndedRetention`, `Config.FailedRetention` | 30d | External calls after their last update, ended sagas, what failed for good |
+| `SNODRA_SAGAS_DISPATCH_RETENTION_MS`, `SNODRA_DEADLINES_RETENTION_MS` / `Config.SagaDispatchRetention`, `Config.DeadlineRetention` | 7d | Dispatched saga entries, fired or cancelled deadlines |
 
-`sql.FromEnv` reads the URL, the driver, notify and the purge interval and leaves the rest at their
-defaults. `SNODRA_STORE_INIT_SCHEMA` (the core variable) decides whether `App.Start` applies V1 or
-checks the schema. The full Go settings are in
+`sql.FromEnv` reads the URL, the driver, notify, the purge interval and the retentions
+(milliseconds, each positive; a value it cannot read makes `New` fail, naming the variable) and
+leaves the rest at their defaults. `SNODRA_STORE_INIT_SCHEMA` (the core variable) decides whether
+`App.Start` applies V1 or checks the schema. The full Go settings are in
 [Go configuration](/docs/messaging/go/configuration/#sql-sqlfromenv).
 
 Python, through `SqlConfig.from_env` and `SqlConfig`:

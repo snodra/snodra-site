@@ -15,8 +15,8 @@ tests only. They are not durable, and `Start` warns when one is active. The in-m
 saga and external-call ports too, so a test can drive `store.Sagas()` and `store.ExternalCalls()` directly.
 
 A saga is a state type and a definition; test it by registering the definition on an app with the two in-memory
-stores, feeding events through the `default` processor and letting the deadline scheduler run (the saga clocks are
-fixed), as the library's `saga_test.go` does. An idempotent adapter is tested like any command handler, calling it with
+stores, feeding events through the `default` processor and letting the deadline scheduler run (`Deadlines` shortens
+its poll), as the library's `saga_test.go` does. An idempotent adapter is tested like any command handler, calling it with
 an `idempotency-key` header (or the message its `IdempotencyKey` reads) and the same in-memory store; an idempotent
 event handler like any event handler, fed through its processor. `external_test.go` shows the record, replay, marker
 and redelivery cases.

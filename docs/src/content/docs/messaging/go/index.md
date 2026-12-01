@@ -54,7 +54,7 @@ against the 0.8.0 image.
   or explicit positions (a leased operation, with `HandleReset` handlers), and lists, retries and discards its dead
   letters. `DisallowReplay()` keeps a handler out of a replay, and every control runs off the hub read loop.
 - Dead letters: a record that exhausts its attempts is parked according to `DeadLetterMode`
-  (`SNODRA_DEAD_LETTER_MODE`): `collection` keeps it in the message store's dead letters, `event-store` publishes it to
+  (`SNODRA_EVENTS_DEAD_LETTER_MODE`): `collection` keeps it in the message store's dead letters, `event-store` publishes it to
   the `<source>.dlt` source with the six `snodra-dlt-*` headers, and `log` logs it and moves on.
 - Stores: one event store and one message store, each a separate module: Kafka or RabbitMQ Streams for events; MongoDB
   or SQL (PostgreSQL, MySQL) for the outbox, the markers, the dead letters, the processor control, the external calls

@@ -179,7 +179,7 @@ the stores in [Add-ons](/docs/add-ons/).
 ## Control, reset and dead letters
 
 Processor control needs nothing new in the service: the hub's dashboard and API drive the processor. A record that exhausts its
-attempts is parked in the message store by default (`SNODRA_DEAD_LETTER_MODE=collection`), and the hub lists, retries
+attempts is parked in the message store by default (`SNODRA_EVENTS_DEAD_LETTER_MODE=collection`), and the hub lists, retries
 and discards it. A reset runs a handler you register first, then replays the range, skipping handlers marked
 `DisallowReplay()`:
 
@@ -275,7 +275,7 @@ err = snodra.HandleIdempotentCommand(app, func(ctx context.Context, cmd ChargeCa
 
 The model, the six `SagaCommandFailed` reasons, the dispatch rules and the record lifecycle are in
 [API](/docs/messaging/go/api/#sagas-and-deadlines) and
-[API](/docs/messaging/go/api/#idempotent-external-calls); the fixed saga and external-call clocks are in
+[API](/docs/messaging/go/api/#idempotent-external-calls); the saga and external-call settings are in
 [Configuration](/docs/messaging/go/configuration/#sagas-deadlines-and-external-calls).
 
 ## Run it against a hub

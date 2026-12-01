@@ -523,12 +523,14 @@ correlation id, that user id and its trace context.
 
 | Processor | Registered with | Subscription | Markers |
 |---|---|---|---|
-| `default` | `HandleEvent` without `InProcessor` | `<service>.default` | `processor:default:<eventId>` |
-| `<name>` | `HandleEvent` with `InProcessor(name)` | `<service>.<name>` | `processor:<name>:<eventId>` |
+| `default` | `HandleEvent` without `InProcessor` | `<prefix>.default` | `processor:default:<eventId>` |
+| `<name>` | `HandleEvent` with `InProcessor(name)` | `<prefix>.<name>` | `processor:<name>:<eventId>` |
+
+The prefix is the service name unless `SubscriptionPrefix` (`SNODRA_EVENTS_SUBSCRIPTION_PREFIX`) sets one.
 
 A processor name matches `[a-z0-9][a-z0-9-]{0,47}` (at most 48 characters) and is never `default`. One event type in
 two processors reaches both, each in its own transaction and marker family: a failure in one does not affect the
-other. `ProcessorSubscription(service, name)` and `ProcessorMarker(processor, eventID)` return the strings above.
+other. `ProcessorSubscription(prefix, name)` and `ProcessorMarker(processor, eventID)` return the strings above.
 Every instance of a service that registers a handler for a processor reads that subscription; the instances share its
 segments, so a segment is read by one instance at a time.
 
@@ -537,7 +539,8 @@ named processor, or adding a handler of an event type that has history, runs it 
 retention: the new subscription and its marker family are new. That is what a projection wants when it can rebuild;
 a handler with effects outside the database repeats every one of them. Leave such a handler in `default`, or move the
 new subscription to the end of the source before you deploy it with the event store's own tooling (for Kafka, reset
-the consumer group `<service>.<name>` to `latest` while it has no member).
+the consumer group `<prefix>.<name>` to `latest` while it has no member). A changed prefix makes every processor's
+subscription new in the same way.
 
 `ConsumerEnabled(false)` (`SNODRA_CONSUMER_ENABLED=false`) stops the instances reading event subscriptions, for a tool
 that only publishes.
@@ -551,7 +554,7 @@ event store, the message store or a handler, so it cannot delay a tick or a cons
 
 | Field | Content |
 |---|---|
-| `name`, `subscription`, `source` | the processor, its subscription `<service>.<processor>`, and the event store's source |
+| `name`, `subscription`, `source` | the processor, its subscription `<prefix>.<processor>`, and the event store's source |
 | `state` | `PROCESSOR_STOPPED` while its consumer does not run (stopping, or out of its subscription for a reset, with `operation_id` set); else `PROCESSOR_PAUSED` while [paused](#pause-and-resume); else `PROCESSOR_FAILING` for 60 s after a record exhausted its attempts, a letter could not be parked or the subscription reported an error; else `PROCESSOR_STARTING` before the first assignment and between a `Revoked` and the next `Assigned` (an empty assignment counts as assigned: such an instance is running); else `PROCESSOR_RUNNING` |
 | `segments` | the assignment, sorted by `SegmentOrder`; per segment `position` (the next position this instance delivers), `committed` (after its last acknowledgement), `head` and `lag` (`committed` to `head`, `position` to `head` without a commit; `-1` when unknown, never negative otherwise), and `replay_until` while an open replay range has not been passed |
 | `processed_total`, `failed_total` | records whose delivery completed, a skipped duplicate included, and records that exhausted their attempts, since start (`SEQUENCED` and `INVALID` letters count in neither) |
@@ -683,7 +686,7 @@ empty when the handlers run.
 
 ## Dead letters
 
-A record a processor cannot handle is kept, not only logged. `DeadLetterMode` (`SNODRA_DEAD_LETTER_MODE`) chooses
+A record a processor cannot handle is kept, not only logged. `DeadLetterMode` (`SNODRA_EVENTS_DEAD_LETTER_MODE`) chooses
 where it goes:
 
 | Mode | What happens | Sequenced per key | Hub control |
@@ -935,9 +938,9 @@ A failed attempt is classified as **transient** or **permanent**:
 |---|---|
 | never sent; unknown outcome; hub `NO_HANDLER`; `TIMEOUT`; `HANDLER_DISCONNECTED`; `RESOURCE_EXHAUSTED`; `{"snodra":"retryable"}`; a non-messaging sender failure | local `UNAUTHENTICATED`/`PERMISSION_DENIED` (`DENIED`); `INVALID_REQUEST` (`INVALID`); `{"snodra":"unknown-outcome"}` (`UNKNOWN_OUTCOME`); any other `HANDLER_ERROR` or `CANCELLED` (`FAILED`) |
 
-A transient failure waits 1 s, doubling to 5 minutes (±20 %), 10 attempts in all, then becomes `EXHAUSTED`. The failure
-and its pending notice are written in one `MarkFailed` before the notice is delivered, and the saga's later entries are
-still sent: the saga decides what a failure means. A permanent failure is recorded at once.
+A transient failure waits 1 s, doubling to 5 minutes (±20 %), 10 attempts in all (`SagaRelay`), then becomes
+`EXHAUSTED`. The failure and its pending notice are written in one `MarkFailed` before the notice is delivered, and the
+saga's later entries are still sent: the saga decides what a failure means. A permanent failure is recorded at once.
 
 ### `SagaCommandFailed`
 
@@ -1021,11 +1024,11 @@ err := snodra.HandleIdempotentCommand(app, func(ctx context.Context, cmd ChargeC
   take-over for a de-duplicating partner). A `Retryable` or `UnknownOutcome` the body returns is settled as such.
   The settlement itself is never cut short by the caller's cancellation: a body that returned is recorded. A body
   whose own timeout expired while the handler's context is alive failed like any error and is stored `FAILED`.
-- **Bounded writes.** The record's writes before the body wait at most the lease (5 minutes) together, and so does the
-  settlement after it. A command whose record could not be written in time ran nothing and fails with the retryable
-  marker (a saga relay tries again); a store error before the body stays a plain `HANDLER_ERROR`. A settlement that
-  cannot be written is an unrecorded success (below), and the record is then marked `UNKNOWN` under a short bound of
-  its own.
+- **Bounded writes.** The record's writes before the body wait at most the lease (`ExternalCallLease`, 5 minutes)
+  together, and so does the settlement after it. A command whose record could not be written in time ran nothing and
+  fails with the retryable marker (a saga relay tries again); a store error before the body stays a plain
+  `HANDLER_ERROR`. A settlement that cannot be written is an unrecorded success (below), and the record is then marked
+  `UNKNOWN` under a short bound of its own.
 - **A panic** in the body is recovered: the record is settled `UNKNOWN` (the external call may have happened) and the
   caller gets the unknown-outcome marker, not a plain failure. This is a deliberate divergence from Kotlin, which
   settles `FAILED`; the safe answer is that the outcome is unknown.
@@ -1293,7 +1296,5 @@ The library has these documented limits:
   store and the logs. The core otherwise keeps the suite's metric names.
 - **No local admin API for parked saga events.** They are in the message store's `saga_failures` records; the
   library has no list, retry and discard helper for them.
-- **The saga and external-call clocks are fixed.** The saga stage, relay, deadline scheduler and external-call lease use the
-  reference values, with no `SNODRA_*` variable or option yet ([Configuration](/docs/messaging/go/configuration/#sagas-deadlines-and-external-calls)).
 - **Leases need synchronised clocks.** The dispatch lease, the deadline claim and the external-call lease compare one
   instance's timestamp with another's; keep the clocks in step.
