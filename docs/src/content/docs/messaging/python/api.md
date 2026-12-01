@@ -299,8 +299,10 @@ app = snodra.App(
 pip install snodra-messaging-observability~=0.14.0
 ```
 
-One `Observability` serves one `App`. The six hub-client instruments below are the library's only metrics: it exports
-no outbox, consumed-event, processor, dead-letter or saga metrics.
+One `Observability` serves one `App`. The library exports the hub client's, the outbox's, the event processors' and the
+dead letters' metrics below; it has no saga metrics. Through an OTLP to Prometheus pipeline the dots become
+underscores, a unit `s` adds `_seconds` and a counter `_total` (`snodra_events_consumed_total`,
+`snodra_outbox_oldest_age_seconds`, `snodra_event_handler_duration_seconds_bucket`).
 
 | Instrument | Kind | Labels |
 |---|---|---|
@@ -310,11 +312,52 @@ no outbox, consumed-event, processor, dead-letter or saga metrics.
 | `snodra.hub.client.token.fetches` | counter | `result` |
 | `snodra.hub.client.certificate.rotations` | counter | |
 | `snodra.hub.client.credentials.refreshes.sent` | counter | |
+| `snodra.outbox.published` | counter | `outcome` (`ok`, `failed`) |
+| `snodra.outbox.pending` | gauge | |
+| `snodra.outbox.oldest.age` | gauge, s | |
+| `snodra.events.consumed` | counter | `processor`, `type`, `outcome` |
+| `snodra.event.handler.duration` | histogram, s | `processor`, `type` |
+| `snodra.processor.state` | gauge | `processor`, `state` |
+| `snodra.processor.lag` | gauge | `processor`, `segment` |
+| `snodra.dead.letters` | gauge | `processor` |
 
 The request duration covers a `send` or `query` from the call to its result, retries included; a call its caller cancels,
-a call its options refuse and a call answered in-process record no metric. The instrumentation scope is `snodra`. A request
-a handler serves gets a server span named after the message type, a child of the request's `traceparent`, and the requests
-the handler sends carry its trace context.
+a call its options refuse and a call answered in-process record no metric. Both histograms have the buckets 0.001,
+0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30 and 60 seconds.
+
+- **Outbox.** Every send attempt of the relay counts once, `ok` when the event store took the event, else `failed` (a
+  refusal, a failure, no answer within the send timeout, or a send the shutdown cut); both series exist at 0 from the
+  relay's first count of the outbox. The relay counts the outbox after a poll, at most every 5 seconds: the entries
+  neither sent nor given up, whichever instance holds them (`pending`), and the age of the oldest of them
+  (`oldest.age`, 0 when none). It counts only for a telemetry that asks for it, whose `counts_outbox` is true, as
+  `Observability`'s is: counting costs two message store queries every 5 seconds, and a `Telemetry` of your own that
+  does not ask (a tracing-only one, or a `NoTelemetry` subclass) never triggers them. An instance whose relay is off
+  (`outbox_enabled=False`) has no outbox gauges.
+- **Consumed events.** Each record counts once per processor at its final outcome: `handled` (its handlers ran, or
+  the default processor's sagas took it, even when its marker existed), `duplicate` (its marker existed and no saga
+  takes it, or its own dead letter existed), `skipped` (a type the processor does not handle, or another version of one it does), `failed`
+  (given up without a dead letter: an exhausted or invalid record in mode `log`, or a record acknowledged as lost
+  because the message store keeps no dead letters) or `parked` (taken by the dead letters, in mode `collection` or
+  `event-store`). `type` is the record's type when the processor handles it, else `other`, a record without a type
+  included, so the label set stays bounded. A record left unacknowledged for a redelivery, or cut by a stop, counts
+  nothing until it comes back. Each attempt of a processor's handlers for a delivered record (its transaction, marker
+  and handlers) is timed into `snodra.event.handler.duration`, whether the handlers ran, failed or found the marker.
+- **Processors.** Sampled every 5 seconds from the status the instance reports to the hubs, for every processor it
+  started: `state` is 1 for the current one of `starting`, `running`, `paused`, `failing` and `stopped` and 0 for the
+  others; `lag` has one series per segment assigned here whose lag is known (0 means caught up), and a segment that
+  leaves the assignment reads 0 at the next collection, then its series ends; `dead.letters` is the processor's letter
+  count in mode `collection`, 0 in the other modes. With several metric readers on one meter provider, only the
+  reader that collects first sees a departed segment's 0.
+
+The gauges are read from memory at each collection, never from a store. The instrumentation scope is `snodra`. A
+request a handler serves gets a server span named after the message type, a child of the request's `traceparent`, and
+the requests the handler sends carry its trace context.
+
+A `Telemetry` of your own receives the same reports: `outbox_published(outcome)`,
+`event_consumed(processor, type_, outcome)`, `event_handled(processor, type_, seconds)`, and through
+`observe_gauges(read)` a `snodra.Gauges` with `outbox_counted`, `outbox_pending`, `outbox_oldest_age` and `processors`
+(one `snodra.ProcessorGauges` per started processor: `processor`, `state`, `lag` per assigned segment with `-1` when
+unknown, and `dead_letters`). `read` may be called from the exporter's thread; it takes no lock and reads no store.
 
 ## Events
 
