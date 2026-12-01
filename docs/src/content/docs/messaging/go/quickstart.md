@@ -8,14 +8,14 @@ Go 1.26 or later.
 ## Dependencies
 
 ```sh
-go get github.com/snodra/snodra-messaging-go@v0.16
-go get github.com/snodra/snodra-messaging-go/observability@v0.16   # optional: OpenTelemetry
+go get github.com/snodra/snodra-messaging-go@v0.17
+go get github.com/snodra/snodra-messaging-go/observability@v0.17   # optional: OpenTelemetry
 
 # One event store and one message store, when the service publishes or handles events:
-go get github.com/snodra/snodra-messaging-go/kafka@v0.16           # Kafka event store
-go get github.com/snodra/snodra-messaging-go/rabbitmq@v0.16        # RabbitMQ Streams event store
-go get github.com/snodra/snodra-messaging-go/mongo@v0.16           # MongoDB message store
-go get github.com/snodra/snodra-messaging-go/sql@v0.16             # SQL message store (PostgreSQL, MySQL)
+go get github.com/snodra/snodra-messaging-go/kafka@v0.17           # Kafka event store
+go get github.com/snodra/snodra-messaging-go/rabbitmq@v0.17        # RabbitMQ Streams event store
+go get github.com/snodra/snodra-messaging-go/mongo@v0.17           # MongoDB message store
+go get github.com/snodra/snodra-messaging-go/sql@v0.17             # SQL message store (PostgreSQL, MySQL)
 ```
 
 The package is named `snodra`; the examples import it as `snodra "github.com/snodra/snodra-messaging-go"`.

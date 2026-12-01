@@ -11,7 +11,7 @@ the broker you operate and you want events in partitioned streams without adding
 |---|---|
 | Kotlin | `com.damoreira.snodra:snodra-messaging-rabbitmq:0.10.+` |
 | Rust | `snodra-messaging-rabbitmq = "0.12"` |
-| Go | `github.com/snodra/snodra-messaging-go/rabbitmq` (`go get github.com/snodra/snodra-messaging-go/rabbitmq@v0.16`) |
+| Go | `github.com/snodra/snodra-messaging-go/rabbitmq` (`go get github.com/snodra/snodra-messaging-go/rabbitmq@v0.17`) |
 | Python | `snodra-messaging-rabbitmq` (`pip install snodra-messaging-rabbitmq~=0.15.0`) |
 
 The Kotlin module pins the RabbitMQ Stream Java client version; a Spring Boot service that manages
