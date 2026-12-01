@@ -299,10 +299,10 @@ app = snodra.App(
 pip install snodra-messaging-observability~=0.15.0
 ```
 
-One `Observability` serves one `App`. The library exports the hub client's, the outbox's, the event processors' and the
-dead letters' metrics below; it has no saga metrics. Through an OTLP to Prometheus pipeline the dots become
-underscores, a unit `s` adds `_seconds` and a counter `_total` (`snodra_events_consumed_total`,
-`snodra_outbox_oldest_age_seconds`, `snodra_event_handler_duration_seconds_bucket`).
+One `Observability` serves one `App`. The library exports the hub client's, the outbox's, the event processors', the
+dead letters', the sagas' and the idempotent handlers' metrics below. Through an OTLP to Prometheus pipeline the dots
+become underscores, a unit `s` adds `_seconds` and a counter `_total` (`snodra_events_consumed_total`,
+`snodra_outbox_oldest_age_seconds`, `snodra_event_handler_duration_seconds_bucket`, `snodra_saga_events_total`).
 
 | Instrument | Kind | Labels |
 |---|---|---|
@@ -320,6 +320,15 @@ underscores, a unit `s` adds `_seconds` and a counter `_total` (`snodra_events_c
 | `snodra.processor.state` | gauge | `processor`, `state` |
 | `snodra.processor.lag` | gauge | `processor`, `segment` |
 | `snodra.dead.letters` | gauge | `processor` |
+| `snodra.sagas.started` | counter | `type` |
+| `snodra.sagas.ended` | counter | `type` |
+| `snodra.saga.events` | counter | `type`, `outcome` (`handled`, `no_match`, `conflict`, `parked`) |
+| `snodra.sagas.active` | gauge | `type` |
+| `snodra.saga.dispatch.pending` | gauge | |
+| `snodra.saga.command.failures` | counter | `type`, `reason` |
+| `snodra.deadlines.fired` | counter | `name` |
+| `snodra.deadlines.due` | gauge | `name` |
+| `snodra.external.calls` | counter | `handler`, `outcome` (`succeeded`, `replayed`, `failed`, `retryable`, `unknown`) |
 
 The request duration covers a `send` or `query` from the call to its result, retries included; a call its caller cancels,
 a call its options refuse and a call answered in-process record no metric. Both histograms have the buckets 0.001,
@@ -349,16 +358,50 @@ a call its options refuse and a call answered in-process record no metric. Both 
   leaves the assignment reads 0 at the next collection, then its series ends; `dead.letters` is the processor's letter
   count in mode `collection`, 0 in the other modes. With several metric readers on one meter provider, only the
   reader that collects first sees a departed segment's 0.
+- **Sagas.** `type` is the saga type's name. An instance an event creates counts `started`, one an event or a
+  deadline ends counts `ended`, once the handling committed. Each handling of an event by a saga type counts one
+  `snodra.saga.events`: `handled` (applied to an instance, or one started), `no_match` (no live instance matched and
+  the event starts none), `conflict` (an attempt lost a race for an instance, its start key or its marker: one per
+  lost attempt; the last is then parked) or `parked` (its attempts failed and it was parked); a duplicate counts
+  nothing. A deadline whose handler ran counts `snodra.deadlines.fired` under its name, once its handling committed.
+  `snodra.saga.command.failures` counts a `SagaCommandFailed` nothing in the service handled (no saga took it and no
+  ordinary handler handles it) or whose delivery was given up, `type` the failed command's type and `reason` its
+  stored reason (`NO_HANDLER`, `DENIED`, `INVALID`, `FAILED`, `UNKNOWN_OUTCOME`, `EXHAUSTED`); a saga's event that
+  cannot be published (not a JSON object, a malformed recorded version, or refused by the outbox) counts there too,
+  under the event's type with `INVALID`, and one given up for a store failure the relay does not retry under its
+  reason. The saga counters have no description, and a series starts with its first count.
+- **Saga gauges.** In an instance with saga types, the live (not ended) instances per saga type (`sagas.active`,
+  every saga type of the service included, at 0 when it has none) and the commands and events saga handlers recorded
+  that the relay has not dispatched yet (`saga.dispatch.pending`) are counted in the message store at once and then
+  every 15 seconds, whichever instance holds them; the scheduled deadlines past their due time per name
+  (`deadlines.due`) are counted after a poll of the deadline scheduler that found nothing more to fire, and at most
+  every poll interval while it keeps firing. A type or a name counted once keeps its series, at 0 when it has
+  nothing. The library counts only for a telemetry that asks for it, whose `counts_sagas` is true, as
+  `Observability`'s is: counting costs two store queries every 15 seconds and one after a deadline poll (every second
+  by default), and a `Telemetry` of your own that does not ask never triggers them. An instance without sagas has no
+  saga gauges.
+- **Idempotent handlers.** Each call of an `idempotent_command_handler` or `idempotent_event_handler` counts one
+  `snodra.external.calls`, `handler` the handler's registered name (its function's qualified name without
+  `<locals>.`, such as `Payments.charge`, or the handled message's type for a callable that has none): `succeeded`
+  (the body ran and its success was recorded), `replayed` (the stored reply of an earlier success was returned),
+  `failed` (the body failed for good, or a stored failure was returned), `retryable` (the body asked for a later
+  attempt, another call of the key is in flight, or a de-duplicating partner's success could not be recorded) or
+  `unknown` (the external system may or may not have acted, a panic included). A call whose record could not be
+  written before its body, whose body was cancelled, or whose reset or `FAILED` could not be written counts nothing.
 
 The gauges are read from memory at each collection, never from a store. The instrumentation scope is `snodra`. A
 request a handler serves gets a server span named after the message type, a child of the request's `traceparent`, and
 the requests the handler sends carry its trace context.
 
 A `Telemetry` of your own receives the same reports: `outbox_published(outcome)`,
-`event_consumed(processor, type_, outcome)`, `event_handled(processor, type_, seconds)`, and through
-`observe_gauges(read)` a `snodra.Gauges` with `outbox_counted`, `outbox_pending`, `outbox_oldest_age` and `processors`
-(one `snodra.ProcessorGauges` per started processor: `processor`, `state`, `lag` per assigned segment with `-1` when
-unknown, and `dead_letters`). `read` may be called from the exporter's thread; it takes no lock and reads no store.
+`event_consumed(processor, type_, outcome)`, `event_handled(processor, type_, seconds)`, `saga_started(type_)`,
+`saga_ended(type_)`, `saga_event(type_, outcome)`, `deadline_fired(name)`, `external_call(handler, outcome)`,
+`saga_command_failure(command_type, reason)`, and through `observe_gauges(read)` a `snodra.Gauges` with
+`outbox_counted`, `outbox_pending`, `outbox_oldest_age`, `processors` (one `snodra.ProcessorGauges` per started
+processor: `processor`, `state`, `lag` per assigned segment with `-1` when unknown, and `dead_letters`),
+`sagas_counted`, `sagas_active`, `saga_dispatch_pending` and `deadlines_due`. `read` may be called from the exporter's
+thread; it takes no lock and reads no store. A telemetry that does not subclass `NoTelemetry` and lacks a hook gets
+one warning per missing hook, which is then not called; a missing `counts_outbox` or `counts_sagas` reads as false.
 
 ## Events
 
@@ -1246,8 +1289,6 @@ The library has these documented limits:
 - **An adapter panic is an unknown outcome.** A `BaseException` that is not an `Exception` (other than
   `CancelledError`) is settled `UNKNOWN` and answered with the unknown-outcome marker, not a failure; the call
   may have happened.
-- **No saga or external-call metrics.** The telemetry interface has no counters for them; the outcomes are in the
-  store and the logs. The rest of the metric names and labels are the suite's.
 - **No dedicated admin helper for parked saga events.** They are in the message store's `saga_failures` records,
   reachable through the store's saga ports; the library has no list, retry and discard class for them.
 - **The saga and external-call clocks are fixed.** The saga stage, relay, deadline scheduler and external-call lease use the
