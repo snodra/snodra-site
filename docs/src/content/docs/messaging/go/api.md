@@ -911,9 +911,9 @@ http.HandleFunc("POST /payments/webhook", func(w http.ResponseWriter, r *http.Re
 	// IngressAccepted or IngressDuplicate: both are a success for the provider.
 	_, err = snodra.AcceptExternal(r.Context(), app, "payments", n.DeliveryID, PaymentConfirmed{OrderID: n.OrderID})
 	switch {
-	case errors.Is(err, snodra.ErrInvalid): // a blank delivery id
+	case errors.Is(err, snodra.ErrIngressRefused): // refused before anything ran: a blank delivery id
 		http.Error(w, err.Error(), http.StatusBadRequest)
-	case err != nil: // a handler failed: the provider sends it again, and it is applied then
+	case err != nil: // a handler or the store failed: the provider sends it again, applied then
 		http.Error(w, "try again", http.StatusServiceUnavailable)
 	default:
 		w.WriteHeader(http.StatusOK)
@@ -927,25 +927,34 @@ http.HandleFunc("POST /payments/webhook", func(w http.ResponseWriter, r *http.Re
   case. `previousSecret` is accepted too during a rotation (`""` is none). Header names are case-insensitive, also in
   an `http.Header` built by hand; every comparison is constant time, in the lengths too. An empty secret is ignored, so
   a service with none configured verifies nothing. Verify the bytes before decoding them.
-  `snodra.WebhookHMACHex(secret, body)` is the lower-case hex a partner sends, for tests and for signing.
+  `snodra.WebhookHMACHex(secret, body)` is the lower-case hex a partner sends, for tests and for signing; an empty
+  secret is no key and is refused with an error wrapping `snodra.ErrInvalid`.
 - **`AcceptExternal(ctx, app, source, dedupeKey, event, opts...)`** runs the event **synchronously**: the event
   handlers of every processor, each in its own transaction under its marker, then the sagas; when it returns they have
   committed. The event is never appended to the outbox or published. Its id is `<source>:<dedupeKey>`: use the
   partner's own delivery or event id, stable across its retries, as `dedupeKey`. The handlers see that id in
   `MessageFrom(ctx).ID` and in the `id` header, `source` in the `source` header, the type and its
   `snodra-schema-version` (the version of the event's Go type), and as correlation id the `correlationId` of
-  `snodra.IngressHeaders(...)`, else the id. `IngressHeaders` adds headers for the handlers and the sagas' associations;
-  the library's own headers replace any of the same name.
+  `snodra.IngressHeaders(...)`, else the id. An event from outside has no caller: its `userId` header is always empty,
+  so an event a handler publishes while handling it acts for no user. `IngressHeaders` adds headers for the handlers
+  and the sagas' associations; the library's own headers (`id`, `type`, `source`, `snodra-schema-version` and the empty
+  `userId`) replace any of the same name, so a partner's headers passed on cannot name a user.
 - **Once.** After the dispatch succeeded, the marker `ingress:<source>:<dedupeKey>` (`snodra.IngressMarkerPrefix`) is
   recorded in the processed-event store, and a later call with the same source and key answers `IngressDuplicate`
   without running anything. The same key from another source is another event. Two simultaneous deliveries of one key
   may both dispatch: the processors' and sagas' markers make the second a no-op, and only one call answers
-  `IngressAccepted` (with the in-memory store the other may get a conflict error, which the partner retries into a
-  duplicate).
+  `IngressAccepted`. The other gets the store's answer for a marker another transaction is writing. With PostgreSQL
+  and MySQL its insert waits for the first transaction and then finds the marker, so it answers `IngressDuplicate`,
+  unless the wait ends in a lock timeout, a deadlock or a serialization failure at a stricter isolation level. The
+  in-memory store and MongoDB (a write conflict inside the transaction) refuse the second write at once. A refused
+  write is an error wrapping `snodra.ErrConflict`: answer a server error, and the partner's retry is a duplicate. Either
+  way an event is never applied twice and never marked without its effects.
 - **Failures.** A handler failure is returned after the other processors and the sagas ran, and leaves no `ingress:`
   marker: answer a server error and the partner's retry is applied then (each stage only where it did not commit).
   A blank `source` or `dedupeKey`, and the source names `processor`, `saga`, `ingress` and `failed` (they would collide
-  with the library's marker families), are refused with an error wrapping `snodra.ErrInvalid` before anything runs.
+  with the library's marker families), are refused before anything runs with an error wrapping
+  `snodra.ErrIngressRefused` (itself wrapping `snodra.ErrInvalid`): only that one is worth a client error, since a
+  retry cannot pass it. With any error the result is the zero `IngressResult`, neither accepted nor duplicate.
 - **Nothing to do.** An event no handler and no saga takes is `IngressAccepted`, logged at warn, with no marker: the
   partner must not retry what the service will never use. An event of another version of its type than the service's
   handlers and sagas consume is skipped the same way, logged at info at most once a minute per source, type and
