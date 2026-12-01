@@ -337,10 +337,10 @@ go get github.com/snodra/snodra-messaging-go/observability@v0.15
 ```
 
 `observability.New` takes `WithMeterProvider`, `WithTracerProvider` and `WithPropagator` to use others than the global ones. One
-instrumentation serves one `App`. The library exports the hub client's, the outbox's, the event processors' and the
-dead letters' metrics below; it exports no saga metrics. Through an OTLP to Prometheus pipeline the dots become
-underscores, a unit `s` adds `_seconds` and a counter `_total` (`snodra_events_consumed_total`,
-`snodra_outbox_oldest_age_seconds`, `snodra_event_handler_duration_seconds_bucket`).
+instrumentation serves one `App`. The library exports the hub client's, the outbox's, the event processors', the
+dead letters', the sagas' and the idempotent handlers' metrics below. Through an OTLP to Prometheus pipeline the dots
+become underscores, a unit `s` adds `_seconds` and a counter `_total` (`snodra_events_consumed_total`,
+`snodra_outbox_oldest_age_seconds`, `snodra_event_handler_duration_seconds_bucket`, `snodra_saga_events_total`).
 
 | Instrument | Kind | Labels |
 |---|---|---|
@@ -358,6 +358,15 @@ underscores, a unit `s` adds `_seconds` and a counter `_total` (`snodra_events_c
 | `snodra.processor.state` | gauge | `processor`, `state` |
 | `snodra.processor.lag` | gauge | `processor`, `segment` |
 | `snodra.dead.letters` | gauge | `processor` |
+| `snodra.sagas.started` | counter | `type` |
+| `snodra.sagas.ended` | counter | `type` |
+| `snodra.saga.events` | counter | `type`, `outcome` (`handled`, `no_match`, `conflict`, `parked`) |
+| `snodra.sagas.active` | gauge | `type` |
+| `snodra.saga.dispatch.pending` | gauge | |
+| `snodra.saga.command.failures` | counter | `type`, `reason` |
+| `snodra.deadlines.fired` | counter | `name` |
+| `snodra.deadlines.due` | gauge | `name` |
+| `snodra.external.calls` | counter | `handler`, `outcome` (`succeeded`, `replayed`, `failed`, `retryable`, `unknown`) |
 
 The request duration covers a `Send` or `Query` from the call to its result, retries included; a call its caller
 cancels, a call its options refuse and a call answered in-process record no metric.
@@ -383,6 +392,32 @@ cancels, a call its options refuse and a call answered in-process record no metr
   leaves the assignment reads 0 at the next collection, then its series ends; `dead.letters` is the processor's letter
   count in mode `collection`, 0 in the other modes. With several metric readers on one meter provider, only the
   reader that collects first sees a departed segment's 0.
+- **Sagas.** `type` is the saga type's name. An instance an event creates counts `started`, one an event or a
+  deadline ends counts `ended`, once the handling committed. Each handling of an event by a saga type counts one
+  `snodra.saga.events`: `handled` (applied to an instance, or one started), `no_match` (no live instance matched and
+  the event starts none), `conflict` (an attempt lost a race for an instance or its marker and is retried: one per
+  lost attempt) or `parked` (its attempts failed and it was parked); a duplicate counts nothing. A deadline whose
+  handler ran counts `snodra.deadlines.fired` under its name. `snodra.saga.command.failures` counts a
+  `SagaCommandFailed` nothing in the service handled (no saga took it and no ordinary handler handles it) or whose
+  delivery was given up, `type` the failed command's type and `reason` its stored reason (`NO_HANDLER`, `DENIED`,
+  `INVALID`, `FAILED`, `UNKNOWN_OUTCOME`, `EXHAUSTED`); a saga's event the outbox refused counts there too, under the
+  event's type with `INVALID`. The saga counters have no description, and a series starts with its first count.
+- **Saga gauges.** In an instance with saga types, the live (not ended) instances per saga type (`sagas.active`,
+  every saga type of the service included, at 0 when it has none) and the commands and events saga handlers recorded
+  that the relay has not dispatched yet (`saga.dispatch.pending`) are counted in the message store every 15 seconds,
+  whichever instance holds them; the scheduled deadlines past their due time per name (`deadlines.due`) are counted
+  after every poll of the deadline scheduler. A type or a name counted once keeps its series, at 0 when it has
+  nothing. The library counts only for an instrumentation that asks for it, a `snodra.SagaCounter` whose
+  `CountsSagas()` answers true, as `observability.New` does: counting costs two store queries every 15 seconds and one
+  after every deadline poll (every second by default), and an `Instrumentation` of your own that does not ask never
+  triggers them.
+- **Idempotent handlers.** Each call of a `HandleIdempotentCommand` or `HandleIdempotentEvent` handler counts one
+  `snodra.external.calls`, `handler` the handled message's type: `succeeded` (the body ran and its success was
+  recorded), `replayed` (the stored reply of an earlier success was returned), `failed` (the body failed for good, or
+  a stored failure was returned), `retryable` (the body asked for a later attempt, another call of the key is in
+  flight, or a de-duplicating partner's success could not be recorded) or `unknown` (the external system may or may
+  not have acted). A call whose record could not be written before its body, or whose body was cancelled, counts
+  nothing.
 
 The instrumentation scope is the
 module's import path, `github.com/snodra/snodra-messaging-go/observability`. A request a handler serves gets a server span named after the message type, a child of the
