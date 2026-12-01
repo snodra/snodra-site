@@ -124,6 +124,27 @@ to read) only after the record was dispatched, ignored or given up; a refused co
 the translator gets the key, the headers and the value as the partner produced them. The dedupe id is
 `<name>:<partition>:<offset>` unless the translator gives a key of its own. Close the source after the app shut down.
 
+Python, with `snodra_kafka.KafkaExternalSource(name, service, ExternalSourceConfig(...), kafka=KafkaConfig(...))`,
+registered with `@app.external_source(name, source)` on the translator
+([Python partner topics](/docs/messaging/python/api/#partner-topics)). Both take the same `name`: the app refuses a
+source made with another one.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `ExternalSourceConfig.topic` | required | The partner's topic; the source never creates it |
+| `ExternalSourceConfig.group_id` | `<service>.external.<name>` | The consumer group the source reads in |
+| `ExternalSourceConfig.bootstrap_servers` | the `kafka=` configuration's (`SNODRA_KAFKA_BOOTSTRAP`, `kafka:19092`) | The partner's cluster, `host:port` entries separated by commas |
+| `ExternalSourceConfig.auto_offset_reset` | `earliest` | Where a new group starts: `earliest` reads everything the topic holds, `latest` only what is produced after the group joined. A group with a committed offset goes on from it |
+| `kafka=` | `KafkaConfig.from_env()` | The client settings of the source's consumers (client id, timeouts, `max_poll_records`); `bootstrap_servers` above replaces its servers |
+
+The source reads the topic as a processor's subscription reads the events topic: the partition in decimal is the
+segment, the offset in decimal the position, and an offset is committed (the next one to read) only after the record
+was applied, ignored or given up; a failed commit is logged and a later one covers it. Its consumers ask for the
+topic's metadata with automatic topic creation off, so a partner's broker that allows it still never gets the topic
+created by the source. Records need none of the suite's headers: the translator gets the key, the headers and the
+value as the partner produced them. The dedupe id is `<name>:<partition>:<offset>` unless the translator gives a key
+of its own. The app starts and stops the source.
+
 ## Capabilities
 
 | Capability | Kotlin | Rust | Go | Python |
@@ -145,3 +166,4 @@ the translator gets the key, the headers and the value as the partner produced t
 - A partner's topic read into Go events: [Go partner topics](/docs/messaging/go/api/#partner-topics).
 - The Python settings and API: [Python configuration](/docs/messaging/python/configuration/#kafka-kafkaconfigfrom_env) and
   [Python events](/docs/messaging/python/api/#events).
+- A partner's topic read into Python events: [Python partner topics](/docs/messaging/python/api/#partner-topics).

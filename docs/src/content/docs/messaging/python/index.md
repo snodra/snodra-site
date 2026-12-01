@@ -41,6 +41,10 @@ which this library declares ([Messages](/docs/messaging/python/api/#messages)).
   or the HMAC-SHA256 of the raw body; a previous secret during a rotation; constant-time), and `app.accept_external`
   applies the event once by the partner's delivery id to the service's event handlers and sagas, before it returns
   ([Events from outside](/docs/messaging/python/api/#events-from-outside)).
+- A partner's topic: `@app.external_source(name, provider)` translates each record of a partner's own topic into one
+  of the service's events and applies it once, locally; `snodra_kafka.KafkaExternalSource` reads a partner's Kafka
+  topic in a consumer group of its own and never creates it
+  ([Partner topics](/docs/messaging/python/api/#partner-topics)).
 - Processor status and control: every started processor reports its state, segments, counters, last error and
   dead-letter count to the hub; the hub pauses and resumes it persistently, resets it to earliest, latest, a timestamp
   or explicit positions (a leased operation, with `@app.reset_handler` handlers), and lists, retries and discards its

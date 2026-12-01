@@ -965,6 +965,72 @@ JSON parsing.
   without `store=`), on the app's event loop, outside a transaction of the message store. The markers live in the
   message store's processed events, next to the processors' own, and expire with them.
 
+## Partner topics
+
+A partner that produces to **a topic of its own** (not the service's events topic) is read by an external source: a
+provider reads the topic in a subscription of the service's, and a translator turns each record into one of the
+service's events. With the Kafka add-on:
+
+```python
+import json
+
+import snodra
+from snodra_kafka import ExternalSourceConfig, KafkaConfig, KafkaExternalSource
+
+printer_topic = KafkaExternalSource(
+    "printer",                                          # the source's name
+    "orders-service",                                   # the service: the group is orders-service.external.printer
+    ExternalSourceConfig(topic="printer.events"),       # bootstrap_servers=, group_id=, auto_offset_reset="latest"
+    kafka=KafkaConfig.from_env(),                       # the client settings; the default
+)
+
+
+@app.external_source("printer", printer_topic)
+def printer(record: snodra.ExternalRecord) -> snodra.TranslatedEvent | None:
+    notice = json.loads(record.payload)
+    if notice["kind"] != "printed":
+        return None                                     # ignored: acknowledged, nothing runs
+    return snodra.TranslatedEvent(
+        PostcardPrinted(notice["jobId"], notice["name"]), dedupe_key=notice["deliveryId"]
+    )
+```
+
+- **Registration.** `app.external_source(name, provider)` decorates the translator, a plain function of an
+  `snodra.ExternalRecord` (`source`, `key`, `headers`, `payload`, `segment`, `position`, as the partner produced the
+  record) returning a `snodra.TranslatedEvent` or `None`. Register before `start`. A blank name, the names
+  `processor`, `saga`, `ingress` and `failed`, a name registered twice, and a `KafkaExternalSource` made with another
+  name raise `ValueError`; `start` raises `ConfigurationError` without a message store. Any object with `source`,
+  `subscription` and an async `subscribe()` returning an event-store subscription is a provider
+  (`snodra.ExternalSourceProvider`).
+- **One reader per source**, from `start` to `shutdown`, whatever `consumer_enabled` says and whatever the service's
+  own event store is. A subscription that fails is closed and joined again after a backoff (1 s doubling to 30 s). The
+  sources are not processors: the hub's processor status and control do not list them.
+- **Applied locally, once.** The event goes through the same local dispatch as `accept_external`: the
+  `@app.event_handler` handlers of every processor that has one for its type, each in its own transaction under
+  `processor:<processor>:<dedupe id>`, then the sagas under `saga:<sagaType>:<dedupe id>`; never the event store. The
+  dedupe id is `<name>:<dedupe_key>` when the translator gives a key (the partner's own event id), else
+  `<name>:<segment>:<position>` (`<name>:<partition>:<offset>` on Kafka): a record read twice, or two records with one
+  key, apply once. A source writes no `ingress:` marker.
+- **What the handlers see.** `current_message()` has the dedupe id as its id and as the `id` header, the `type`,
+  `source` (the source's name) and `snodra-schema-version` (the version of the class the record became) headers over
+  the record's own, and the record's `correlationId` header, or else the dedupe id, as the correlation id. A record
+  from outside has no caller and no user: its `authorization` and `userId` headers, in any letter case, are dropped.
+- **Acknowledged after it was handled.** A record is acknowledged once it was applied, ignored or given up, never
+  before. A failed acknowledgement is logged and the reading goes on; a record that comes again is a no-op by its
+  markers.
+- **Retries, never a dead letter.** An exception from the translator or a handler retries the record every second, up
+  to `consumer_max_attempts` invocations in all (`SNODRA_CONSUMER_MAX_ATTEMPTS`, 5), each with a fresh record; then
+  it is logged at error, without its payload, and skipped. A `snodra.DecodeError` (a record that can never be read)
+  skips it at once. The source never stops for a record.
+- **A reader that stops.** A `BaseException` that is not an `Exception` ends the source's reader: it is logged at
+  error and listed in `app.stopped_sources` until the service starts again.
+
+The Kafka source reads the topic as a processor reads the events topic: the partition in decimal is the segment, the
+offset in decimal the position, and the group commits an offset only when the record is acknowledged. A new group
+starts at the earliest offset, or at the latest with `auto_offset_reset="latest"`; a group that committed resumes after
+its offset. The source never creates the partner's topic, whatever the partner's broker allows. Its settings are on
+the [Kafka event store](/docs/add-ons/kafka-event-store/#partner-topics) page.
+
 ## Event stores and message stores
 
 The two stores are add-ons: the core ships neither and imports neither. A service passes one of each to `App`, with
