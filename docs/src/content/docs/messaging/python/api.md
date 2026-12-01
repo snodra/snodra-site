@@ -335,13 +335,14 @@ a call its options refuse and a call answered in-process record no metric. Both 
   (`outbox_enabled=False`) has no outbox gauges.
 - **Consumed events.** Each record counts once per processor at its final outcome: `handled` (its handlers ran, or
   the default processor's sagas took it, even when its marker existed), `duplicate` (its marker existed and no saga
-  takes it, or its own dead letter existed), `skipped` (a type the processor does not handle, or another version of one it does), `failed`
-  (given up without a dead letter: an exhausted or invalid record in mode `log`, or a record acknowledged as lost
-  because the message store keeps no dead letters) or `parked` (taken by the dead letters, in mode `collection` or
-  `event-store`). `type` is the record's type when the processor handles it, else `other`, a record without a type
-  included, so the label set stays bounded. A record left unacknowledged for a redelivery, or cut by a stop, counts
-  nothing until it comes back. Each attempt of a processor's handlers for a delivered record (its transaction, marker
-  and handlers) is timed into `snodra.event.handler.duration`, whether the handlers ran, failed or found the marker.
+  takes it, or its own dead letter existed), `skipped` (a type the processor does not handle, or another version of
+  one it does), `failed` (given up without a dead letter: an exhausted or invalid record in mode `log`, or a record
+  acknowledged as lost because the message store keeps no dead letters) or `parked` (taken by the dead letters, in
+  mode `collection` or `event-store`). `type` is the record's type when the processor handles it, else `other`, a
+  record without a type included, so the label set stays bounded. A record left unacknowledged for a redelivery, or
+  cut by a stop, counts nothing until it comes back. Each attempt of a processor's handlers for a delivered record
+  (its transaction, marker and handlers) is timed into `snodra.event.handler.duration`, whether the handlers ran,
+  failed or found the marker.
 - **Processors.** Sampled every 5 seconds from the status the instance reports to the hubs, for every processor it
   started: `state` is 1 for the current one of `starting`, `running`, `paused`, `failing` and `stopped` and 0 for the
   others; `lag` has one series per segment assigned here whose lag is known (0 means caught up), and a segment that
