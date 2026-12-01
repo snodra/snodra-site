@@ -776,8 +776,8 @@ A permanent failure is recorded at once.
 `notice_id` is `failed:<sagaId>:<seq>` and it carries the command's correlation id. The runtime routes it to the live
 instance of its type that handles it, by `saga_id`, without an association, and also runs the ordinary
 `@app.event_handler` handlers of every processor that has one, each under its own marker
-`processor:<processor>:failed:<sagaId>:<seq>` (empty source, segment and position). It is **never** published to the
-event store.
+`processor:<processor>:failed:<sagaId>:<seq>` (no source, segment or position, so no reset deletes it), through the same
+local dispatch as [an event from outside](#events-from-outside). It is **never** published to the event store.
 
 | Reason | When |
 |---|---|
@@ -855,6 +855,105 @@ async def charge_card(cmd: ChargeCard) -> ChargeReceipt:
   preparation and raises `ConfigurationError` naming the handler and the port when it is missing or `Unsupported`. An
   idempotent-command-only service needs no event store.
 - **Commands only.** There is no idempotent event-handler adapter; wrap an external call in an idempotent command.
+
+## Events from outside
+
+A partner that answers by webhook calls an endpoint the service writes itself (authentication, body shape and response
+codes differ per partner). The library gives the two pieces around it: `snodra.verify_webhook` checks the request, and
+`app.accept_external` applies the event once, by the partner's own delivery id, to the service's event handlers and
+sagas. An endpoint in [FastAPI](https://fastapi.tiangolo.com/), with the app started in the web server's lifespan so
+both share one event loop:
+
+```python
+import json
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+
+from fastapi import FastAPI, Request, Response
+
+import snodra
+
+
+@snodra.message_type("printing.PostcardPrinted")
+@dataclass(frozen=True)
+class PostcardPrinted:
+    job_id: str
+    name: str
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    async with app:                                   # the snodra.App: started here, shut down on exit
+        yield
+
+
+web = FastAPI(lifespan=lifespan)
+
+
+@web.post("/partner/webhook")
+async def partner_webhook(request: Request) -> Response:
+    body = await request.body()                       # the raw bytes: verify them before parsing
+    if not snodra.verify_webhook(PARTNER_SECRET, PARTNER_PREVIOUS_SECRET, request.headers, body):
+        return Response(status_code=401)
+    notice = json.loads(body)
+    try:
+        await app.accept_external(
+            "printer", notice["deliveryId"], PostcardPrinted(notice["jobId"], notice["name"])
+        )                                             # ACCEPTED or DUPLICATE: both are a 200
+    except Exception:
+        return Response(status_code=503)              # the partner retries; the retry applies what did not commit
+    return Response(status_code=200)
+```
+
+### Verifying the request
+
+`snodra.verify_webhook(secret, previous_secret, headers, body)` is true when the request proves it holds the secret:
+
+- `X-Snodra-Webhook-Secret` (`snodra.WEBHOOK_SECRET_HEADER`) holds the secret itself, or
+- `X-Snodra-Signature` (`snodra.WEBHOOK_SIGNATURE_HEADER`) holds `sha256=<hex>`, the HMAC-SHA256 of the **raw** body
+  keyed by the secret's UTF-8 bytes. The `sha256=` prefix is optional and the hex may be in either case.
+  `snodra.webhook_hmac_hex(secret, body)` computes it (lower-case hex), for a test or a partner simulator.
+
+The current secret or, during a rotation, `previous_secret` (`None` or `""` for none) verifies. Header names are
+case-insensitive, so a plain `dict` and a web framework's headers both do. Every comparison is constant time
+(`hmac.compare_digest`), a short signature included. An empty secret verifies nothing: a service with no secret
+configured accepts no request, not even one with an empty header. Verify the body exactly as it arrived, before any
+JSON parsing.
+
+### Applying the event once
+
+`await app.accept_external(source, dedupe_key, event, *, headers=None)` returns `snodra.IngressResult.ACCEPTED` or
+`snodra.IngressResult.DUPLICATE`:
+
+- **The dedupe id** is `<source>:<dedupe_key>`. `source` names the partner; `dedupe_key` is the partner's own delivery
+  or event id, stable across its retries. A blank `source` or `dedupe_key`, and the source names `processor`, `saga`,
+  `ingress` and `failed` (their markers would collide with the library's own), raise `ValueError` before anything runs.
+- **What the handlers see.** `current_message()` has the dedupe id as its id, the event's type, and as correlation id
+  the `correlationId` of `headers` or else the dedupe id. The headers are `headers` with `id`, `type`, `source` (the
+  `source` argument) and `snodra-schema-version` (the event class's version) set over them; a saga's `header=`
+  association reads them. A handler has no caller and an empty user id.
+- **Synchronous.** The ordinary `@app.event_handler` handlers of every processor that has one for the type run first
+  (`default`, then the others by name), each in its own transaction of the message store under its marker
+  `processor:<processor>:<dedupe id>`; then the sagas, under `saga:<sagaType>:<dedupe id>`. When the call returns,
+  all of it has committed. Nothing goes to the event store, and a paused processor's handlers still run.
+- **Once.** After a dispatch that succeeded, the marker `ingress:<dedupe id>` (`snodra.INGRESS_MARKER_PREFIX`) is
+  recorded in the processed events; a later call finds it and answers `DUPLICATE` without running anything. It is not
+  one transaction: the handlers' and the sagas' transactions are their own, and the marker comes after them, so a
+  retry after a crash in between applies nothing twice, by the handlers' markers.
+- **At the same time.** Two simultaneous deliveries of one dedupe id in one instance run one after the other: the
+  second finds the marker and answers `DUPLICATE`. Across instances the markers make the second one a no-op, and only
+  one caller is told `ACCEPTED`.
+- **A handler failure** is raised, after the other processors and the sagas ran (it carries a note for each further
+  failure), and records no `ingress:` marker. Answer 5xx: the partner retries, and the retry applies only what did not
+  commit. A call that returned is final.
+- **An event nobody here handles** (no handler and no saga for its type) is `ACCEPTED` with a warning and no marker:
+  the partner must not retry what this service never uses.
+- **Another version.** The event carries the version of its class. When the handlers and the sagas of its type consume
+  another version, it is skipped and `ACCEPTED`, with no marker, logged at info at most once a minute per source, type
+  and version.
+- **Where to call it.** On a started app with a message store (`RuntimeError` before `start`, `ConfigurationError`
+  without `store=`), on the app's event loop, outside a transaction of the message store. The markers live in the
+  message store's processed events, next to the processors' own, and expire with them.
 
 ## Event stores and message stores
 

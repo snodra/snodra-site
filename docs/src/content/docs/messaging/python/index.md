@@ -37,6 +37,10 @@ which this library declares ([Messages](/docs/messaging/python/api/#messages)).
 - Idempotent external calls: `@app.idempotent_command_handler` records each call under the `idempotency-key` header in
   `external_calls`, so a command the saga relay sends twice reaches the external system once. `snodra.Retryable` and
   `snodra.UnknownOutcome` write the two reserved markers the relay reads.
+- Events from outside: `snodra.verify_webhook` checks a partner's webhook against a shared secret (the secret itself,
+  or the HMAC-SHA256 of the raw body; a previous secret during a rotation; constant-time), and `app.accept_external`
+  applies the event once by the partner's delivery id to the service's event handlers and sagas, before it returns
+  ([Events from outside](/docs/messaging/python/api/#events-from-outside)).
 - Processor status and control: every started processor reports its state, segments, counters, last error and
   dead-letter count to the hub; the hub pauses and resumes it persistently, resets it to earliest, latest, a timestamp
   or explicit positions (a leased operation, with `@app.reset_handler` handlers), and lists, retries and discards its
