@@ -395,8 +395,8 @@ cancels, a call its options refuse and a call answered in-process record no metr
 - **Sagas.** `type` is the saga type's name. An instance an event creates counts `started`, one an event or a
   deadline ends counts `ended`, once the handling committed. Each handling of an event by a saga type counts one
   `snodra.saga.events`: `handled` (applied to an instance, or one started), `no_match` (no live instance matched and
-  the event starts none), `conflict` (an attempt lost a race for an instance or its marker and is retried: one per
-  lost attempt) or `parked` (its attempts failed and it was parked); a duplicate counts nothing. A deadline whose
+  the event starts none), `conflict` (an attempt lost a race for an instance or its marker: one per lost
+  attempt; the last is then parked) or `parked` (its attempts failed and it was parked); a duplicate counts nothing. A deadline whose
   handler ran counts `snodra.deadlines.fired` under its name. `snodra.saga.command.failures` counts a
   `SagaCommandFailed` nothing in the service handled (no saga took it and no ordinary handler handles it) or whose
   delivery was given up, `type` the failed command's type and `reason` its stored reason (`NO_HANDLER`, `DENIED`,
