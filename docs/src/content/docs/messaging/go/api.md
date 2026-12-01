@@ -416,6 +416,8 @@ Every instance runs one relay unless `OutboxEnabled(false)` (`SNODRA_OUTBOX_ENAB
 `HandleEvent[E Message](app, func(ctx context.Context, e E) error, opts ...EventOption)` registers a handler of the
 event type `E`; `InProcessor(name)` puts it in a named processor. As for the other handlers, registration happens
 before `Start` (or `Run`) and an error is returned at once and again by `Start`.
+An event handler that calls an external system can be registered with `HandleIdempotentEvent` instead
+([Idempotent event handlers](#idempotent-event-handlers)).
 
 A handler runs inside the processor's transaction, together with the event's processed-event marker:
 
@@ -835,8 +837,9 @@ in step (NTP or the platform's time sync).
 
 ## Idempotent external calls
 
-`HandleIdempotentCommand` makes a command handler safe to call again with the same key: each call is recorded in the
-message store's `external_calls` before the body runs.
+`HandleIdempotentCommand` makes a command handler safe to call again with the same key, and `HandleIdempotentEvent`
+does the same for an event handler: each call is recorded in the message store's `external_calls` under its key before
+the body runs.
 
 ```go
 err := snodra.HandleIdempotentCommand(app, func(ctx context.Context, cmd ChargeCard) (ChargeReceipt, error) {
@@ -854,9 +857,13 @@ err := snodra.HandleIdempotentCommand(app, func(ctx context.Context, cmd ChargeC
 }, snodra.ExternalIdempotent())
 ```
 
-- **The key** is the `idempotency-key` header. A saga's relay sets it to `<sagaId>:<seq>`. A missing or blank key is a
-  plain `HANDLER_ERROR` naming the command and the header, before any record or body. The key is the header only: the
-  library does not evaluate a typed key expression (the Kotlin library's `@IdempotentHandler(key = ...)`).
+- **The key** is the `idempotency-key` header by default. A saga's relay sets it to `<sagaId>:<seq>`. A missing or
+  blank header is a plain `HANDLER_ERROR` naming the command and the header, before any record or body.
+- **A key from the message.** `IdempotencyKey(func(cmd ChargeCard, info snodra.MessageInfo) string {...})` derives the
+  key from the decoded command and its `MessageInfo` (id, type, correlation id, headers) instead of the header; its
+  type must be the command's, and every other registration refuses it. An adapter that polls puts the attempt in the
+  key (`"poll:" + cmd.JobID + ":" + strconv.Itoa(cmd.Attempt)`). A blank derived key, or a key function that panics,
+  is a plain `HANDLER_ERROR` naming the command, before any record or body.
 - **The record lifecycle.** The first call inserts `IN_PROGRESS` with a fresh owner and a 5-minute lease; the first
   insert wins. A concurrent call sees the owner's in-flight record and is answered with the retryable marker. A repeat
   after `SUCCEEDED` returns the stored reply bytes without running the body. `FAILED` replays its stored message.
@@ -869,6 +876,11 @@ err := snodra.HandleIdempotentCommand(app, func(ctx context.Context, cmd ChargeC
   again; the relay owns the backoff), `UnknownOutcome` calls `MarkUnknown`, and any other error stores `FAILED` with
   the `HANDLER_ERROR` JSON and is returned unchanged. A settlement matches the owner token, so a call whose lease ran
   out never overwrites the record of the call that took it over.
+- **A cancelled body.** A body that fails because its context ended (its error is or wraps `context.Canceled` or
+  `context.DeadlineExceeded`, and the context is done) may have reached the external system: the record stays
+  `IN_PROGRESS`, a repeat within the lease is asked to come back, and the lease decides afterwards (`UNKNOWN`, or a
+  take-over for a de-duplicating partner). A `Retryable` or `UnknownOutcome` the body returns is settled as such.
+  The settlement itself is never cut short by the caller's cancellation: a body that returned is recorded.
 - **A panic** in the body is recovered: the record is settled `UNKNOWN` (the external call may have happened) and the
   caller gets the unknown-outcome marker, not a plain failure. This is a deliberate divergence from Kotlin, which
   settles `FAILED`; the safe answer is that the outcome is unknown.
@@ -878,7 +890,8 @@ err := snodra.HandleIdempotentCommand(app, func(ctx context.Context, cmd ChargeC
 - **Store failures before the body** (`Insert`, `Find`, `TakeOver`, `Expire`) are a plain permanent `HANDLER_ERROR`,
   as in Kotlin; the body never runs and a saga records `FAILED`.
 - **The records are their own short writes**, outside the caller's transaction: a rolled-back caller never forgets a
-  call that happened. The adapter never retries a call itself; the saga relay owns the retry.
+  call that happened. The adapter never retries a call itself; the saga relay (or, for an event, the consumer) owns
+  the retry.
 - **The markers.** `Retryable(err)` and `UnknownOutcome(err)` answer `HANDLER_ERROR` with details exactly
   `{"snodra":"retryable"}` or `{"snodra":"unknown-outcome"}`, whatever they wrap. `IsRetryable` and `IsUnknownOutcome`
   read the marker from a local handler error or a hub `*Error`, trimming surrounding whitespace as the relay does. A
@@ -886,7 +899,34 @@ err := snodra.HandleIdempotentCommand(app, func(ctx context.Context, cmd ChargeC
 - **Startup.** The handler needs a message store and its external-calls port: `Start` refuses a service without
   either, names the port for an `ErrUnsupported` store, and probes it after schema preparation. An
   idempotent-command-only service needs no event store.
-- **Commands only.** There is no idempotent event-handler adapter; wrap an external call in an idempotent command.
+
+### Idempotent event handlers
+
+`HandleIdempotentEvent[E Message](app, key, func(ctx context.Context, e E) error, opts ...EventOption)` registers an
+event handler as `HandleEvent` does (its processor, `DisallowReplay`, its contract) and runs its body under an
+external-call record, so a redelivery of the event, or another event with the same key, never reaches the external
+system twice.
+
+```go
+err := snodra.HandleIdempotentEvent(app,
+	func(e OrderPlaced, _ snodra.MessageInfo) string { return "ship:" + e.OrderID },
+	func(ctx context.Context, e OrderPlaced) error {
+		return carrier.Book(ctx, e.OrderID, "ship:"+e.OrderID)
+	}, snodra.InProcessor("shipping"))
+```
+
+- **The key** comes from the key function over the decoded event and its `MessageInfo`; a nil key function reads the
+  event's `idempotency-key` header, which an event seldom carries. One key is one external call, whichever handler
+  makes it: give two handlers different keys.
+- **The record** follows the rules above. An event whose call succeeded is handled without running the body again. A
+  stored permanent failure, an unknown outcome, a call in flight and a blank or missing key fail the attempt like any
+  handler error: the consumer tries the record again and parks it as a dead letter after its attempts.
+- **`ExternalIdempotentEvent()`** says the partner de-duplicates by the key: a lapsed call is taken over and run
+  again. `HandleEvent` refuses it.
+- **The body runs in the processor's transaction**, with the event's stage-1 marker; the record's writes are their own,
+  outside it. A slow external call holds that transaction open. A body that ran in an attempt whose transaction
+  rolled back (another handler failed, the commit failed) is not run again by the retry: the retry replays the record.
+- **Startup** refuses a message store without the external-calls port, naming the idempotent event handler.
 
 ## Events from outside
 
@@ -1094,10 +1134,8 @@ The library has these documented limits:
 - **No permanent local `NO_HANDLER`.** Go has no hubless service mode (`New` requires a hub), so a command type the
   service does not handle goes to the hub; a hub's `NO_HANDLER` is transient and ends as `EXHAUSTED`. The
   `NO_HANDLER` notice reason is kept for records written by another library.
-- **The adapter key is the header only.** There is no typed key expression; a key derived from the message must be set as `idempotency-key` by the caller.
 - **An adapter panic is an unknown outcome.** The record is settled `UNKNOWN` and the caller gets the
   unknown-outcome marker, not a failure; the call may have happened.
-- **Commands only.** `HandleIdempotentCommand` is the idempotent adapter; there is no idempotent event-handler adapter.
 - **No saga or external-call metrics.** The telemetry interface has no counters for them; the outcomes are in the
   store and the logs. The core otherwise keeps the suite's metric names.
 - **No local admin API for parked saga events.** They are in the message store's `saga_failures` records; the

@@ -17,7 +17,9 @@ saga and external-call ports too, so a test can drive `store.Sagas()` and `store
 A saga is a state type and a definition; test it by registering the definition on an app with the two in-memory
 stores, feeding events through the `default` processor and letting the deadline scheduler run (the saga clocks are
 fixed), as the library's `saga_test.go` does. An idempotent adapter is tested like any command handler, calling it with
-an `idempotency-key` header and the same in-memory store; `external_test.go` shows the record, replay and marker cases.
+an `idempotency-key` header (or the message its `IdempotencyKey` reads) and the same in-memory store; an idempotent
+event handler like any event handler, fed through its processor. `external_test.go` shows the record, replay, marker
+and redelivery cases.
 There is no exported saga fixture in Go: the test drives the public `HandleSaga` API and the app.
 
 The library's own scripted hub, `internal/fakehub`, is an internal package: Go does not let another module import it.

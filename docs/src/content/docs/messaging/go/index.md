@@ -39,9 +39,10 @@ against the 0.8.0 image.
   every instance sends each saga's commands and events after its transaction committed, in `seq` order under a lease;
   a command carries `idempotency-key` and `saga-id`, the recording message's correlation and trace, and no caller
   identity.
-- Idempotent external calls: `HandleIdempotentCommand` records each call under the `idempotency-key` header in
-  `external_calls`, so a command the saga relay sends twice reaches the external system once. `Retryable` and
-  `UnknownOutcome` write the two reserved markers the relay reads.
+- Idempotent external calls: `HandleIdempotentCommand` and `HandleIdempotentEvent` record each call in
+  `external_calls` under the `idempotency-key` header or a key derived from the message, so a command the saga relay
+  sends twice, or an event delivered twice, reaches the external system once. `Retryable` and `UnknownOutcome` write
+  the two reserved markers the relay reads.
 - Events from outside: `VerifyWebhook` checks a partner's webhook request (a shared secret or the HMAC-SHA256 of the
   raw body, current or previous secret, constant time), and `AcceptExternal` applies the decoded event to the
   service's event handlers and sagas once per `<source>:<dedupeKey>`, without publishing it.
@@ -104,7 +105,6 @@ library follows the Kotlin library) and its releases are in the
 
 - No event browser: the event-store add-ons declare no `browse` capability.
 - A Go service always has a hub, so the permanent local `NO_HANDLER` notice reason of a saga is not producible.
-- An idempotent adapter's key is the `idempotency-key` header only.
 - A panic in an adapter is settled as an unknown outcome.
 
 The full list is in [API](/docs/messaging/go/api/#limits).
