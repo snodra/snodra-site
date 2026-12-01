@@ -41,8 +41,10 @@ The same retentions exist for external calls, deadlines, saga dispatch and failu
 indexes, so MongoDB's TTL monitor (about every 60 seconds) does the deleting.
 
 Rust: `SNODRA_STORE_INIT_SCHEMA` and the `SNODRA_*_RETENTION_MS` variables of `Config::from_env`
-(`SNODRA_OUTBOX_RETENTION_MS` 7 d and `SNODRA_IDEMPOTENCY_RETENTION_MS` 30 d among them; each at least 1000). The
-client, database and pool are yours; pass the store to `.store(...)`.
+(`SNODRA_OUTBOX_RETENTION_MS` 7 d and `SNODRA_IDEMPOTENCY_RETENTION_MS` 30 d among them; each at least 1000). A
+retention changed on an existing database fails `start()` (MongoDB refuses a TTL index of the same name with other
+options) until that TTL index is changed (`collMod` with the new `expireAfterSeconds`) or dropped. The client, database
+and pool are yours; pass the store to `.store(...)`.
 
 Go, through `mongo.FromEnv` and `mongo.Config`:
 
