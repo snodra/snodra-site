@@ -969,14 +969,16 @@ external source: the Kafka module reads the topic in a consumer group of its own
 each record into one of the service's events, and the core applies it to the event handlers and sagas once.
 
 ```go
-printer, err := kafka.NewExternalSource("printer", "orders-service", kafka.ExternalSourceConfig{
+const service = "orders-service" // the app's own name: the source's group is built from it
+printer, err := kafka.NewExternalSource("printer", service, kafka.ExternalSourceConfig{
 	Topic: "printer.events", // group "orders-service.external.printer", SNODRA_KAFKA_BOOTSTRAP's cluster
+	// StartAt: kafka.StartLatest, // a new group skips what the topic already holds
 })
 if err != nil {
 	log.Fatal(err)
 }
 defer func() { _ = printer.Close() }() // after the app shut down
-app, err := snodra.New(snodra.FromEnv(), snodra.WithStore(snodra.NewMemoryMessageStore()),
+app, err := snodra.New(snodra.FromEnv(), snodra.Service(service), snodra.WithStore(snodra.NewMemoryMessageStore()),
 	snodra.ExternalSource("printer", printer, func(r snodra.ExternalRecord) (*snodra.TranslatedEvent, error) {
 		var n PrinterNotification
 		if err := json.Unmarshal(r.Payload, &n); err != nil {
@@ -992,8 +994,11 @@ app, err := snodra.New(snodra.FromEnv(), snodra.WithStore(snodra.NewMemoryMessag
 - **`ExternalSource(name, provider, translate)`** is an option of `New`. The provider is the add-on's reader of the
   partner's source; with the Kafka module it is `kafka.NewExternalSource(name, service, config)` (see
   [Kafka event store](/docs/add-ons/kafka-event-store/#partner-topics)): the group `<service>.external.<name>` unless
-  `GroupID` is set, the earliest offset for a new group, the servers of `SNODRA_KAFKA_BOOTSTRAP` unless
-  `BootstrapServers` is set. Give the provider the same name. Each instance runs one reader per source, from `Start`
+  `GroupID` is set, the earliest offset for a new group unless `StartAt` is `kafka.StartLatest`, the servers of
+  `SNODRA_KAFKA_BOOTSTRAP` unless `BootstrapServers` is set. `service` must be the app's own service name, the one
+  `snodra.Service` or `SNODRA_SERVICE_NAME` gives it. **Give the provider the same name:** `New` refuses a provider
+  whose `Name()` differs, with an error wrapping `snodra.ErrInvalid`. The source never creates the partner's topic, and
+  `kgo.AllowAutoTopicCreation` among its options is refused. Each instance runs one reader per source, from `Start`
   until `Shutdown`, beside the event processors; a service whose only events come from partners needs no event store
   of its own, but it needs a message store (`WithStore`), which keeps the markers: `New` refuses a source without one.
 - **The translator** gets an `ExternalRecord`: the topic (`Source`), the key, the headers and the payload as the partner
@@ -1014,8 +1019,9 @@ app, err := snodra.New(snodra.FromEnv(), snodra.WithStore(snodra.NewMemoryMessag
   or given up. A translator or handler error retries the record, up to the consumer's attempts with its backoff (five,
   one second apart); then it is logged at error, without its payload, skipped and committed. An error wrapping
   `snodra.ErrInvalid` skips it at once; a translator's panic counts as an error. Such a record is never a dead letter,
-  and the source goes on with the next one. A failed read or a refused commit closes the subscription and subscribes
-  again after 1 s, doubling to 30 s. A reader that a panic outside the translator ends (in the add-on) stays stopped,
+  and the source goes on with the next one. A refused commit is logged and the source goes on: a later commit covers
+  the record, and should it come again its markers skip it. A failed read closes the subscription and subscribes again
+  after 1 s, doubling to 30 s. A reader that a panic outside the translator ends (in the add-on) stays stopped,
   logged at error and listed by `app.StoppedSources()`, until the service restarts: an automatic restart would retry a
   poison record without end.
 - **Names.** A source's name is unique, not blank, and not `processor`, `saga`, `ingress` or `failed`, whose dedupe ids

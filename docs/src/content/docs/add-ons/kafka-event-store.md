@@ -105,19 +105,22 @@ authorization is given up at once; other failures are retried by the outbox rela
 ## Partner topics
 
 Go, with `kafka.NewExternalSource(name, service, kafka.ExternalSourceConfig{...})`, passed to `snodra.New` with
-`snodra.ExternalSource(name, source, translate)` ([Go partner topics](/docs/messaging/go/api/#partner-topics)):
+`snodra.ExternalSource(name, source, translate)` ([Go partner topics](/docs/messaging/go/api/#partner-topics)).
+`service` must be the app's own service name (`snodra.Service` or `SNODRA_SERVICE_NAME`), and both calls take the same
+`name`: `snodra.New` refuses a source whose name differs.
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `ExternalSourceConfig.Topic` | required | The partner's topic; the source never creates it |
 | `ExternalSourceConfig.GroupID` | `<service>.external.<name>` | The consumer group the source reads in |
 | `ExternalSourceConfig.BootstrapServers` | `SNODRA_KAFKA_BOOTSTRAP` (`kafka:19092`) | The partner's cluster, `host:port` entries separated by commas |
-| `ExternalSourceConfig.Options` | none | Extra franz-go options for the source's clients (TLS, SASL); the event store's options are not taken over. The source sets the group, topic, reset offset, group protocol and commit behavior itself |
+| `ExternalSourceConfig.StartAt` | `kafka.StartEarliest` | Where a new group starts: `kafka.StartEarliest` reads everything the topic holds, `kafka.StartLatest` only what is produced after the group joined. A group with a committed offset goes on from it |
+| `ExternalSourceConfig.Options` | none | Extra franz-go options for the source's clients (TLS, SASL); the event store's options are not taken over. The source sets the group, topic, reset offset (`StartAt`), group protocol and commit behavior itself; `kgo.AllowAutoTopicCreation` is refused |
 | `ExternalSourceConfig.MaxPollRecords` | 100 | The most records one poll hands the source |
 
 The source reads the topic as a processor's subscription reads the events topic: the partition in decimal is the
-segment, the offset in decimal the position, a new group starts at the earliest offset, and an offset is committed (the
-next one to read) only after the record was dispatched, ignored or given up. Records need none of the suite's headers:
+segment, the offset in decimal the position, a new group starts at `StartAt`, and an offset is committed (the next one
+to read) only after the record was dispatched, ignored or given up; a refused commit is logged and a later one covers it. Records need none of the suite's headers:
 the translator gets the key, the headers and the value as the partner produced them. The dedupe id is
 `<name>:<partition>:<offset>` unless the translator gives a key of its own. Close the source after the app shut down.
 
