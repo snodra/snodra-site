@@ -76,7 +76,7 @@ Go, through `rabbitmq.FromEnv` and `rabbitmq.Config`:
 | `SNODRA_RABBITMQ_MANAGEMENT_URL` | none | The management API's root (`http://rabbitmq:15672`, no credentials in it); declares `replay` |
 | `SNODRA_RABBITMQ_MANAGEMENT_USERNAME` / `_PASSWORD` / `_PASSWORD_FILE` / `_CA_FILE` | the stream user's | The management API's own login, a file holding its password (which wins), and its CA; read only with the URL |
 | `Config.ManagementTimeout` | 5s | The longest one management API request waits |
-| `Config.ConfirmTimeout` | 30s | The longest a publish waits for the broker's confirm |
+| `SNODRA_RABBITMQ_CONFIRM_TIMEOUT_MS` | 30000 | The longest a publish waits for the broker's confirm (`Config.ConfirmTimeout`); at least 1 |
 | `Config.RequestTimeout` | 10s | The longest one stream request waits |
 | `SNODRA_RABBITMQ_OFFSET_STORE_MESSAGES` / `SNODRA_RABBITMQ_OFFSET_STORE_INTERVAL_MS` | 10 000 / 5000 | Store a position after so many acknowledgements, or this often, whichever comes first |
 

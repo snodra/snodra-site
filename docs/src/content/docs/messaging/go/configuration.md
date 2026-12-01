@@ -183,8 +183,9 @@ Give every instance sharing a database the same retentions. See [SQL message sto
 | `SNODRA_RABBITMQ_MANAGEMENT_CA_FILE` | system roots | PEM CA certificates an `https` management API is verified against |
 | `SNODRA_RABBITMQ_OFFSET_STORE_MESSAGES` | 10000 | a subscription stores its position every so many acknowledgements (`Config.OffsetStoreMessages`); at least 1 |
 | `SNODRA_RABBITMQ_OFFSET_STORE_INTERVAL_MS` | 5000 | or this often, whichever comes first, and always when a partition moves away and at close (`Config.OffsetStoreInterval`); at least 1 |
+| `SNODRA_RABBITMQ_CONFIRM_TIMEOUT_MS` | 30000 | the longest a publish waits for the broker's confirm (`Config.ConfirmTimeout`); a publish with no confirm by then fails and is retried; at least 1 |
 
-`Config.ManagementTimeout` is 5 s, `ConfirmTimeout` 30 s and `RequestTimeout` 10 s. A printed or logged (`log/slog`)
+`Config.ManagementTimeout` is 5 s and `RequestTimeout` 10 s. A printed or logged (`log/slog`)
 `Config` hides both passwords. See [RabbitMQ Streams event store](/docs/add-ons/rabbitmq-streams-event-store/).
 
 ## Event stores and message stores
