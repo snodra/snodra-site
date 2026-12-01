@@ -880,7 +880,11 @@ err := snodra.HandleIdempotentCommand(app, func(ctx context.Context, cmd ChargeC
   `context.DeadlineExceeded`, and the context is done) may have reached the external system: the record stays
   `IN_PROGRESS`, a repeat within the lease is asked to come back, and the lease decides afterwards (`UNKNOWN`, or a
   take-over for a de-duplicating partner). A `Retryable` or `UnknownOutcome` the body returns is settled as such.
-  The settlement itself is never cut short by the caller's cancellation: a body that returned is recorded.
+  The settlement itself is never cut short by the caller's cancellation: a body that returned is recorded. A body
+  whose own timeout expired while the handler's context is alive failed like any error and is stored `FAILED`.
+- **Bounded writes.** The record's writes before the body wait at most the lease (5 minutes) together, and so does the
+  settlement after it: a write before the body that cannot be made fails the call as a store failure, a settlement
+  that cannot be written is an unrecorded success (below).
 - **A panic** in the body is recovered: the record is settled `UNKNOWN` (the external call may have happened) and the
   caller gets the unknown-outcome marker, not a plain failure. This is a deliberate divergence from Kotlin, which
   settles `FAILED`; the safe answer is that the outcome is unknown.
@@ -926,6 +930,14 @@ err := snodra.HandleIdempotentEvent(app,
 - **The body runs in the processor's transaction**, with the event's stage-1 marker; the record's writes are their own,
   outside it. A slow external call holds that transaction open. A body that ran in an attempt whose transaction
   rolled back (another handler failed, the commit failed) is not run again by the retry: the retry replays the record.
+- **In progress.** A second event whose key is still in flight, or a redelivery within the lease after a hard stop,
+  fails its attempt as "in progress": the consumer tries the record again and parks it as a dead letter after its
+  attempts. A webhook client that disconnects while `AcceptExternal` runs the body cancels it: the record stays in
+  progress until its lease lapses, and is then unknown, or taken over with `ExternalIdempotentEvent()`.
+- **Two connections per event.** An event in flight holds its processor's transaction and needs another connection
+  for the record's writes: size a connection pool (the SQL add-on's `MaxOpenConns`) above the number of processors
+  plus the concurrent `AcceptExternal` calls. Each record write waits at most the lease (5 minutes): a write before
+  the body that cannot be made in time fails the attempt, which is tried again.
 - **Startup** refuses a message store without the external-calls port, naming the idempotent event handler.
 
 ## Events from outside

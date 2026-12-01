@@ -48,7 +48,7 @@ Go, through `sql.FromEnv` and `sql.Config`:
 | `SNODRA_STORE_SQL_DRIVER` | detected from the URL | `postgres` or `mysql`; set it only for a URL whose scheme does not say (a native MySQL DSN is detected) |
 | `SNODRA_STORE_SQL_NOTIFY` | `true` | PostgreSQL: `pg_notify('snodra_outbox', '')` in the append's transaction wakes the relay; turn it off behind PgBouncer in transaction mode. MySQL always polls |
 | `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` | 60000 | How often retention runs; `0` turns the purge off |
-| `Config.MaxOpenConns` / `Config.MaxIdleConns` | 10 / 5 | The pool; at least two connections, because a write that commits on its own inside the service's transaction takes a second one |
+| `Config.MaxOpenConns` / `Config.MaxIdleConns` | 10 / 5 | The pool; at least two connections, because a write that commits on its own inside the service's transaction takes a second one. Each idempotent event in flight (`HandleIdempotentEvent`) takes two: size the pool above the number of processors plus the concurrent `AcceptExternal` calls |
 | `Config.ConnMaxLifetime` | 30m | How long a pooled connection is reused |
 | `Config.OutboxRetention` | 7d | Sent outbox rows |
 | `Config.ProcessedRetention` | 30d | Processed-event markers |
