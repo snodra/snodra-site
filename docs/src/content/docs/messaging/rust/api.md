@@ -613,10 +613,12 @@ let app = SnodraMessaging::builder(config).await?
     .await?;
 ```
 
-| Processor | Registered with | Consumer group | Markers in `processed_events` | Sagas |
+| Processor | Registered with | Subscription (consumer group) | Markers in `processed_events` | Sagas |
 |---|---|---|---|---|
-| `default` | `event`, `idempotent_event` | `<service>.default` | `processor:default:<eventId>` | yes |
-| `<name>` | `event_in(name, ..)` | `<service>.<name>` | `processor:<name>:<eventId>` | no (stage 1 only) |
+| `default` | `event`, `idempotent_event` | `<prefix>.default` | `processor:default:<eventId>` | yes |
+| `<name>` | `event_in(name, ..)` | `<prefix>.<name>` | `processor:<name>:<eventId>` | no (stage 1 only) |
+
+`<prefix>` is `SNODRA_EVENTS_SUBSCRIPTION_PREFIX` (`Config.events_subscription_prefix`), else the service name.
 
 - **Names** match `^[a-z0-9][a-z0-9-]{0,47}$` and are not `default`; a violation fails `start()`
   naming the handler (`event handler for <type>: processor name ...`).
@@ -644,7 +646,7 @@ let app = SnodraMessaging::builder(config).await?
   `failed:<entry id>` dedupe ids, which a source's `<source>:...` ids must never look like).
 
 **Moving an existing handler into a named processor runs it again over the whole topic.** The
-group `<service>.<name>` is new, and a new group starts at the earliest offset the topic still
+group `<prefix>.<name>` is new, and a new group starts at the earliest offset the topic still
 holds (`auto.offset.reset=earliest`, as for `default` on its first run); its markers
 (`processor:<name>:<eventId>`) are a new family, so none of those records is a duplicate to it:
 the handler runs once more for every event in the topic's retention. A projection that rebuilds
@@ -652,7 +654,7 @@ idempotently may want exactly that; a handler with effects outside MongoDB (an e
 call) repeats every one of them. For such code either leave the handler in `default` and put only
 new handlers in the named processor, or commit the new group's offsets at the end of the topic
 before you deploy it:
-`kafka-consumer-groups --bootstrap-server <broker> --group <service>.<name> --topic <events topic> --reset-offsets --to-latest --execute`
+`kafka-consumer-groups --bootstrap-server <broker> --group <prefix>.<name> --topic <events topic> --reset-offsets --to-latest --execute`
 (the group must have no running member). Records produced between that reset and the moment the
 old instances stop are handled twice, once by the old `default` and once by the new processor, so
 reset right before the rollout. The hub does the same: deploy the new processor paused, then

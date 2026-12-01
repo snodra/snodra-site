@@ -38,7 +38,8 @@ Kotlin:
 | `spring.datasource.*` | required | The service's normal Spring Boot connection settings |
 
 Rust: `SNODRA_STORE_SQL_NOTIFY`, `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` and
-`SNODRA_STORE_INIT_SCHEMA`; retention variables mirror the Kotlin keys.
+`SNODRA_STORE_INIT_SCHEMA`; the purge keeps what the `SNODRA_*_RETENTION_MS` variables of `Config::from_env` say
+(`SNODRA_OUTBOX_RETENTION_MS` 7 d and `SNODRA_IDEMPOTENCY_RETENTION_MS` 30 d among them; each at least 1000).
 
 Go, through `sql.FromEnv` and `sql.Config`:
 
