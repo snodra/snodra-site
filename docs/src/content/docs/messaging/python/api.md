@@ -1001,7 +1001,12 @@ def printer(record: snodra.ExternalRecord) -> snodra.TranslatedEvent | None:
   `processor`, `saga`, `ingress` and `failed`, a name registered twice, and a `KafkaExternalSource` made with another
   name raise `ValueError`; `start` raises `ConfigurationError` without a message store. Any object with `source`,
   `subscription` and an async `subscribe()` returning an event-store subscription is a provider
-  (`snodra.ExternalSourceProvider`).
+  (`snodra.ExternalSourceProvider`); one that also has a string `name` attribute is taken to name its source, and must
+  be registered under that name.
+- **A plain, cheap function.** The translator runs on the event loop, between two reads of the source: keep it to
+  decoding and mapping, with no blocking I/O. An `async def` translator (or an object with an async `__call__`) is a
+  `TypeError` at registration; a translator that returns an awaitable anyway has it closed, and the record fails
+  with a `TypeError` that says so.
 - **One reader per source**, from `start` to `shutdown`, whatever `consumer_enabled` says and whatever the service's
   own event store is. A subscription that fails is closed and joined again after a backoff (1 s doubling to 30 s). The
   sources are not processors: the hub's processor status and control do not list them.
@@ -1028,8 +1033,33 @@ def printer(record: snodra.ExternalRecord) -> snodra.TranslatedEvent | None:
 The Kafka source reads the topic as a processor reads the events topic: the partition in decimal is the segment, the
 offset in decimal the position, and the group commits an offset only when the record is acknowledged. A new group
 starts at the earliest offset, or at the latest with `auto_offset_reset="latest"`; a group that committed resumes after
-its offset. The source never creates the partner's topic, whatever the partner's broker allows. Its settings are on
-the [Kafka event store](/docs/add-ons/kafka-event-store/#partner-topics) page.
+its offset. The source never creates the partner's topic, whatever the partner's broker allows: it subscribes by a
+pattern that matches the topic's name alone, so its client only ever asks for every topic's metadata. A topic that does
+not exist yet is read once it does, found at the next metadata refresh (`metadata_max_age_ms`, 30 s by default).
+
+A partner's cluster that needs TLS or SASL takes the Kafka consumer's own options in `consumer_options` (keyword
+arguments of `aiokafka.AIOKafkaConsumer`); an option the source sets itself (servers, group, offset reset, metadata
+refresh, auto-commit, timeouts and poll bounds, deserializers, topic matching: `snodra_kafka.FIXED_OPTIONS`) or one
+the consumer does not take is refused with `snodra.Invalid`, naming it. The `repr` of the config and of the source
+names the options, never their values:
+
+```python
+from aiokafka.helpers import create_ssl_context
+
+ExternalSourceConfig(
+    topic="printer.events",
+    bootstrap_servers="kafka.printer.example:9093",
+    consumer_options={
+        "security_protocol": "SASL_SSL",
+        "ssl_context": create_ssl_context(cafile="/etc/printer/ca.pem"),
+        "sasl_mechanism": "SCRAM-SHA-512",
+        "sasl_plain_username": "orders-service",
+        "sasl_plain_password": PRINTER_PASSWORD,
+    },
+)
+```
+
+Its settings are on the [Kafka event store](/docs/add-ons/kafka-event-store/#partner-topics) page.
 
 ## Event stores and message stores
 

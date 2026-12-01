@@ -135,15 +135,35 @@ source made with another one.
 | `ExternalSourceConfig.group_id` | `<service>.external.<name>` | The consumer group the source reads in |
 | `ExternalSourceConfig.bootstrap_servers` | the `kafka=` configuration's (`SNODRA_KAFKA_BOOTSTRAP`, `kafka:19092`) | The partner's cluster, `host:port` entries separated by commas |
 | `ExternalSourceConfig.auto_offset_reset` | `earliest` | Where a new group starts: `earliest` reads everything the topic holds, `latest` only what is produced after the group joined. A group with a committed offset goes on from it |
+| `ExternalSourceConfig.metadata_max_age_ms` | 30 000 | How often the source's consumer refreshes the cluster's metadata: a topic created after the source started is read within about that long |
+| `ExternalSourceConfig.consumer_options` | none | Extra `aiokafka.AIOKafkaConsumer` options for the partner's cluster (TLS, SASL); the options the source sets itself (`snodra_kafka.FIXED_OPTIONS`: servers, group, offset reset, metadata refresh, auto-commit, timeouts, poll bounds, deserializers, topic matching) and unknown ones are refused, naming the option; the `repr` shows names, never values |
 | `kafka=` | `KafkaConfig.from_env()` | The client settings of the source's consumers (client id, timeouts, `max_poll_records`); `bootstrap_servers` above replaces its servers |
 
 The source reads the topic as a processor's subscription reads the events topic: the partition in decimal is the
 segment, the offset in decimal the position, and an offset is committed (the next one to read) only after the record
-was applied, ignored or given up; a failed commit is logged and a later one covers it. Its consumers ask for the
-topic's metadata with automatic topic creation off, so a partner's broker that allows it still never gets the topic
-created by the source. Records need none of the suite's headers: the translator gets the key, the headers and the
-value as the partner produced them. The dedupe id is `<name>:<partition>:<offset>` unless the translator gives a key
-of its own. The app starts and stops the source.
+was applied, ignored or given up; a failed commit is logged and a later one covers it. Its consumer subscribes by a
+pattern that matches the topic's name alone, so its client asks only for every topic's metadata, a request that creates
+no topic: a partner's broker with `auto.create.topics.enable` still never gets the topic created by the source.
+Records need none of the suite's headers: the translator gets the key, the headers and the value as the partner
+produced them. The dedupe id is `<name>:<partition>:<offset>` unless the translator gives a key of its own. The app
+starts and stops the source. A partner's cluster with SASL over TLS:
+
+```python
+from aiokafka.helpers import create_ssl_context
+from snodra_kafka import ExternalSourceConfig
+
+ExternalSourceConfig(
+    topic="printer.events",
+    bootstrap_servers="kafka.printer.example:9093",
+    consumer_options={
+        "security_protocol": "SASL_SSL",
+        "ssl_context": create_ssl_context(cafile="/etc/printer/ca.pem"),
+        "sasl_mechanism": "SCRAM-SHA-512",
+        "sasl_plain_username": "orders-service",
+        "sasl_plain_password": printer_password,
+    },
+)
+```
 
 ## Capabilities
 
