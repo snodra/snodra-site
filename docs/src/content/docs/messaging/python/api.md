@@ -579,8 +579,9 @@ repeated pause is not an error.
 
 From code, `await app.pause_processor("orders")` and `await app.resume_processor("orders")` do the same with `local` as
 the author: the write goes to the message store first (bounded at 5 s, `TimeoutError`), then applies here, and the
-other instances follow within a poll; a reconnect to the hub does not undo it. Both raise `RuntimeError` before
-`App.start` and after the shutdown, and `snodra.NotRunHere` (a `ValueError`) for a processor this instance does not run.
+other instances follow within a poll; a reconnect to the hub does not undo it. Pauses from code and from the hub mix
+freely: the last write wins and names its author. Both raise `RuntimeError` before `App.start` and once the shutdown
+began, and `snodra.NotRunHere` (a `ValueError`) for a processor this instance does not run.
 
 A processor that starts while the stored state says paused starts paused; it reads the state before it subscribes, so a
 pause is never missed between a restart and the first poll. A message store without the processor-control port leaves
@@ -746,14 +747,15 @@ await app.dead_letters.discard(letter_id)  # False when it was gone
   the order above and answers a `RetryAllOutcome`. `discard(id)` answers false for an unknown letter.
 - Every call raises `snodra.DeadLettersNotKept` (a `RuntimeError`) when the app keeps no letters: mode `event-store` or
   `log`, or no message store. A processor this instance does not run, or a letter of one, raises `snodra.NotRunHere`
-  (a `ValueError`) and changes nothing. A call before `App.start` or after the shutdown raises `RuntimeError`. A failure
-  is raised, never answered as an outcome.
+  (a `ValueError`) and changes nothing. A call before `App.start` or once the shutdown began raises `RuntimeError`,
+  checked right after the mode and the store. A failure is raised, never answered as an outcome.
 - Each store call outside a retry's transaction is bounded at 5 s (`TimeoutError`). A retry runs the handlers as a
   delivery's stage 1 does (an idempotent handler's succeeded record answers without running its body again) and records
   no consumed-record count or handler time, as the hub's retry does.
 - On one instance the retries and discards of one letter take turns: a local call waits for its turn until it is
   cancelled, and a hub action waits at most 2 s, then is refused `LOCKED` ("dead letter … is being retried on this
-  instance; try again"; a `retry_all` refused part-way says how many it had retried). The wait is not re-entrant: a
+  instance; try again"; a `retry_all` waits 2 s for all its letters together, and one refused part-way says how many it
+  had retried). The wait is not re-entrant: a
   handler must not retry or discard its own letter. Across instances the transaction is the guard: the marker and the
   letter's deletion commit once, so a letter is applied at most once.
 - A call runs as a task of its own, outside the caller's transaction. Cancelling the caller rolls the retry back and
@@ -882,7 +884,7 @@ the attempts of this try added, the new error and `last_failed_at_ms`, and is no
 retry counts as a delivery in the saga metrics. A retry of a type this instance does not run raises `snodra.NotRunHere`
 and writes nothing, as does `retry_all` of such a type that has parked events. A discarded event keeps its marker, so a
 redelivery does not apply it either. The calls need a started app with a message store (`ConfigurationError` without
-one), bound each store call outside the applying transaction at 5 s, take turns on one parked event (not re-entrant),
+one, the library's usual answer for a missing store, where the dead letters answer `DeadLettersNotKept`), bound each store call outside the applying transaction at 5 s, take turns on one parked event (not re-entrant),
 and a cancelled or shut-down retry rolls back and records nothing.
 
 ### The dispatch relay
