@@ -128,14 +128,14 @@ Next: [the Rust quick start](/docs/messaging/rust/quickstart/), then
 The Go library is pre-1.0. It needs Go 1.26 or later; the [releases page](https://github.com/snodra/snodra-messaging-go/releases) has the current version:
 
 ```sh
-go get github.com/snodra/snodra-messaging-go@v0.19
-go get github.com/snodra/snodra-messaging-go/observability@v0.19   # optional: OpenTelemetry metrics and traces
+go get github.com/snodra/snodra-messaging-go@v0.20
+go get github.com/snodra/snodra-messaging-go/observability@v0.20   # optional: OpenTelemetry metrics and traces
 
 # One event store and one message store, when the service publishes or handles events:
-go get github.com/snodra/snodra-messaging-go/kafka@v0.19           # Kafka event store
-go get github.com/snodra/snodra-messaging-go/rabbitmq@v0.19        # RabbitMQ Streams event store
-go get github.com/snodra/snodra-messaging-go/mongo@v0.19           # MongoDB message store
-go get github.com/snodra/snodra-messaging-go/sql@v0.19             # SQL message store (PostgreSQL, MySQL)
+go get github.com/snodra/snodra-messaging-go/kafka@v0.20           # Kafka event store
+go get github.com/snodra/snodra-messaging-go/rabbitmq@v0.20        # RabbitMQ Streams event store
+go get github.com/snodra/snodra-messaging-go/mongo@v0.20           # MongoDB message store
+go get github.com/snodra/snodra-messaging-go/sql@v0.20             # SQL message store (PostgreSQL, MySQL)
 ```
 
 The package is named `snodra`; import it as `snodra "github.com/snodra/snodra-messaging-go"`. The core module depends
