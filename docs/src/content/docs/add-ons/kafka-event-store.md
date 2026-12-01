@@ -13,7 +13,7 @@ Rust, Go and Python libraries share.
 | Kotlin | `com.damoreira.snodra:snodra-messaging-kafka:0.10.+` |
 | Rust | `snodra-messaging-kafka = "0.12"` |
 | Go | `github.com/snodra/snodra-messaging-go/kafka` (`go get github.com/snodra/snodra-messaging-go/kafka@v0.15`) |
-| Python | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka~=0.12.0`) |
+| Python | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka~=0.14.0`) |
 
 The Kotlin module depends on the core starter; the Rust crate is passed to the builder with
 `.event_store(...)`. The Go module is one add-on module, passed to `snodra.New` with `WithEventStore`
@@ -143,7 +143,10 @@ The source reads the topic as a processor's subscription reads the events topic:
 segment, the offset in decimal the position, and an offset is committed (the next one to read) only after the record
 was applied, ignored or given up; a failed commit is logged and a later one covers it. Its consumer subscribes by a
 pattern that matches the topic's name alone, so its client asks only for every topic's metadata, a request that creates
-no topic: a partner's broker with `auto.create.topics.enable` still never gets the topic created by the source.
+no topic: a partner's broker with `auto.create.topics.enable` still never gets the topic created by the source. One
+known limit: when a partition already assigned to the source loses its leader (the partner deletes the topic while the
+source reads it, for example), the Kafka client may ask for that topic by name, and a broker with topic auto-creation
+on could then create it again.
 Records need none of the suite's headers: the translator gets the key, the headers and the value as the partner
 produced them. The dedupe id is `<name>:<partition>:<offset>` unless the translator gives a key of its own. The app
 starts and stops the source. A partner's cluster with SASL over TLS:

@@ -8,7 +8,7 @@ through a Snodra hub: the library keeps the hub streams, permits, retries, timeo
 consumers and the saga runtime, and you write async functions.
 
 ```sh
-pip install snodra-messaging~=0.12.0
+pip install snodra-messaging~=0.14.0
 ```
 
 The library is pre-1.0, so the API may still change between minor versions. The core,
@@ -34,8 +34,9 @@ which this library declares ([Messages](/docs/messaging/python/api/#messages)).
   associations, start keys, an optimistic state version, parked failures and deadlines. A relay in every instance
   sends each saga's commands and events after its transaction committed, in `seq` order under a lease; a command
   carries `idempotency-key` and `saga-id`, the recording message's correlation and trace, and no caller identity.
-- Idempotent external calls: `@app.idempotent_command_handler` records each call under the `idempotency-key` header in
-  `external_calls`, so a command the saga relay sends twice reaches the external system once. `snodra.Retryable` and
+- Idempotent external calls: `@app.idempotent_command_handler` and `@app.idempotent_event_handler` record each call in
+  `external_calls` under the `idempotency-key` header or a key derived from the message, so a command the saga relay
+  sends twice, or an event delivered twice, reaches the external system once. `snodra.Retryable` and
   `snodra.UnknownOutcome` write the two reserved markers the relay reads.
 - Events from outside: `snodra.verify_webhook` checks a partner's webhook against a shared secret (the secret itself,
   or the HMAC-SHA256 of the raw body; a previous secret during a rotation; constant-time), and `app.accept_external`
@@ -71,10 +72,10 @@ which this library declares ([Messages](/docs/messaging/python/api/#messages)).
 
 | Add-on | Package |
 |---|---|
-| Kafka event store | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka~=0.12.0`) |
-| RabbitMQ Streams event store | `snodra-messaging-rabbitmq` (`pip install snodra-messaging-rabbitmq~=0.12.0`) |
-| MongoDB message store | `snodra-messaging-mongo` (`pip install snodra-messaging-mongo~=0.12.0`) |
-| SQL message store (PostgreSQL, MySQL) | `snodra-messaging-sql` (`pip install snodra-messaging-sql~=0.12.0`) |
+| Kafka event store | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka~=0.14.0`) |
+| RabbitMQ Streams event store | `snodra-messaging-rabbitmq` (`pip install snodra-messaging-rabbitmq~=0.14.0`) |
+| MongoDB message store | `snodra-messaging-mongo` (`pip install snodra-messaging-mongo~=0.14.0`) |
+| SQL message store (PostgreSQL, MySQL) | `snodra-messaging-sql` (`pip install snodra-messaging-sql~=0.14.0`) |
 
 A service needs one event store and one message store, passed to `snodra.App` with `event_store=` and `store=`. The
 [add-ons pages](/docs/add-ons/) describe the artifacts, the settings, the guarantees and the capabilities of each.
@@ -102,7 +103,6 @@ library follows the Kotlin library) and its releases are in the
 ## Limitations
 
 - No event browser: the event-store add-ons declare no `browse` capability.
-- An idempotent adapter's key is the `idempotency-key` header only.
 - A `BaseException` in an adapter is settled as an unknown outcome.
 
 The full list is in [API](/docs/messaging/python/api/#limits).

@@ -16,9 +16,9 @@ so a test can drive `store.sagas` and `store.external` directly.
 
 A saga is a class with decorated handlers; test it by registering it on an app with the two in-memory stores, feeding
 events through the `default` processor and letting the deadline scheduler run (the saga clocks are fixed), as
-`tests/test_saga_runtime.py` does. An idempotent adapter is tested like any command handler, with an
-`idempotency-key` header and the same in-memory store; `tests/test_external.py` shows the record, replay, takeover and
-marker cases. There is no exported saga fixture in Python: the test drives the public `@app.saga` API and the app.
+`tests/test_saga_runtime.py` does. An idempotent adapter is tested like any command or event handler, with an
+`idempotency-key` header or its derived key and the same in-memory store; `tests/test_external.py` shows the record,
+replay, takeover, marker and cancellation cases. There is no exported saga fixture in Python: the test drives the public `@app.saga` API and the app.
 
 To test the wiring against a real hub, run the hub image (`snodra/snodra-server`, see the
 [Hub quick start](/docs/server/quickstart/)) and point the service at it with `SNODRA_SERVER_ADDRESS`.

@@ -136,7 +136,9 @@ reset offset, the group protocol, the partitioner and the commit behavior itself
 | `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` | 60000 | how often the retention purge runs; `0` or negative turns the purge off |
 
 The connection pool (`min_size` 1, `max_size` 10, at least two connections) and retentions are fields of `SqlConfig`
-(outbox 7 days, processed markers 30 days, and the later ports' retentions). See
+(outbox 7 days, processed markers 30 days, and the later ports' retentions). An idempotent event handler in flight
+holds two connections: its processor's transaction and the write of its call's record; size `max_size` for two per
+idempotent event in flight ([Idempotent event handlers](/docs/messaging/python/api/#idempotent-event-handlers)). See
 [SQL message store](/docs/add-ons/sql-message-store/).
 
 ### MongoDB (`MongoConfig.from_env`)
@@ -171,8 +173,9 @@ An event store publishes the service's events and serves its processors' subscri
 outbox, the processed-event markers, the dead letters, the processor control state, the external-call records and the
 saga records. The in-memory ones, `snodra.MemoryEventStore()` and `snodra.MemoryStore()`, are for tests and local runs:
 nothing survives the process, and `start` warns once for each. A service that only handles commands, queries and
-subscription queries needs neither store and starts without them; a saga needs both, even with no event handler, and
-an idempotent command handler needs the message store only.
+subscription queries needs neither store and starts without them; a saga needs both, even with no event handler, an
+idempotent command handler needs the message store only, and an idempotent event handler needs both, like any event
+handler.
 
 ## Credentials
 

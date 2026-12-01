@@ -2,7 +2,7 @@
 title: "API"
 ---
 
-The package is `snodra`, installed via `pip install snodra-messaging~=0.12.0`. This page is the tour of the API.
+The package is `snodra`, installed via `pip install snodra-messaging~=0.14.0`. This page is the tour of the API.
 
 ## Messages
 
@@ -296,7 +296,7 @@ app = snodra.App(
 ```
 
 ```sh
-pip install snodra-messaging-observability~=0.12.0
+pip install snodra-messaging-observability~=0.14.0
 ```
 
 One `Observability` serves one `App`. The six hub-client instruments below are the library's only metrics: it exports
@@ -394,6 +394,9 @@ it is published or logged like any other exhausted record. A handler that fails 
 `SNODRA_CONSUMER_MAX_ATTEMPTS` times (5 by default), the first included, one second apart; after that the record
 becomes a dead letter, according to [`dead_letter_mode`](#dead-letters). A subscription that fails is reopened after
 1 s, doubling up to 30 s, and the wait starts over after a delivery or a subscription that lived 30 s.
+
+An event handler that calls an external system is registered with `@app.idempotent_event_handler`, so its body runs
+once per key whatever the redeliveries ([Idempotent event handlers](#idempotent-event-handlers)).
 
 ### Event versions
 
@@ -756,7 +759,8 @@ order under the lease; a slow send holds only its own saga, not the polling pass
   the saga recorded with the command, and **no authorization** or caller identity. The sender uses `retry=False`: the relay owns every retry. A local handler is preferred unless
   `always_route_through_hub` is on; a command with no local handler and no configured hub is `NO_HANDLER` at once.
 - **At least once.** An entry is marked sent after its reply. A crash in between sends it again with the same
-  idempotency key, so every handler of a command a saga sends must be idempotent by `idempotency-key`.
+  idempotency key, so every handler of a command a saga sends must be idempotent by `idempotency-key` (or by a key
+  derived from the command that is the same on every send).
 - **The send bound.** A send is waited for at most 60 seconds; a send that ignores cancellation is abandoned, its task
   cancelled, and the entry retried with the same key.
 
@@ -810,8 +814,9 @@ in step (NTP or the platform's time sync).
 
 ## Idempotent external calls
 
-`@app.idempotent_command_handler` makes a command handler safe to call again with the same key: each call is recorded
-in the message store's `external_calls` before the body runs.
+`@app.idempotent_command_handler` and `@app.idempotent_event_handler` make a handler that calls an external system
+safe to run again with the same key: each call is recorded in the message store's `external_calls` before the body
+runs, and a repeat of the key never runs the body twice.
 
 ```python
 @app.idempotent_command_handler(external_idempotent=True)
@@ -823,15 +828,35 @@ async def charge_card(cmd: ChargeCard) -> ChargeReceipt:
         raise snodra.Retryable(str(error)) from error      # nothing was charged: try again later
     except GatewayAmbiguous as error:
         raise snodra.UnknownOutcome(str(error)) from error  # it may have charged
+
+
+# A poll: one call per job and attempt, whatever the deliveries.
+@app.idempotent_command_handler(key=lambda cmd, info: f"poll:{cmd.job_id}:{cmd.attempt}")
+async def poll_job(cmd: PollJob) -> JobStatus:
+    return await printer.status(cmd.job_id)
+
+
+# An event that drives an external call: once per job, however often the event comes.
+@app.idempotent_event_handler(key=lambda event, info: f"label:{event.order_id}")
+async def print_label(event: OrderShipped) -> None:
+    await printer.print_label(event.order_id)
 ```
 
-- **The key** is the `idempotency-key` header. A saga's relay sets it to `<sagaId>:<seq>`. A missing or blank key is a
-  plain `HandlerError` naming the command and the header, before any record or body. The key is the header only: the
-  library does not evaluate a typed key expression (the Kotlin library's `@IdempotentHandler(key = ...)`).
+- **The key** is the `idempotency-key` header, or what `key=` derives: a plain function of the decoded message and
+  its `snodra.MessageInfo` (`info.headers` included) that returns the key as text. A saga's relay sets the header to
+  `<sagaId>:<seq>`; an adapter that polls puts the attempt in a derived key. Events rarely carry the header, so an
+  idempotent event handler usually derives its key. A key that is missing, blank, not text, or that the function
+  cannot derive (it raised) is a plain `HandlerError` naming the handler, before any record or body. A `key=` that is
+  not callable, or is `async`, is a `TypeError` at registration; so is `key=` or `external_idempotent=` on a plain
+  `command_handler` or `event_handler`.
+- **Keys are shared.** The record is keyed by the key alone, not by the handler: two handlers (or an event handler and
+  a command handler) that derive the same key share one record, and the second never runs its body. Give each handler
+  keys of its own, with a prefix (`label:`, `poll:`).
 - **The record lifecycle.** The first call inserts `IN_PROGRESS` with a fresh owner and a 5-minute lease;
   the first insert wins. A concurrent call sees the owner's in-flight record and
-  raises `Retryable`. A repeat after `SUCCEEDED` returns the stored reply bytes without running the body. A repeat
-  after `FAILED` raises a plain `HandlerError` with the stored message. `UNKNOWN` raises `UnknownOutcome` again.
+  raises `Retryable`. A repeat after `SUCCEEDED` returns the stored reply without running the body (an event handler's
+  repeat does nothing). A repeat after `FAILED` raises a plain `HandlerError` with the stored message. `UNKNOWN`
+  raises `UnknownOutcome` again.
 - **A lapsed call.** An `IN_PROGRESS` record past its lease is expired to `UNKNOWN` by default, or taken over and run
   again with `external_idempotent=True` (the partner de-duplicates by the key). A record that changes between the read
   and the write is read again (three rounds at most), and the caller is asked to come back; a slow call's success is
@@ -840,14 +865,25 @@ async def charge_card(cmd: ChargeCard) -> ChargeReceipt:
   again; the relay owns the backoff), `UnknownOutcome` marks it unknown, and any other exception stores `FAILED` with
   the `HANDLER_ERROR` JSON and is raised unchanged. A settlement matches the owner token, so a call whose lease ran
   out never overwrites the record of the call that took it over.
+- **A cancelled caller.** A body cancelled with its caller (`asyncio.CancelledError`: a shutdown, a caller's timeout, a
+  webhook client that went away from `accept_external`) leaves the record `IN_PROGRESS` until its lease lapses:
+  whether the external system acted is unknown. A `Retryable` or `UnknownOutcome` the body raises instead wins and
+  settles the record as above. A timeout inside the body (`asyncio.timeout` around the external call) while the
+  handler itself is not cancelled is an ordinary failure: `FAILED`. The writes after the body (success, failure,
+  reset, unknown) are not cut short by a cancellation: they run apart from the caller, and a cancelled caller waits for
+  the write before its cancellation goes on.
+- **Bounded writes.** Every write of the record, before or after the body, gives up after the record's lease (5
+  minutes): a write that takes longer could not hold the record anyway. A begin that runs out of it fails the attempt
+  with a `HandlerError` (the store did not answer) and the body does not run; a settlement that runs out of it is
+  logged and leaves the record to its lease, or makes a success unrecorded (below).
 - **A panic** — a `BaseException` that is not an `Exception`, `asyncio.CancelledError` excepted — is settled `UNKNOWN`
   and answered with the unknown-outcome marker, not a failure: the external call
-  may have happened, so the safe answer is unknown. `CancelledError` leaves the record `IN_PROGRESS` for its lease.
+  may have happened, so the safe answer is unknown.
 - **An unrecorded success** (the body returned but its reply could not be encoded or stored) is never reported as
   success: with a de-duplicating partner it is `Retryable` and the record stays `IN_PROGRESS`; otherwise it is
   `UnknownOutcome` and the record is marked `UNKNOWN`.
-- **Store failures before the body** are a plain permanent `HandlerError`, as in Kotlin; the body never runs and a
-  saga records `FAILED`.
+- **Store failures before the body** are a plain permanent `HandlerError`; the body never runs and a saga records
+  `FAILED`.
 - **The records are their own short writes**, outside the caller's transaction: a rolled-back caller never forgets a
   call that happened. The adapter never retries a call itself; the saga relay owns the retry.
 - **The markers.** `snodra.Retryable` and `snodra.UnknownOutcome` write `Error.details` exactly
@@ -857,7 +893,29 @@ async def charge_card(cmd: ChargeCard) -> ChargeReceipt:
 - **Startup.** The handler needs a message store and its external-calls port: `start` probes it after schema
   preparation and raises `ConfigurationError` naming the handler and the port when it is missing or `Unsupported`. An
   idempotent-command-only service needs no event store.
-- **Commands only.** There is no idempotent event-handler adapter; wrap an external call in an idempotent command.
+
+### Idempotent event handlers
+
+`@app.idempotent_event_handler` takes `processor=` and `replay=` as `@app.event_handler` does, and its handler runs
+like any other event handler of its processor: for the events of the event store, for `accept_external` and for a
+partner's topic.
+
+- **Its body runs in the processor's transaction**, with the event's stage-1 marker; the record's writes are their
+  own. A redelivery after the transaction rolled back (another handler of the processor failed) finds the record and
+  does not run the body again.
+- **Two connections.** While the body runs, the processor's transaction holds one store connection and each record
+  write takes a second. With the SQL store, size the pool for two connections per idempotent event in flight: one per
+  processor that runs idempotent handlers, one per concurrent `accept_external` call and per partner source, on top of
+  the service's other work (`SqlConfig.max_size`, at least 2). When the pool has no connection left, the record write
+  waits until the bound above, the attempt fails, and the processor retries it.
+- **In progress.** A second event whose key is still in flight, or a redelivery within the lease after a hard stop of
+  the instance that ran the body, fails as "in progress" (`Retryable`): the processor retries it with its backoff, then
+  parks it as a dead letter, which can be retried once the lease lapsed and the record says what happened.
+- **A webhook client that disconnects** mid-delivery cancels `accept_external`: the record stays `IN_PROGRESS` until
+  its lease lapses, no `ingress:` marker is written, and the partner's retry within the lease is refused as in
+  progress (answer 5xx; the partner retries later).
+- **Its failures** are the processor's: a stored `FAILED`, an unknown outcome or an "in progress" is retried with the
+  processor's attempts and then parked as a dead letter, like any failing event handler.
 
 ## Events from outside
 
@@ -1035,7 +1093,10 @@ offset in decimal the position, and the group commits an offset only when the re
 starts at the earliest offset, or at the latest with `auto_offset_reset="latest"`; a group that committed resumes after
 its offset. The source never creates the partner's topic, whatever the partner's broker allows: it subscribes by a
 pattern that matches the topic's name alone, so its client only ever asks for every topic's metadata. A topic that does
-not exist yet is read once it does, found at the next metadata refresh (`metadata_max_age_ms`, 30 s by default).
+not exist yet is read once it does, found at the next metadata refresh (`metadata_max_age_ms`, 30 s by default). One
+known limit: when a partition already assigned to the source loses its leader (the partner deletes the topic while the
+source reads it, for example), the Kafka client may ask for that topic by name, and a broker with topic auto-creation
+on could then create it again.
 
 A partner's cluster that needs TLS or SASL takes the Kafka consumer's own options in `consumer_options` (keyword
 arguments of `aiokafka.AIOKafkaConsumer`); an option the source sets itself (servers, group, offset reset, metadata
@@ -1130,12 +1191,9 @@ The library has these documented limits:
 
 - **No event browser.** Its event-store add-ons declare no `browse` capability, and its event-store kit omits the four
   positive `browse` checks while running `no_browser_without_capability`.
-- **The adapter key is the header only.** There is no typed key expression; a key derived from the message must be set as `idempotency-key` by the caller.
 - **An adapter panic is an unknown outcome.** A `BaseException` that is not an `Exception` (other than
   `CancelledError`) is settled `UNKNOWN` and answered with the unknown-outcome marker, not a failure; the call
   may have happened.
-- **Commands only.** `@app.idempotent_command_handler` is the idempotent adapter; there is no idempotent event-handler
-  adapter.
 - **No saga or external-call metrics.** The telemetry interface has no counters for them; the outcomes are in the
   store and the logs. The rest of the metric names and labels are the suite's.
 - **No dedicated admin helper for parked saga events.** They are in the message store's `saga_failures` records,

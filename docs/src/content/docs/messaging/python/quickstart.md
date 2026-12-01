@@ -9,14 +9,14 @@ declares the contracts it asks for ([Messages](/docs/messaging/python/api/#messa
 ## Dependencies
 
 ```sh
-pip install snodra-messaging~=0.12.0
-pip install snodra-messaging-observability~=0.12.0   # optional: OpenTelemetry
+pip install snodra-messaging~=0.14.0
+pip install snodra-messaging-observability~=0.14.0   # optional: OpenTelemetry
 
 # One event store and one message store, when the service publishes or handles events:
-pip install snodra-messaging-kafka~=0.12.0           # Kafka event store
-pip install snodra-messaging-rabbitmq~=0.12.0        # RabbitMQ Streams event store
-pip install snodra-messaging-mongo~=0.12.0           # MongoDB message store
-pip install snodra-messaging-sql~=0.12.0             # SQL message store (PostgreSQL, MySQL)
+pip install snodra-messaging-kafka~=0.14.0           # Kafka event store
+pip install snodra-messaging-rabbitmq~=0.14.0        # RabbitMQ Streams event store
+pip install snodra-messaging-mongo~=0.14.0           # MongoDB message store
+pip install snodra-messaging-sql~=0.14.0             # SQL message store (PostgreSQL, MySQL)
 ```
 
 The package is named `snodra`. The core package depends only on `grpcio`, `protobuf` and `cryptography`. Telemetry is a
