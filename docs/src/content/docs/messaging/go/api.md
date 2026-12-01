@@ -1292,9 +1292,5 @@ The library has these documented limits:
   `NO_HANDLER` notice reason is kept for records written by another library.
 - **An adapter panic is an unknown outcome.** The record is settled `UNKNOWN` and the caller gets the
   unknown-outcome marker, not a failure; the call may have happened.
-- **No saga or external-call metrics.** The telemetry interface has no counters for them; the outcomes are in the
-  store and the logs. The core otherwise keeps the suite's metric names.
-- **No local admin API for parked saga events.** They are in the message store's `saga_failures` records; the
-  library has no list, retry and discard helper for them.
 - **Leases need synchronised clocks.** The dispatch lease, the deadline claim and the external-call lease compare one
   instance's timestamp with another's; keep the clocks in step.

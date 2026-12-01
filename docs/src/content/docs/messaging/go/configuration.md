@@ -111,9 +111,11 @@ with its own clock: keep the instances' clocks in step (NTP or the platform's ti
 The core reads the variables above. An add-on has a `FromEnv` of its own, and the service hands the result to the
 add-on: `kafka.New(kafka.FromEnv())`, `sql.New(sql.FromEnv())`, `mongo.New(mongo.FromEnv())` and
 `rabbitmq.New(rabbitmq.FromEnv())`. An add-on reads its variables only when the service calls its `FromEnv`; having
-them in the environment changes nothing by itself. A value an add-on's `FromEnv` cannot read makes its `New` fail
-with `snodra.ErrInvalid`, naming the variable (the Kafka add-on reads only the bootstrap servers). The store is then passed to `snodra.New` with `WithEventStore` or
-`WithStore`. A service needs one event store and one message store; there is no classpath, so the choice is in code.
+them in the environment changes nothing by itself. A value an add-on's `FromEnv` cannot read makes its `New` fail with
+`snodra.ErrInvalid`, naming the variable (the Kafka add-on reads only the bootstrap servers), and a printed or logged
+(`log/slog`) `sql.Config`, `mongo.Config` or `rabbitmq.Config` hides its passwords. The store is then passed to
+`snodra.New` with `WithEventStore` or `WithStore`. A service needs one event store and one message store; there is no
+classpath, so the choice is in code.
 
 ### Kafka (`kafka.FromEnv`)
 
@@ -131,9 +133,9 @@ partitioner and the commit behavior itself. See [Kafka event store](/docs/add-on
 | Variable | Default | Meaning |
 |---|---|---|
 | `SNODRA_STORE_SQL_URL` | required | the database: `postgres://user:password@host:port/database?params`, `postgresql://...`, `mysql://user:password@host:port/database?params`, or a native `go-sql-driver/mysql` DSN |
-| `SNODRA_STORE_SQL_DRIVER` | from the URL's scheme | `postgres` or `mysql`; set it when the URL does not say (a native MySQL DSN is recognized) |
+| `SNODRA_STORE_SQL_DRIVER` | from the URL's scheme | `postgres` (or `postgresql`) or `mysql`; set it when the URL does not say (a native MySQL DSN is recognized); another value makes `New` fail |
 | `SNODRA_STORE_SQL_NOTIFY` | true | PostgreSQL: an append sends `pg_notify` in its transaction and the relay listens, so a commit wakes it at once; `false` polls. Turn it off behind PgBouncer in transaction mode. MySQL always polls |
-| `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` | 60000 | how often the retention purge runs; `0` turns the purge off |
+| `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` | 60000 | how often the retention purge runs; `0` turns the purge off; a negative value makes `New` fail |
 
 The retentions, in milliseconds and each positive, are read by `sql.FromEnv` and `mongo.FromEnv` alike; an unset
 variable keeps the `Config` field's default:
@@ -172,15 +174,17 @@ Give every instance sharing a database the same retentions. See [SQL message sto
 | `SNODRA_RABBITMQ_USERNAME`, `SNODRA_RABBITMQ_PASSWORD` | `guest` | the user and its password; the password is never logged |
 | `SNODRA_RABBITMQ_PASSWORD_FILE` | none | a file holding the password (`Config.PasswordFile`), read once by `New` and trimmed; **it wins over the password**; a file that cannot be read or is empty makes `New` fail |
 | `SNODRA_RABBITMQ_TLS` | false | `true` connects with TLS 1.2 or later, verified against `SNODRA_RABBITMQ_TLS_CA_FILE`; TLS without a CA makes `New` fail, so the store never connects to a node it cannot verify |
-| `SNODRA_RABBITMQ_TLS_CA_FILE` | none | PEM CA certificates the nodes are verified against (`Config.TLSCAFile`), read once by `New`; needs `SNODRA_RABBITMQ_TLS=true`. In code, `Config.TLS.RootCAs` is the alternative |
+| `SNODRA_RABBITMQ_TLS_CA_FILE` | none | PEM CA certificates the nodes are verified against (`Config.TLSCAFile`), read once by `New`; not read without TLS. In code, `Config.TLS.RootCAs` is the alternative: setting both makes `New` fail |
 | `SNODRA_RABBITMQ_LOAD_BALANCER` | false | the hosts are a load balancer (`Config.LoadBalancer`): a connection to a stream's leader is opened through the hosts until it lands on that node, as the broker advertises it, at most 32 connections |
 | `SNODRA_RABBITMQ_MANAGEMENT_URL` | none | the management API's root (`http://rabbitmq:15672`, no credentials in it); setting it declares `replay`, and `rabbitmq.Open` checks the API once at startup |
 | `SNODRA_RABBITMQ_MANAGEMENT_USERNAME`, `SNODRA_RABBITMQ_MANAGEMENT_PASSWORD` | the stream user's | the management API's own login |
-| `SNODRA_RABBITMQ_MANAGEMENT_PASSWORD_FILE` | none | a file holding the management password, read once by `New`; it wins over the management password |
+| `SNODRA_RABBITMQ_MANAGEMENT_PASSWORD_FILE` | none | a file holding the management password, read once by `New` when the management URL is set; it wins over the management password |
 | `SNODRA_RABBITMQ_MANAGEMENT_CA_FILE` | system roots | PEM CA certificates an `https` management API is verified against |
+| `SNODRA_RABBITMQ_OFFSET_STORE_MESSAGES` | 10000 | a subscription stores its position every so many acknowledgements (`Config.OffsetStoreMessages`); at least 1 |
+| `SNODRA_RABBITMQ_OFFSET_STORE_INTERVAL_MS` | 5000 | or this often, whichever comes first, and always when a partition moves away and at close (`Config.OffsetStoreInterval`); at least 1 |
 
-`Config.ManagementTimeout` is 5 s, `ConfirmTimeout` 30 s, `RequestTimeout` 10 s, `OffsetStoreMessages` 10 000 and
-`OffsetStoreInterval` 5 s. A printed `Config` hides both passwords. See [RabbitMQ Streams event store](/docs/add-ons/rabbitmq-streams-event-store/).
+`Config.ManagementTimeout` is 5 s, `ConfirmTimeout` 30 s and `RequestTimeout` 10 s. A printed or logged (`log/slog`)
+`Config` hides both passwords. See [RabbitMQ Streams event store](/docs/add-ons/rabbitmq-streams-event-store/).
 
 ## Event stores and message stores
 

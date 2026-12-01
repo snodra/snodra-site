@@ -71,14 +71,14 @@ Go, through `rabbitmq.FromEnv` and `rabbitmq.Config`:
 | `SNODRA_RABBITMQ_USERNAME` / `SNODRA_RABBITMQ_PASSWORD` | `guest` | User and password; the password is never logged |
 | `SNODRA_RABBITMQ_PASSWORD_FILE` | none | A file holding the password, read once by `New`; the file wins |
 | `SNODRA_RABBITMQ_TLS` | `false` | TLS to every node, TLS 1.2 or later, verified against the CA file; TLS without a CA is refused |
-| `SNODRA_RABBITMQ_TLS_CA_FILE` | none | PEM CA certificates the nodes are verified against (`Config.TLSCAFile`, or `Config.TLS.RootCAs` in code); needs TLS |
+| `SNODRA_RABBITMQ_TLS_CA_FILE` | none | PEM CA certificates the nodes are verified against (`Config.TLSCAFile`, or `Config.TLS.RootCAs` in code, not both); not read without TLS |
 | `SNODRA_RABBITMQ_LOAD_BALANCER` | `false` | The hosts are a load balancer; connect through them until the needed node answers (at most 32 connections) |
 | `SNODRA_RABBITMQ_MANAGEMENT_URL` | none | The management API's root (`http://rabbitmq:15672`, no credentials in it); declares `replay` |
-| `SNODRA_RABBITMQ_MANAGEMENT_USERNAME` / `_PASSWORD` / `_PASSWORD_FILE` / `_CA_FILE` | the stream user's | The management API's own login, a file holding its password (which wins), and its CA |
+| `SNODRA_RABBITMQ_MANAGEMENT_USERNAME` / `_PASSWORD` / `_PASSWORD_FILE` / `_CA_FILE` | the stream user's | The management API's own login, a file holding its password (which wins), and its CA; read only with the URL |
 | `Config.ManagementTimeout` | 5s | The longest one management API request waits |
 | `Config.ConfirmTimeout` | 30s | The longest a publish waits for the broker's confirm |
 | `Config.RequestTimeout` | 10s | The longest one stream request waits |
-| `Config.OffsetStoreMessages` / `Config.OffsetStoreInterval` | 10 000 / 5s | Store a position after so many acknowledgements, or this often, whichever comes first |
+| `SNODRA_RABBITMQ_OFFSET_STORE_MESSAGES` / `SNODRA_RABBITMQ_OFFSET_STORE_INTERVAL_MS` | 10 000 / 5000 | Store a position after so many acknowledgements, or this often, whichever comes first |
 
 `rabbitmq.New` does not connect; `rabbitmq.Open` asks the configured management API once whether its
 metrics collection is on, and drops `replay` when it is not. Without the management API, a reset is
