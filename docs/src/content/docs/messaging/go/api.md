@@ -333,7 +333,7 @@ app, err := snodra.New(
 ```
 
 ```sh
-go get github.com/snodra/snodra-messaging-go/observability@v0.15
+go get github.com/snodra/snodra-messaging-go/observability@v0.16
 ```
 
 `observability.New` takes `WithMeterProvider`, `WithTracerProvider` and `WithPropagator` to use others than the global ones. One
