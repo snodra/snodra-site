@@ -11,7 +11,7 @@ already owns a relational database and wants the outbox in the same transaction 
 | Library | Coordinate |
 |---|---|
 | Kotlin | `com.damoreira.snodra:snodra-messaging-jdbc:0.10.+` |
-| Rust | `snodra-messaging-sqlx = "0.12"`, with feature `postgres` or `mysql` |
+| Rust | `snodra-messaging-sqlx = "0.13"`, with feature `postgres` or `mysql` |
 | Go | `github.com/snodra/snodra-messaging-go/sql` (`go get github.com/snodra/snodra-messaging-go/sql@v0.19`) |
 | Python | `snodra-messaging-sql` (`pip install snodra-messaging-sql~=0.16.0`) |
 
