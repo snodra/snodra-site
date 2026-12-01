@@ -42,6 +42,9 @@ against the 0.8.0 image.
 - Idempotent external calls: `HandleIdempotentCommand` records each call under the `idempotency-key` header in
   `external_calls`, so a command the saga relay sends twice reaches the external system once. `Retryable` and
   `UnknownOutcome` write the two reserved markers the relay reads.
+- Events from outside: `VerifyWebhook` checks a partner's webhook request (a shared secret or the HMAC-SHA256 of the
+  raw body, current or previous secret, constant time), and `AcceptExternal` applies the decoded event to the
+  service's event handlers and sagas once per `<source>:<dedupeKey>`, without publishing it.
 - Processor status and control: every started processor reports its state, segments, counters, last error and
   dead-letter count to the hub; the hub pauses and resumes it persistently, resets it to earliest, latest, a timestamp
   or explicit positions (a leased operation, with `HandleReset` handlers), and lists, retries and discards its dead
@@ -81,8 +84,8 @@ A service needs one event store and one message store, passed with `WithEventSto
 - [Configuration](/docs/messaging/go/configuration/): the `SNODRA_*` variables of the core and of every add-on, the
   option that sets each, and every hub credential.
 - [API](/docs/messaging/go/api/): handlers, sending, the four query modes, events, stores, processors, processor
-  status and control, reset and replay, dead letters, sagas and deadlines, idempotent external calls, errors, identity,
-  lifecycle and telemetry.
+  status and control, reset and replay, dead letters, sagas and deadlines, idempotent external calls, events from
+  outside, errors, identity, lifecycle and telemetry.
 - [Testing](/docs/messaging/go/testing/): testing handlers and sagas, the `snodratest` kits, and running the
   conformance runner against the library's own service.
 - [Kafka event store](/docs/add-ons/kafka-event-store/),

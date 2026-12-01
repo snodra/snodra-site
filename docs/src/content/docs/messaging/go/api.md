@@ -816,7 +816,8 @@ event store.
 | `EXHAUSTED` | A transient failure lasted through all 10 attempts. |
 
 A notice that cannot be delivered is retried on the command backoff and given up after 10 attempts, logged at error; a
-notice nobody handles is logged at error. A permanently failed command does not hold back the saga's later entries.
+notice nobody handles is logged at error. An ordinary handler of the notice that fails does not keep it from the saga:
+the saga runs, then the delivery counts as failed and is retried, and the markers apply nothing twice. A permanently failed command does not hold back the saga's later entries.
 
 ### Deadlines
 
@@ -886,6 +887,71 @@ err := snodra.HandleIdempotentCommand(app, func(ctx context.Context, cmd ChargeC
   either, names the port for an `ErrUnsupported` store, and probes it after schema preparation. An
   idempotent-command-only service needs no event store.
 - **Commands only.** There is no idempotent event-handler adapter; wrap an external call in an idempotent command.
+
+## Events from outside
+
+A partner that answers by webhook reaches the service through an HTTP endpoint the service writes itself
+(authentication, body shape and response codes differ per partner). The library gives the two parts that do not:
+`VerifyWebhook` checks the request, and `AcceptExternal` applies the event to the service's event handlers and sagas,
+once.
+
+```go
+secret, previous := os.Getenv("PAYMENTS_WEBHOOK_SECRET"), os.Getenv("PAYMENTS_WEBHOOK_PREVIOUS_SECRET")
+http.HandleFunc("POST /payments/webhook", func(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil || !snodra.VerifyWebhook(secret, previous, r.Header, body) { // the raw bytes
+		http.Error(w, "unverified", http.StatusUnauthorized)
+		return
+	}
+	var n PaymentNotification
+	if err := json.Unmarshal(body, &n); err != nil {
+		http.Error(w, "unreadable", http.StatusBadRequest)
+		return
+	}
+	// IngressAccepted or IngressDuplicate: both are a success for the provider.
+	_, err = snodra.AcceptExternal(r.Context(), app, "payments", n.DeliveryID, PaymentConfirmed{OrderID: n.OrderID})
+	switch {
+	case errors.Is(err, snodra.ErrInvalid): // a blank delivery id
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	case err != nil: // a handler failed: the provider sends it again, and it is applied then
+		http.Error(w, "try again", http.StatusServiceUnavailable)
+	default:
+		w.WriteHeader(http.StatusOK)
+	}
+})
+```
+
+- **`VerifyWebhook(secret, previousSecret, header, body)`** is true when the request carries the secret itself in
+  `X-Snodra-Webhook-Secret` (`snodra.WebhookSecretHeader`), or the HMAC-SHA256 of the **raw** body keyed by the secret
+  in `X-Snodra-Signature` (`snodra.WebhookSignatureHeader`): `sha256=<hex>`, the prefix optional, the hex in either
+  case. `previousSecret` is accepted too during a rotation (`""` is none). Header names are case-insensitive, also in
+  an `http.Header` built by hand; every comparison is constant time, in the lengths too. An empty secret is ignored, so
+  a service with none configured verifies nothing. Verify the bytes before decoding them.
+  `snodra.WebhookHMACHex(secret, body)` is the lower-case hex a partner sends, for tests and for signing.
+- **`AcceptExternal(ctx, app, source, dedupeKey, event, opts...)`** runs the event **synchronously**: the event
+  handlers of every processor, each in its own transaction under its marker, then the sagas; when it returns they have
+  committed. The event is never appended to the outbox or published. Its id is `<source>:<dedupeKey>`: use the
+  partner's own delivery or event id, stable across its retries, as `dedupeKey`. The handlers see that id in
+  `MessageFrom(ctx).ID` and in the `id` header, `source` in the `source` header, the type and its
+  `snodra-schema-version` (the version of the event's Go type), and as correlation id the `correlationId` of
+  `snodra.IngressHeaders(...)`, else the id. `IngressHeaders` adds headers for the handlers and the sagas' associations;
+  the library's own headers replace any of the same name.
+- **Once.** After the dispatch succeeded, the marker `ingress:<source>:<dedupeKey>` (`snodra.IngressMarkerPrefix`) is
+  recorded in the processed-event store, and a later call with the same source and key answers `IngressDuplicate`
+  without running anything. The same key from another source is another event. Two simultaneous deliveries of one key
+  may both dispatch: the processors' and sagas' markers make the second a no-op, and only one call answers
+  `IngressAccepted` (with the in-memory store the other may get a conflict error, which the partner retries into a
+  duplicate).
+- **Failures.** A handler failure is returned after the other processors and the sagas ran, and leaves no `ingress:`
+  marker: answer a server error and the partner's retry is applied then (each stage only where it did not commit).
+  A blank `source` or `dedupeKey`, and the source names `processor`, `saga`, `ingress` and `failed` (they would collide
+  with the library's marker families), are refused with an error wrapping `snodra.ErrInvalid` before anything runs.
+- **Nothing to do.** An event no handler and no saga takes is `IngressAccepted`, logged at warn, with no marker: the
+  partner must not retry what the service will never use. An event of another version of its type than the service's
+  handlers and sagas consume is skipped the same way, logged at info at most once a minute per source, type and
+  version.
+- **Needs** a message store (`WithStore`) and a started app: the handlers and sagas it runs are fixed by `Start`.
+  Call it from the request's goroutine; `ctx` bounds the store work and the handlers.
 
 ## Event stores and message stores
 
