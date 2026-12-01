@@ -772,8 +772,8 @@ retries one applies it and the other finds it handled or gone, and a redelivery 
 instance the retries and discards of one letter also take turns: the service's call waits for the first (until its
 context ends), then reads the letter again (and finds it gone); the hub's waits at most 2 s, then is refused `LOCKED`
 ("… is being retried on this instance; try again"), well inside the hub's time for the request. A retry-all refused
-this way after it retried earlier letters says so ("this retry-all already retried 2, failed 0, blocked 0 and skipped 0
-letters before it"): those stay retried. The wait is not re-entrant: a handler must not retry or discard the letter it
+this way after it retried earlier letters says so ("this retry-all stopped there, having retried 2, failed 0 and blocked
+0 letters and skipped 0"): those stay retried. The wait is not re-entrant: a handler must not retry or discard the letter it
 is handling.
 
 A hub's retry reaches only the processors this instance runs; a letter of another processor is `NotFound` (retry) or
@@ -868,10 +868,14 @@ instance; the new instance then runs every handler of that event whose key and v
 
 ### Stage 2
 
-The saga stage runs in the `default` processor **after** stage 1 committed, and also when stage 1 failed, decoded the
-wrong type or exhausted its attempts. The record is acknowledged only after both stages. Stage 2 also sees a record
-parked `SEQUENCED` behind an earlier dead letter (stage 1 never ran) and a record whose own letter exists after a
-crash. A record inside an open replay range is skipped: a replay never runs a saga again.
+The saga stage runs in the `default` processor within the record's attempts: each attempt runs stage 1 (when the
+processor has handlers for the type) and then stage 2, also when stage 1 failed or decoded the wrong type; the markers
+make a repeat harmless, so a stage that committed once is a duplicate on the later attempts. The record is acknowledged
+only after both stages. Stage 2 also sees a record parked `SEQUENCED` behind an earlier dead letter (stage 1 never
+ran), with the same attempts. A record whose own letter exists after a crash is acknowledged as a duplicate without
+either stage. A record inside an open replay range is skipped: a replay never runs a saga again. A record only the
+sagas handle is checked like any other: a payload that is not a JSON object is malformed (an `INVALID` letter in mode
+`collection`).
 
 Per (event, saga type), one message-store transaction:
 
@@ -885,10 +889,12 @@ Per (event, saga type), one message-store transaction:
 The marker is committed even when no instance matched. The state uses optimistic version 0 at creation and `+1` per
 write; a version or start-key conflict retries the event up to 5 attempts (200 ms doubling to 5 s, jittered), and a
 handler failure gets 2 quick attempts. An event that fails every attempt is parked in `saga_failures` with its marker
-and the consumer moves on. A stage that cannot even park (the message store fails) is tried again with the
-consumer's attempts and wait (`SNODRA_CONSUMER_MAX_ATTEMPTS`, 5, one second apart); after the last one it is logged at
-error and the record is acknowledged and counted `failed`, without a dead letter (stage 1 has nothing to retry). A
-record parked `SEQUENCED` is still parked.
+and the consumer moves on. A stage that cannot even park (the message store fails) fails the record's attempt, which
+is tried again with the consumer's attempts and wait (`SNODRA_CONSUMER_MAX_ATTEMPTS`, 5, one second apart; the stage
+gets the attempts stage 1 left). After the last one, stage 1's failure decides when it failed too (the record is
+parked); a failure of the saga stage alone is logged at error, counted in the processor's failures, and the record is
+acknowledged and counted `failed`, without a dead letter (stage 1 has nothing to retry). A record parked `SEQUENCED` is
+still parked.
 
 ### Parked saga events
 
