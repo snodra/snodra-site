@@ -892,7 +892,7 @@ handler failure gets 2 quick attempts. An event that fails every attempt is park
 and the consumer moves on. A stage that cannot even park (the message store fails) fails the record's attempt, which
 is tried again with the consumer's attempts and wait (`SNODRA_CONSUMER_MAX_ATTEMPTS`, 5, one second apart; the stage
 gets the attempts stage 1 left). After the last one, stage 1's failure decides when it failed too (the record is
-parked); a failure of the saga stage alone is logged at error, counted in the processor's failures, and the record is
+handled in the configured dead-letter mode); a failure of the saga stage alone is logged at error, counted in the processor's failures, and the record is
 acknowledged and counted `failed`, without a dead letter (stage 1 has nothing to retry). A record parked `SEQUENCED` is
 still parked.
 
@@ -927,7 +927,8 @@ Every instance runs the relay. It polls every 500 ms: failure notices due first,
 entry is due, at most 100 sagas per poll and 4 at a time. One saga's entries go strictly in `seq` order under a
 30-second lease (`SagaRelay`, `Lease`): it is claimed for the lease, renewed before each entry and, while a command's
 send runs, every third of the lease, so it never lapses under a send that is still running and another instance
-cannot take the saga meanwhile; a crashed instance holds it for one lease at most. A slow or retrying saga holds back
+cannot take the saga meanwhile; a crashed instance holds it for one lease at most. Once the relay stops (`Shutdown`), a
+send still running keeps its lease for 15 s more at most: then it is abandoned and its lease expires. A slow or retrying saga holds back
 only itself. Different sagas are dispatched at the same time.
 
 - **An event entry** is appended to the ordinary outbox and marked dispatched in one transaction, with a fresh event
