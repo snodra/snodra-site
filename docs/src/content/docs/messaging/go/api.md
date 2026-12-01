@@ -1036,7 +1036,7 @@ app, err := snodra.New(snodra.FromEnv(), snodra.Service(service), snodra.WithSto
 	snodra.ExternalSource("printer", printer, func(r snodra.ExternalRecord) (*snodra.TranslatedEvent, error) {
 		var n PrinterNotification
 		if err := json.Unmarshal(r.Payload, &n); err != nil {
-			return nil, fmt.Errorf("%w: %v", snodra.ErrInvalid, err) // unreadable: skipped at once
+			return nil, fmt.Errorf("%w: %w", snodra.ErrInvalid, err) // unreadable: skipped at once
 		}
 		if n.Status != "printed" {
 			return nil, nil // ignored, acknowledged
