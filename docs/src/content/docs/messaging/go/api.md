@@ -381,7 +381,7 @@ cancels, a call its options refuse and a call answered in-process record no metr
 - **Consumed events.** Each record counts once per processor at its final outcome: `handled` (its handlers ran, or
   only the default processor's sagas), `duplicate` (its marker or its own dead letter existed), `skipped` (a type the
   processor does not handle, or another version of one it does), `failed` (given up without a dead letter: mode
-  `log`, or a message store without the dead-letter port) or `parked` (taken by the dead letters). `type` is the record's type when the processor handles it, else
+  `log`, a message store without the dead-letter port, or a saga stage that failed every attempt) or `parked` (taken by the dead letters). `type` is the record's type when the processor handles it, else
   `other`, a record without a type included, so the label set stays bounded. A record left unacknowledged for a
   redelivery counts nothing until then. Each attempt of a processor's handlers for a delivered record (its transaction,
   marker and handlers) is timed into `snodra.event.handler.duration`, whether the handlers ran, failed or found the
@@ -477,9 +477,9 @@ Every instance runs one relay unless `OutboxEnabled(false)` (`SNODRA_OUTBOX_ENAB
   them. Several relays can claim different batches, so batches of different instances are not ordered against each
   other; run the relay on one instance (`OutboxEnabled(false)` on the others) when the order of everything one
   instance publishes must hold.
-- **Failures.** An event the store rejects for good (`ErrRejected`) is given up at once; another failure counts an
-  attempt and ends the batch, so the next claim retries that entry before the later ones. After
-  `SNODRA_OUTBOX_MAX_ATTEMPTS` sends the entry is marked failed and logged.
+- **Failures.** An event the store rejects for good (`ErrRejected`) or finds invalid (`ErrInvalid`) is given up at
+  once; any other failure, `ErrUnsupported` included, counts an attempt and ends the batch, so the next claim retries
+  that entry before the later ones. After `SNODRA_OUTBOX_MAX_ATTEMPTS` sends the entry is marked failed and logged.
 
 ### Event handlers
 
@@ -692,7 +692,7 @@ where it goes:
 | Mode | What happens | Sequenced per key | Hub control |
 |---|---|---|---|
 | `collection` (default) | parked in the message store's dead letters (`dead_letters` in MongoDB, `snodra_dead_letters` in SQL), then the record is acknowledged | yes | list, retry, retry-all and discard |
-| `event-store` | published to the event store's dead-letter source `<source>.dlt` (`DeadLetterSource`), which needs `CapabilityNativeDeadLetter`; the record is acknowledged once the store took it. **The topic or stream must exist** | no | none (the destination is the operator's) |
+| `event-store` | published to the event store's dead-letter source `<source>.dlt` (`DeadLetterSource`), which needs `CapabilityNativeDeadLetter`; the record is acknowledged once the store took it (one publish waits at most 30 s; a failed one is tried again on the record's redelivery). **The topic or stream must exist** | no | none (the destination is the operator's) |
 | `log` | logged (never the payload) and skipped | no | none |
 
 The three reasons, per processor and stage 1 only:
@@ -771,8 +771,10 @@ A letter is applied at most once whoever retries it: the marker and the letter's
 retries one applies it and the other finds it handled or gone, and a redelivery of the record meets the marker. On one
 instance the retries and discards of one letter also take turns: the service's call waits for the first (until its
 context ends), then reads the letter again (and finds it gone); the hub's waits at most 2 s, then is refused `LOCKED`
-("… is being retried on this instance; try again"), well inside the hub's time for the request. The wait is not
-re-entrant: a handler must not retry or discard the letter it is handling.
+("… is being retried on this instance; try again"), well inside the hub's time for the request. A retry-all refused
+this way after it retried earlier letters says so ("this retry-all already retried 2, failed 0, blocked 0 and skipped 0
+letters before it"): those stay retried. The wait is not re-entrant: a handler must not retry or discard the letter it
+is handling.
 
 A hub's retry reaches only the processors this instance runs; a letter of another processor is `NotFound` (retry) or
 `NOT_FOUND` (discard). `DeadLetterStore` is the port an add-on implements (`Park`, `Head`, `Earlier`, `ParkedKeys`,
@@ -876,13 +878,17 @@ Per (event, saga type), one message-store transaction:
 1. inserts the marker `saga:<type>:<eventId>` (a conflict retries the event, it is not a duplicate);
 2. resolves every live instance of the type by each handler's association;
 3. runs the matching handlers in registration order, in one transaction with the state writes, the dispatch entries
-   and the deadline changes;
+   and the deadline changes. The instances run in a fixed order, the same on every delivery: by the handlers in
+   registration order, then each one's live instances oldest first (created, then id);
 4. commits, then acknowledges the record.
 
 The marker is committed even when no instance matched. The state uses optimistic version 0 at creation and `+1` per
 write; a version or start-key conflict retries the event up to 5 attempts (200 ms doubling to 5 s, jittered), and a
 handler failure gets 2 quick attempts. An event that fails every attempt is parked in `saga_failures` with its marker
-and the consumer moves on; a store failure while parking leaves the record unacknowledged.
+and the consumer moves on. A stage that cannot even park (the message store fails) is tried again with the
+consumer's attempts and wait (`SNODRA_CONSUMER_MAX_ATTEMPTS`, 5, one second apart); after the last one it is logged at
+error and the record is acknowledged and counted `failed`, without a dead letter (stage 1 has nothing to retry). A
+record parked `SEQUENCED` is still parked.
 
 ### Parked saga events
 
@@ -912,11 +918,11 @@ failure being re-applied.
 ### The dispatch relay
 
 Every instance runs the relay. It polls every 500 ms: failure notices due first, then the sagas whose first pending
-entry is due, at most 100 sagas per poll and 4 at a time. One saga's entries go strictly in `seq` order under a lease:
-the base is 30 seconds, and while a relay owns a saga it claims and renews 1 minute + 11 seconds + 30 seconds =
-**101 seconds** with the defaults, covering the send bound and the hub guard, so another instance cannot take the saga
-while a send may still run. A slow or retrying saga holds back only itself. Different sagas are dispatched at the same
-time.
+entry is due, at most 100 sagas per poll and 4 at a time. One saga's entries go strictly in `seq` order under a
+30-second lease (`SagaRelay`, `Lease`): it is claimed for the lease, renewed before each entry and, while a command's
+send runs, every third of the lease, so it never lapses under a send that is still running and another instance
+cannot take the saga meanwhile; a crashed instance holds it for one lease at most. A slow or retrying saga holds back
+only itself. Different sagas are dispatched at the same time.
 
 - **An event entry** is appended to the ordinary outbox and marked dispatched in one transaction, with a fresh event
   id, the entry's key, the recording message's correlation id and a valid trace. An event the outbox refuses is given
@@ -936,7 +942,7 @@ A failed attempt is classified as **transient** or **permanent**:
 
 | Transient (retried) | Permanent (notice at once) |
 |---|---|
-| never sent; unknown outcome; hub `NO_HANDLER`; `TIMEOUT`; `HANDLER_DISCONNECTED`; `RESOURCE_EXHAUSTED`; `{"snodra":"retryable"}`; a non-messaging sender failure | local `UNAUTHENTICATED`/`PERMISSION_DENIED` (`DENIED`); `INVALID_REQUEST` (`INVALID`); `{"snodra":"unknown-outcome"}` (`UNKNOWN_OUTCOME`); any other `HANDLER_ERROR` or `CANCELLED` (`FAILED`) |
+| never sent; unknown outcome; hub `NO_HANDLER`; `TIMEOUT`; `HANDLER_DISCONNECTED`; `RESOURCE_EXHAUSTED`; `{"snodra":"retryable"}`; a non-messaging sender failure | local `UNAUTHENTICATED`/`PERMISSION_DENIED` (`DENIED`); `INVALID_REQUEST` (`INVALID`); `{"snodra":"unknown-outcome"}` (`UNKNOWN_OUTCOME`); any other `HANDLER_ERROR`, an error code the library does not know (read as `HANDLER_ERROR`) or `CANCELLED` (`FAILED`) |
 
 A transient failure waits 1 s, doubling to 5 minutes (±20 %), 10 attempts in all (`SagaRelay`), then becomes
 `EXHAUSTED`. The failure and its pending notice are written in one `MarkFailed` before the notice is delivered, and the

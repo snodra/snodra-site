@@ -57,7 +57,7 @@ A variable that is unset, or blank, changes nothing. Numbers are non-negative in
 | `SNODRA_OUTBOX_MAX_ATTEMPTS` | none | 10 | how many sends one entry gets before it is marked failed (at least 1) |
 | `SNODRA_OUTBOX_LEASE_MS` | none | 120000 | how long a claimed batch stays the relay's; it must be longer than a send (45 s), so 45000 or less makes `New` fail. A crashed relay's entries are claimed again after the lease |
 | `SNODRA_CONSUMER_ENABLED` | `ConsumerEnabled` | true | every instance reads the subscriptions of the processors it has handlers for; a tool that only publishes turns it off |
-| `SNODRA_CONSUMER_MAX_ATTEMPTS` | none | 5 | handler invocations per record, the first included (at least 1); after them the record becomes a dead letter ([Dead letters](#dead-letters)) |
+| `SNODRA_CONSUMER_MAX_ATTEMPTS` | none | 5 | handler invocations per record, the first included (at least 1); after them the record becomes a dead letter ([Dead letters](#dead-letters)). A record's saga stage gets the same attempts, then is logged and skipped |
 | `SNODRA_STORE_INIT_SCHEMA` | none | true | `Start` applies or creates the message store's schema; `false` checks it instead, for a service that runs its own migrations |
 
 Options with no variable: `Codec` (the payload codec, JSON by default), `Logger` (a `*slog.Logger`, `slog.Default`
@@ -89,7 +89,7 @@ record exhausted its attempts, and dead-letter counts are sampled every 30 s (an
 | `SNODRA_SAGAS_ENABLED` | `SagasEnabled` | true | `false` turns the sagas off: a saga registered with `HandleSaga` is not recorded, so no saga stage, dispatch relay or deadline scheduler runs and it needs no store |
 | `SNODRA_SAGAS_MAX_ATTEMPTS` | `SagaMaxAttempts` | 5 | attempts of one (event, saga type), the first included, on a version conflict, a start-key duplicate or a handler error, before the event is parked in `saga_failures`; a conflict waits 200 ms doubling to 5 s (±20 %), a handler error gets at most 2 of the attempts, 50 ms apart; at least 1 |
 | `SNODRA_SAGAS_RELAY_POLL_INTERVAL_MS` | `SagaRelay` (`PollInterval`) | 500 | how often the dispatch relay looks for sagas with a pending entry; at least 1 |
-| `SNODRA_SAGAS_RELAY_LEASE_MS` | `SagaRelay` (`Lease`) | 30000 | how long one relay holds a saga's `seq` order: each claim or renewal covers this base, the send bound and the hub guard together (1 min + 11 s + 30 s = 101 s with the defaults), so another instance cannot take the saga while a send may still run; at least 1 |
+| `SNODRA_SAGAS_RELAY_LEASE_MS` | `SagaRelay` (`Lease`) | 30000 | how long one relay holds a saga's `seq` order before another instance may take it over: it is renewed before each entry and, while a command's send runs, every third of it, so it never lapses under a running send; at least 1 |
 | `SNODRA_SAGAS_RELAY_MAX_ATTEMPTS` | `SagaRelay` (`MaxAttempts`) | 10 | sends of one command before `EXHAUSTED`, and deliveries of one `SagaCommandFailed` notice before it is logged and dropped; at least 1 |
 | `SNODRA_SAGAS_RELAY_INITIAL_BACKOFF_MS`, `SNODRA_SAGAS_RELAY_MAX_BACKOFF_MS` | `SagaRelay` (`InitialBackoff`, `MaxBackoff`) | 1000, 300000 | the wait before a command's second attempt, doubling up to the cap, each wait jittered by ±20 %; 0 is allowed |
 | `SNODRA_SAGAS_RELAY_SEND_TIMEOUT_MS` | `SagaRelay` (`SendTimeout`) | 60000 | the longest one command send is waited for; a send with no answer by then is retried as a transient failure. A call through the hub also gets the hub's 11 s guard; at least 1 |
