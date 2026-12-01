@@ -591,8 +591,9 @@ repeated pause is not an error.
 The service's own code does the same with `app.PauseProcessor(ctx, processor)` and `app.ResumeProcessor(ctx,
 processor)`, by `local`: the pause is written to the message store (every instance follows at its next poll) and applied
 here at once, so the status reads `PROCESSOR_PAUSED`, then `PROCESSOR_RUNNING` again once resumed. Each fails, changing
-nothing, when this instance does not run the processor (or has not started), when the message store cannot keep the
-pause, or when `ctx` ended; the store write is bounded like the library's other writes.
+nothing, with an error wrapping `snodra.ErrInvalid` that names the processor when this instance does not run it (or has
+not started), with the store's error when the message store cannot keep the pause, or with `ctx`'s when it ended; the
+store write is bounded at 5 s.
 
 A processor that starts while the stored state says paused starts paused; it reads the state before it subscribes, so a
 pause is never missed between a restart and the first poll. A message store without the processor-control port leaves
@@ -747,7 +748,8 @@ deleted, err := letters.Discard(ctx, id)
 ```
 
 `List` and `Count` take a processor name or `""` for every processor; `List` returns whole letters (with their record
-and headers) by `ParkedAt`, then id. `Retry` answers a `RetryResult`: `Outcome` is `RetryRetried`, `RetryDuplicate`,
+and headers) by `ParkedAt`, then id. `Retry` answers a `RetryResult` (the zero one, whose `Outcome` is none of these,
+with an error): `Outcome` is `RetryRetried`, `RetryDuplicate`,
 `RetryFailed` (`Message` says why), `RetryBlocked` (`HeadID` is the key's earlier letter; nothing changed),
 `RetrySkipped` (`LetterVersion` and `ConsumedVersion`), `RetryNotRetriable` or `RetryNotFound`, with the meanings above.
 `RetryAll` answers a `RetryAllResult` with the four counts, in the order above. A retry runs the handlers on the calling
@@ -755,15 +757,19 @@ goroutine, through the idempotent handlers' records as a delivery does (a body t
 again), and counts nothing in the event metrics, as the hub's retry does not.
 
 Outside mode `collection`, or without a message store, every call fails with `snodra.ErrDeadLettersNotKept`. A
-processor this instance does not run (or any processor before `Start`), or a letter of one, fails naming it and
-changes nothing. Every call takes the caller's context: one that ends fails the call, and a retry whose context ends
-while its handlers run rolls back and leaves the letter as it was; each store call outside the retry's transaction is
-also bounded like the library's other writes.
+processor this instance does not run (or any processor before `Start`), or a letter of one, fails with an error wrapping
+`snodra.ErrInvalid` that names it, and changes nothing; any other error is the store's or the context's. Every call
+takes the caller's context: one that ends fails the call. A retry's transaction and handlers end too when the app's
+hard stop ends the handlers; a retry ended either way while its handlers run rolls back and leaves the letter as it was,
+recording no failure. Each store call outside the retry's transaction is bounded at 5 s, like the library's other store
+calls outside a transaction (the hub's list and count included).
 
 A letter is applied at most once whoever retries it: the marker and the letter's deletion commit together, so of two
 retries one applies it and the other finds it handled or gone, and a redelivery of the record meets the marker. On one
-instance the retries and discards of one letter, the hub's included, also take turns: the second waits for the first,
-then reads the letter again (and finds it gone).
+instance the retries and discards of one letter also take turns: the service's call waits for the first (until its
+context ends), then reads the letter again (and finds it gone); the hub's waits at most 2 s, then is refused `LOCKED`
+("… is being retried on this instance; try again"), well inside the hub's time for the request. The wait is not
+re-entrant: a handler must not retry or discard the letter it is handling.
 
 A hub's retry reaches only the processors this instance runs; a letter of another processor is `NotFound` (retry) or
 `NOT_FOUND` (discard). `DeadLetterStore` is the port an add-on implements (`Park`, `Head`, `Earlier`, `ParkedKeys`,
@@ -892,11 +898,13 @@ delivery does. It ignores the type's marker (parking left it) and deletes the fa
 the event, so two retries apply it once (on one instance they also take turns). It answers `true` when the event was
 applied, also when it matched no instance and started none; `false` when the failure is gone, or when it failed again:
 the failure stays, with its attempts increased by those made, the new error and `LastFailedAt`. A retry of a saga type
-this service does not run (or before `Start`) fails naming it and writes nothing; `RetryAll` of such a type fails when
-it has parked events and touches none. A discarded event keeps its marker: a redelivery of its record does not apply it.
+this service does not run (or before `Start`) fails with an error wrapping `snodra.ErrInvalid` that names it, and writes
+nothing; `RetryAll` of such a type fails the same way when it has parked events and touches none. A discarded event keeps its marker: a redelivery of its record does not apply it.
 A re-applied event is counted as a delivery's (`snodra.sagas.started`, `.ended`, `snodra.saga.events` `handled`,
-`no_match` or `conflict`); failing again is not a second `parked`. Every call takes the caller's context, and a retry
-whose context ends leaves the failure as it was.
+`no_match` or `conflict`); failing again is not a second `parked`. Every call takes the caller's context, its store
+calls outside the retry's transactions are bounded at 5 s, and a retry whose context ends, or which the app's hard stop
+ends, leaves the failure as it was. The per-failure wait is not re-entrant: a saga handler must not retry or discard the
+failure being re-applied.
 
 ### The dispatch relay
 
