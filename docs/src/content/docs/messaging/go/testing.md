@@ -84,7 +84,7 @@ The steps:
 | Step | What it does |
 |---|---|
 | `GivenEvents(events...)` | delivers the events without observing what they cause: the expectations start after them |
-| `GivenCurrentTime(now)` | sets the fixture's clock (`snodratest.DefaultTime`, 2026-01-01T00:00:00Z, until then) |
+| `GivenCurrentTime(now)` | sets the fixture's clock (`snodratest.DefaultTime()`, 2026-01-01T00:00:00Z, until then) |
 | `WhenEvent(event)`, `WhenEventWithHeaders(event, headers)` | delivers the event; the handlers see the headers through `snodra.MessageFrom` |
 | `WhenCommandFailed(command, reason, message)` | delivers the `SagaCommandFailed` the dispatch relay would, for the instance that sent `command` (the last one equal to it, by type and JSON payload); a command never sent fails the test |
 | `WhenTimeElapses(d)` | advances the clock, firing every deadline that falls due on the way, in due order and each at its own due time, so a deadline that reschedules itself fires once per interval; more than 10 000 in one step fail the test |
@@ -94,8 +94,8 @@ The steps:
 | `ExpectSagaEnded()` | at least one instance started, and none is live |
 
 The dispatch expectations see what the saga sent since the last `Given…` step: the commands and events of every
-`When…` step after it, in order. The others look at the instances and deadlines as they are. An expectation needs a
-`When…` step after the last `Given…` step; one before it fails the test.
+`When…` step after it, in order (none right after a `Given…` step). The others look at the instances and deadlines as
+they are, after any step: `GivenEvents(placed).ExpectActiveSagas(1)` holds.
 
 A step fails the test (through `t.Fatalf`, the saga's name first) when the saga does: a handler returns an error or
 panics, or the state cannot be encoded or decoded. There is one attempt and no retry, and the failing step leaves
@@ -143,15 +143,14 @@ func TestAPlacedOrderIsShipped(t *testing.T) {
 | `Publish(event, key, headers)` | publishes the event to the service's events source with the headers a service publishes with (a fresh id, also its correlation id, the time, the source `test`, a new trace, the type's schema version), `headers` on top; returns its id |
 | `Published()`, `AwaitPublished(n, within)` | what the service published (source header = the service's name), oldest first |
 | `DeadLetters(processor)`, `AwaitDeadLetters(processor, n, within)` | the processor's dead letters (every processor's for `""`) |
-| `Processed()`, `AwaitProcessed(eventID, processor, within)` | the committed processed-event markers, oldest first; whether the processor handled the event |
+| `Processed()`, `AwaitProcessed(eventID, processor, within)` | the committed processed-event markers, oldest first; whether the processor (`""` for `default`) handled the event |
 | `App()` | the service's app |
 
 The `Await…` methods look again every 20 ms and fail the test with what they saw when the time runs out. The service
 is named `service` unless an option names it; an option that replaces the stores fails the test. The app connects to
 no hub: a command or query of a type the service handles itself is answered in-process, any other fails as never
-sent, and `App.Ready` never returns. `MemoryMessageStore.Contents` reads back everything else the store committed
-(the sagas, their dispatch entries, deadlines and failures), each table in write order. The consumer's attempts come
-from `SNODRA_CONSUMER_MAX_ATTEMPTS` (`snodra.FromEnv()` in the options): a test of a dead letter sets it to 1.
+sent, and `App.Ready` never reports ready (it returns when its context ends or the app stops). The consumer's
+attempts come from `SNODRA_CONSUMER_MAX_ATTEMPTS` (`snodra.FromEnv()` in the options): a test of a dead letter sets it to 1.
 
 ## A service against a hub
 
