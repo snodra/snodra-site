@@ -883,8 +883,10 @@ err := snodra.HandleIdempotentCommand(app, func(ctx context.Context, cmd ChargeC
   The settlement itself is never cut short by the caller's cancellation: a body that returned is recorded. A body
   whose own timeout expired while the handler's context is alive failed like any error and is stored `FAILED`.
 - **Bounded writes.** The record's writes before the body wait at most the lease (5 minutes) together, and so does the
-  settlement after it: a write before the body that cannot be made fails the call as a store failure, a settlement
-  that cannot be written is an unrecorded success (below).
+  settlement after it. A command whose record could not be written in time ran nothing and fails with the retryable
+  marker (a saga relay tries again); a store error before the body stays a plain `HANDLER_ERROR`. A settlement that
+  cannot be written is an unrecorded success (below), and the record is then marked `UNKNOWN` under a short bound of
+  its own.
 - **A panic** in the body is recovered: the record is settled `UNKNOWN` (the external call may have happened) and the
   caller gets the unknown-outcome marker, not a plain failure. This is a deliberate divergence from Kotlin, which
   settles `FAILED`; the safe answer is that the outcome is unknown.
