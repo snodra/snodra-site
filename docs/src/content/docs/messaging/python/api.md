@@ -577,6 +577,11 @@ keeps the assigned segments, and a record handed out before the pause comes agai
 `PROCESSOR_PAUSED`. A resume clears the stored pause and delivers from where it stopped. The state is idempotent, so a
 repeated pause is not an error.
 
+From code, `await app.pause_processor("orders")` and `await app.resume_processor("orders")` do the same with `local` as
+the author: the write goes to the message store first (bounded at 5 s, `TimeoutError`), then applies here, and the
+other instances follow within a poll; a reconnect to the hub does not undo it. Both raise `RuntimeError` before
+`App.start` and after the shutdown, and `snodra.NotRunHere` (a `ValueError`) for a processor this instance does not run.
+
 A processor that starts while the stored state says paused starts paused; it reads the state before it subscribes, so a
 pause is never missed between a restart and the first poll. A message store without the processor-control port leaves
 its processors running unpaused and is not asked again; it cannot persist a pause.
@@ -723,6 +728,37 @@ A retry reaches only the processors this instance runs; a letter of another proc
 `get`, `list`, `summaries`, `count`, `delete`, `delete_in`, `record_failure`); the in-memory message store implements it
 and the control state, for tests.
 
+**Working the letters from code.** `app.dead_letters` (a `snodra.DeadLetters`) is the same administration for a
+service's own admin endpoints; the hub's actions above run its code.
+
+```python
+letters = await app.dead_letters.list()  # every processor's, oldest parked first; list("orders", limit=20)
+outcome = await app.dead_letters.retry(letter_id)  # RetryOutcome(result="Blocked", detail=<the head's id>), ...
+counts = await app.dead_letters.retry_all("orders")  # RetryAllOutcome(retried, failed, blocked, skipped)
+await app.dead_letters.discard(letter_id)  # False when it was gone
+```
+
+- `list(processor=None, limit=100)` answers the letters by `parked_at_ms`, then id, of one processor or of every
+  processor (`None`), at most `limit` (at least 1, else `ValueError`; no upper bound). `get(id)` answers the letter or
+  `None`, `count(processor=None)` counts one processor's letters or all of them.
+- `retry(id)` answers a `RetryOutcome` whose `result` is one of the outcomes above, with the failure's message, the
+  blocking head's id or the two versions in `detail`; a blocked retry changes nothing. `retry_all(processor)` goes in
+  the order above and answers a `RetryAllOutcome`. `discard(id)` answers false for an unknown letter.
+- Every call raises `snodra.DeadLettersNotKept` (a `RuntimeError`) when the app keeps no letters: mode `event-store` or
+  `log`, or no message store. A processor this instance does not run, or a letter of one, raises `snodra.NotRunHere`
+  (a `ValueError`) and changes nothing. A call before `App.start` or after the shutdown raises `RuntimeError`. A failure
+  is raised, never answered as an outcome.
+- Each store call outside a retry's transaction is bounded at 5 s (`TimeoutError`). A retry runs the handlers as a
+  delivery's stage 1 does (an idempotent handler's succeeded record answers without running its body again) and records
+  no consumed-record count or handler time, as the hub's retry does.
+- On one instance the retries and discards of one letter take turns: a local call waits for its turn until it is
+  cancelled, and a hub action waits at most 2 s, then is refused `LOCKED` ("dead letter … is being retried on this
+  instance; try again"; a `retry_all` refused part-way says how many it had retried). The wait is not re-entrant: a
+  handler must not retry or discard its own letter. Across instances the transaction is the guard: the marker and the
+  letter's deletion commit once, so a letter is applied at most once.
+- A call runs as a task of its own, outside the caller's transaction. Cancelling the caller rolls the retry back and
+  records no failure; the app's shutdown cancels a call in flight the same way, and the caller gets `RuntimeError`.
+
 ## Sagas and deadlines
 
 A saga is a long-running process that reacts to events, keeps its own state, sends commands and events, waits, and
@@ -826,6 +862,28 @@ The state uses optimistic version 0 at creation and `+1` per write; a version or
 up to 5 attempts (200 ms doubling to 5 s, jittered), and a handler failure gets 2 quick attempts (50 ms apart). An event
 that fails every attempt is parked in `saga_failures` with its marker, in a separate transaction, and the consumer moves
 on. The marker is committed even when no instance matched.
+
+### Parked saga events
+
+`app.saga_failures` (a `snodra.SagaFailures`) works the parked events from code, once the cause is fixed:
+
+```python
+parked = await app.saga_failures.list("payment")  # every type with list(); the longest waiting first
+applied = await app.saga_failures.retry(parked[0].id)  # "<sagaType>:<eventId>"
+count = await app.saga_failures.retry_all("payment")  # how many were applied
+await app.saga_failures.discard(parked[0].id)  # False when unknown
+```
+
+A retry re-delivers the event to the saga type that failed, through the same handler selection and with the same
+attempts as a delivery; it ignores the marker that parking left and deletes the failure in the transaction that applies
+the event, so two retries, on one instance or two, apply it once. It answers true when the event was applied, or
+matched no instance (the failure is deleted); false for an unknown id, and when it failed again: the failure stays with
+the attempts of this try added, the new error and `last_failed_at_ms`, and is not counted `parked` a second time. A
+retry counts as a delivery in the saga metrics. A retry of a type this instance does not run raises `snodra.NotRunHere`
+and writes nothing, as does `retry_all` of such a type that has parked events. A discarded event keeps its marker, so a
+redelivery does not apply it either. The calls need a started app with a message store (`ConfigurationError` without
+one), bound each store call outside the applying transaction at 5 s, take turns on one parked event (not re-entrant),
+and a cancelled or shut-down retry rolls back and records nothing.
 
 ### The dispatch relay
 
@@ -1289,8 +1347,6 @@ The library has these documented limits:
 - **An adapter panic is an unknown outcome.** A `BaseException` that is not an `Exception` (other than
   `CancelledError`) is settled `UNKNOWN` and answered with the unknown-outcome marker, not a failure; the call
   may have happened.
-- **No dedicated admin helper for parked saga events.** They are in the message store's `saga_failures` records,
-  reachable through the store's saga ports; the library has no list, retry and discard class for them.
 - **The saga and external-call clocks are fixed.** The saga stage, relay, deadline scheduler and external-call lease use the
   library's fixed timings, with no `SNODRA_*` variable or `Settings` field yet
   ([Configuration](/docs/messaging/python/configuration/#sagas-deadlines-and-external-calls)).
