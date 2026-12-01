@@ -365,12 +365,14 @@ cancels, a call its options refuse and a call answered in-process record no metr
 - **Outbox.** Every send attempt of the relay counts once, `ok` when the event store took the event, else `failed`; both
   series exist at 0 from the relay's first count of the outbox. The relay counts the outbox after a poll, at most every
   5 seconds: the entries neither sent nor given up, whichever instance holds them (`pending`), and the age of the
-  oldest of them (`oldest.age`, 0 when none). An instance whose relay is off (`OutboxEnabled(false)`) has no outbox
-  gauges.
+  oldest of them (`oldest.age`, 0 when none). The relay counts only for an instrumentation that asks for it, a
+  `snodra.OutboxCounter` whose `CountsOutbox()` answers true, as `observability.New` does: counting costs two message
+  store queries every 5 seconds, and an `Instrumentation` of your own that does not ask (a tracing-only one, for
+  example) never triggers them. An instance whose relay is off (`OutboxEnabled(false)`) has no outbox gauges.
 - **Consumed events.** Each record counts once per processor at its final outcome: `handled` (its handlers ran, or
   only the default processor's sagas), `duplicate` (its marker or its own dead letter existed), `skipped` (a type the
   processor does not handle, or another version of one it does), `failed` (given up without a dead letter: mode
-  `log`) or `parked` (taken by the dead letters). `type` is the record's type when the processor handles it, else
+  `log`, or a message store without the dead-letter port) or `parked` (taken by the dead letters). `type` is the record's type when the processor handles it, else
   `other`, a record without a type included, so the label set stays bounded. A record left unacknowledged for a
   redelivery counts nothing until then. Each attempt of a processor's handlers for a delivered record (its transaction,
   marker and handlers) is timed into `snodra.event.handler.duration`, whether the handlers ran, failed or found the
@@ -379,7 +381,10 @@ cancels, a call its options refuse and a call answered in-process record no metr
   started: `state` is 1 for the current one of `starting`, `running`, `paused`, `failing` and `stopped` and 0 for the
   others; `lag` has one series per segment assigned here whose lag is known (0 means caught up), and a segment that
   leaves the assignment reads 0 at the next collection, then its series ends; `dead.letters` is the processor's letter
-  count in mode `collection`, 0 in the other modes. The instrumentation scope is the
+  count in mode `collection`, 0 in the other modes. With several metric readers on one meter provider, only the
+  reader that collects first sees a departed segment's 0.
+
+The instrumentation scope is the
 module's import path, `github.com/snodra/snodra-messaging-go/observability`. A request a handler serves gets a server span named after the message type, a child of the
 request's `traceparent`, and the requests the handler sends and the events it publishes carry its trace context. That span is the Go library's
 own: the Kotlin and Rust libraries create none for the requests they serve.
