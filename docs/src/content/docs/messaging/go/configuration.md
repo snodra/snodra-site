@@ -113,9 +113,10 @@ add-on: `kafka.New(kafka.FromEnv())`, `sql.New(sql.FromEnv())`, `mongo.New(mongo
 `rabbitmq.New(rabbitmq.FromEnv())`. An add-on reads its variables only when the service calls its `FromEnv`; having
 them in the environment changes nothing by itself. A value an add-on's `FromEnv` cannot read makes its `New` fail with
 `snodra.ErrInvalid`, naming the variable (the Kafka add-on reads only the bootstrap servers), and a printed or logged
-(`log/slog`) `sql.Config`, `mongo.Config` or `rabbitmq.Config` hides its passwords. The store is then passed to
-`snodra.New` with `WithEventStore` or `WithStore`. A service needs one event store and one message store; there is no
-classpath, so the choice is in code.
+(`log/slog`) `rabbitmq.Config` hides its passwords, while a `sql.Config` or `mongo.Config` shows of its connection
+string only the scheme (`postgres://<hidden>`; `<hidden>` for a DSN without one), since any other part may carry a
+secret. The store is then passed to `snodra.New` with `WithEventStore` or `WithStore`. A service needs one event store
+and one message store; there is no classpath, so the choice is in code.
 
 ### Kafka (`kafka.FromEnv`)
 
