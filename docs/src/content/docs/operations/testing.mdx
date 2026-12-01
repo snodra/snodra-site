@@ -35,11 +35,23 @@ let app = stores.install(SnodraMessaging::builder(stores.config("orders")).await
 
 
 </TabItem>
+<TabItem label="Go">
+
+The `snodratest` package of `github.com/snodra/snodra-messaging-go` provides `NewSagaFixture` and
+`NewInMemory` (the service's app on the in-memory stores, without a hub).
+```go
+snodratest.NewSagaFixture(t, "payments", paymentSaga).
+	WhenEvent(OrderPlaced{OrderID: "o1", Cents: 42}).
+	ExpectDispatchedCommands(RequestCharge{PaymentRef: "pay-o1", Cents: 42})
+```
+
+
+</TabItem>
 </Tabs>
-Both fixtures run the library's own runtime, so a passing saga test behaves like the real one. The
+The fixtures run the library's own runtime, so a passing saga test behaves like the real one. The
 in-memory buses do not commit or use credits; they are for unit tests, not for proving delivery.
-Go and Python have no exported saga fixture; their in-memory stores and the app drive a saga in a
-test ([Go testing](/docs/messaging/go/testing/), [Python testing](/docs/messaging/python/testing/)).
+Python has no exported saga fixture; its in-memory stores and the app drive a saga in a test
+([Python testing](/docs/messaging/python/testing/)). Go's: [Go testing](/docs/messaging/go/testing/).
 
 ## A service against real infrastructure
 

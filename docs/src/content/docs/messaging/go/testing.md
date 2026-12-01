@@ -14,13 +14,146 @@ An event handler is tested the same way. A test that wants the outbox and the ma
 tests only. They are not durable, and `Start` warns when one is active. The in-memory message store implements the
 saga and external-call ports too, so a test can drive `store.Sagas()` and `store.ExternalCalls()` directly.
 
-A saga is a state type and a definition; test it by registering the definition on an app with the two in-memory
-stores, feeding events through the `default` processor and letting the deadline scheduler run (`Deadlines` shortens
-its poll), as the library's `saga_test.go` does. An idempotent adapter is tested like any command handler, calling it with
-an `idempotency-key` header (or the message its `IdempotencyKey` reads) and the same in-memory store; an idempotent
-event handler like any event handler, fed through its processor. `external_test.go` shows the record, replay, marker
-and redelivery cases.
-There is no exported saga fixture in Go: the test drives the public `HandleSaga` API and the app.
+An idempotent adapter is tested like any command handler, calling it with an `idempotency-key` header (or the
+message its `IdempotencyKey` reads) and the same in-memory store; an idempotent event handler like any event handler,
+fed through its processor. `external_test.go` shows the record, replay, marker and redelivery cases.
+
+## Testing a saga
+
+`snodratest.NewSagaFixture` drives one saga with events and time, in memory: no event store, no database, no hub. It
+takes the saga's name and the definition function given to `HandleSaga`, and runs the library's own saga runtime (the
+same handler choice, association lookup, exactly-once markers, version checks and deadline firing) on the in-memory
+message store, so a saga that behaves here behaves the same on a database. The state is stored encoded with the
+library's codec after every handling, so a state the codec cannot carry fails the step.
+
+A saga, as the service registers it:
+
+```go
+// paymentSaga charges an order, ships it once the charge is confirmed, and gives up after 15
+// minutes.
+func paymentSaga(d *snodra.SagaDefinition[PaymentState]) {
+	d.StartOn(snodra.StartedOn(snodra.Associate("orderId", func(e OrderPlaced) string { return e.OrderID }),
+		func(_ context.Context, saga *snodra.SagaContext, state *PaymentState, e OrderPlaced) error {
+			state.OrderID = e.OrderID
+			saga.Associate("paymentRef", "pay-"+e.OrderID)
+			if _, err := saga.Schedule(15*time.Minute, "charge-timeout", nil); err != nil {
+				return err
+			}
+			return saga.Send(RequestCharge{PaymentRef: "pay-" + e.OrderID, Cents: e.Cents}, e.OrderID)
+		}))
+	d.On(snodra.HandledOn(snodra.Associate("paymentRef", func(e ChargeConfirmed) string { return e.PaymentRef }),
+		func(_ context.Context, saga *snodra.SagaContext, state *PaymentState, _ ChargeConfirmed) error {
+			return saga.Send(ShipOrder{OrderID: state.OrderID}, state.OrderID)
+		}).Ending())
+	d.OnDeadline(snodra.Deadline("charge-timeout",
+		func(_ context.Context, saga *snodra.SagaContext, state *PaymentState, _ struct{}) error {
+			return saga.Publish(PaymentTimedOut{OrderID: state.OrderID}, state.OrderID)
+		}).Ending())
+}
+```
+
+and its tests:
+
+```go
+func TestAnOrderIsChargedThenTimesOut(t *testing.T) {
+	at := time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC)
+	snodratest.NewSagaFixture(t, "payments", paymentSaga).
+		GivenCurrentTime(at).
+		WhenEvent(OrderPlaced{OrderID: "o1", Cents: 42}).
+		ExpectActiveSagas(1).
+		ExpectAssociation("paymentRef", "pay-o1").
+		ExpectDispatchedCommands(RequestCharge{PaymentRef: "pay-o1", Cents: 42}).
+		ExpectScheduledDeadline("charge-timeout", at.Add(15*time.Minute)).
+		WhenTimeElapses(15 * time.Minute).
+		ExpectPublishedEvents(PaymentTimedOut{OrderID: "o1"}).
+		ExpectSagaEnded()
+}
+
+func TestAConfirmedChargeShipsTheOrder(t *testing.T) {
+	snodratest.NewSagaFixture(t, "payments", paymentSaga).
+		GivenEvents(OrderPlaced{OrderID: "o1", Cents: 42}).
+		WhenEvent(ChargeConfirmed{PaymentRef: "pay-o1"}).
+		ExpectDispatchedCommands(ShipOrder{OrderID: "o1"}).
+		ExpectSagaEnded().
+		ExpectNoScheduledDeadlines()
+}
+```
+
+The steps:
+
+| Step | What it does |
+|---|---|
+| `GivenEvents(events...)` | delivers the events without observing what they cause: the expectations start after them |
+| `GivenCurrentTime(now)` | sets the fixture's clock (`snodratest.DefaultTime`, 2026-01-01T00:00:00Z, until then) |
+| `WhenEvent(event)`, `WhenEventWithHeaders(event, headers)` | delivers the event; the handlers see the headers through `snodra.MessageFrom` |
+| `WhenCommandFailed(command, reason, message)` | delivers the `SagaCommandFailed` the dispatch relay would, for the instance that sent `command` (the last one equal to it, by type and JSON payload); a command never sent fails the test |
+| `WhenTimeElapses(d)` | advances the clock, firing every deadline that falls due on the way, in due order and each at its own due time, so a deadline that reschedules itself fires once per interval; more than 10 000 in one step fail the test |
+| `ExpectDispatchedCommands(commands...)`, `ExpectPublishedEvents(events...)` | exactly these, in this order, compared by type and JSON payload; none without arguments |
+| `ExpectActiveSagas(n)`, `ExpectAssociation(key, value)` | the live instances; some live instance associated with `key = value` |
+| `ExpectScheduledDeadline(name, at)`, `ExpectNoScheduledDeadlines()` | a deadline `name` due at exactly `at`; none scheduled any more |
+| `ExpectSagaEnded()` | at least one instance started, and none is live |
+
+The dispatch expectations see what the saga sent since the last `Given…` step: the commands and events of every
+`When…` step after it, in order. The others look at the instances and deadlines as they are. An expectation needs a
+`When…` step after the last `Given…` step; one before it fails the test.
+
+A step fails the test (through `t.Fatalf`, the saga's name first) when the saga does: a handler returns an error or
+panics, or the state cannot be encoded or decoded. There is one attempt and no retry, and the failing step leaves
+nothing behind. An expectation that does not hold names what it expected and what it found:
+
+```text
+payments: expected commands [payments.RequestCharge {"cents":42,"paymentRef":"pay-o1"}] but found [payments.RequestCharge {"cents":40,"paymentRef":"pay-o1"}]
+```
+
+An association comes from the event (the `Associate` function of a handler) or from what a handler records with
+`SagaContext.Associate`, which may be a header of the message it handles (`snodra.MessageFrom(ctx).Headers`):
+`WhenEventWithHeaders` gives those headers.
+
+## A service on the in-memory stores
+
+`snodratest.NewInMemory` runs the service's app on a new in-memory message store and event store, without a hub, and
+stops it when the test ends. It takes the service's registration function and the app's options; the test publishes
+events to the service as another service would, and reads back what the service published, its dead letters and its
+processed markers:
+
+```go
+// registerShipping is the service's own registration: it ships every order it is told of.
+func registerShipping(app *snodra.App) error {
+	return snodra.HandleEvent(app, func(ctx context.Context, e OrderPlaced) error {
+		return snodra.Publish(ctx, app, OrderShipped{OrderID: e.OrderID}, snodra.Key(e.OrderID))
+	}, snodra.InProcessor("shipping"))
+}
+
+func TestAPlacedOrderIsShipped(t *testing.T) {
+	m := snodratest.NewInMemory(t, registerShipping, snodra.Service("shipping-service"))
+	id := m.Publish(OrderPlaced{OrderID: "o1", Cents: 42}, "o1", nil)
+	m.AwaitProcessed(id, "shipping", 10*time.Second)
+	shipped := m.AwaitPublished(1, 10*time.Second)
+	if got := shipped[0].Headers[snodra.HeaderType]; got != "orders.OrderShipped" {
+		t.Fatalf("the service published %s", got)
+	}
+	if letters := m.DeadLetters("shipping"); len(letters) != 0 {
+		t.Fatalf("dead letters: %+v", letters)
+	}
+}
+```
+
+| Method | What it does |
+|---|---|
+| `Publish(event, key, headers)` | publishes the event to the service's events source with the headers a service publishes with (a fresh id, also its correlation id, the time, the source `test`, a new trace, the type's schema version), `headers` on top; returns its id |
+| `Published()`, `AwaitPublished(n, within)` | what the service published (source header = the service's name), oldest first |
+| `DeadLetters(processor)`, `AwaitDeadLetters(processor, n, within)` | the processor's dead letters (every processor's for `""`) |
+| `Processed()`, `AwaitProcessed(eventID, processor, within)` | the committed processed-event markers, oldest first; whether the processor handled the event |
+| `App()` | the service's app |
+
+The `Await…` methods look again every 20 ms and fail the test with what they saw when the time runs out. The service
+is named `service` unless an option names it; an option that replaces the stores fails the test. The app connects to
+no hub: a command or query of a type the service handles itself is answered in-process, any other fails as never
+sent, and `App.Ready` never returns. `MemoryMessageStore.Contents` reads back everything else the store committed
+(the sagas, their dispatch entries, deadlines and failures), each table in write order. The consumer's attempts come
+from `SNODRA_CONSUMER_MAX_ATTEMPTS` (`snodra.FromEnv()` in the options): a test of a dead letter sets it to 1.
+
+## A service against a hub
 
 The library's own scripted hub, `internal/fakehub`, is an internal package: Go does not let another module import it.
 A service does not need it. To test the wiring against a real hub, run the hub image (`snodra/snodra-server`, 0.8 or
