@@ -115,6 +115,7 @@ service without sagas):
 | `SNODRA_SAGAS_RELAY_LEASE_MS` | 30000 | one saga's dispatch lease, renewed while a send runs |
 | `SNODRA_SAGAS_RELAY_MAX_ATTEMPTS` | 10 | attempts of a command on transient failures before `EXHAUSTED` |
 | `SNODRA_SAGAS_RELAY_INITIAL_BACKOFF_MS`, `_MAX_BACKOFF_MS` | 1000, 5 min | the relay's backoff (doubling) |
+| `SNODRA_SAGAS_RELAY_SEND_TIMEOUT_MS` | 60000 | how long a command send may take: one with no answer by then is cancelled and is a transient failure (an attempt, retried with the backoff and the same key); through the hub never less than the longest the call can take (the wait for a hub, then the hub's deadline for the command and 1 s) plus 10 s; at least 1 |
 | `SNODRA_DEADLINES_POLL_INTERVAL_MS` | 1000 | how often due deadlines are looked for |
 | `SNODRA_DEADLINES_LEASE_MS` | 30000 | how long a claimed deadline stays reserved (at least once) |
 | `SNODRA_DEADLINES_RETENTION_MS` | 7 d | TTL of fired and cancelled deadlines |
@@ -128,13 +129,16 @@ name fail `start()`) and the webhook secret are set in code.
 (`ManualClock` in tests). The runtime, the relay, the scheduler and the gauge sampler run only with a registered saga, the
 `external_calls` indexes only with an idempotent handler, a partner consumer per source; `app.ingress()` always exists.
 Saga commands to a type the service handles itself go to its own handler without the hub, unless
-`SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB` is on (then they go through the hub like any other command). Shutdown stops the relay, the
+`SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB` is on (then they go through the hub like any other command). Through the hub a
+`NO_HANDLER` is transient (the target service may be redeploying); with the hub turned off (`SNODRA_SERVER_ENABLED=false`)
+every saga command goes to the service's own handlers, and one none of them takes fails at once with `NO_HANDLER`.
+Shutdown stops the relay, the
 scheduler and the sampler first (at most 20 s for the three together), then the rest.
 
 **Deploys and in-flight adapter calls.** At shutdown the relay abandons a send still running after 15 s; the saga's
 dispatch lease then lets another instance (or this one, restarted) send the command again with the same key. For a
 command delivered to a local idempotent adapter, abandoning the send drops the adapter's future mid-call, so its
-`external_calls` record stays `IN_PROGRESS`: the re-send is answered "in progress" (retryable, the relay backs off) until
+`external_calls` record stays `IN_PROGRESS` (as it does for a send cut by `SNODRA_SAGAS_RELAY_SEND_TIMEOUT_MS`): the re-send is answered "in progress" (retryable, the relay backs off) until
 the record's lease ends (`SNODRA_EXTERNAL_CALLS_LEASE_MS`, 5 min), and then, without `external_idempotent`, the outcome is
 unknown and the saga gets `SagaCommandFailed` with `UNKNOWN_OUTCOME` (with the default settings; a relay whose attempts
 run out first reports `EXHAUSTED`). With `external_idempotent` the call is run again after the lease. **Keep an adapter's
