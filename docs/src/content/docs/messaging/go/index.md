@@ -69,8 +69,9 @@ against the 0.8.0 image.
   `AlwaysRouteThroughHub` is on; `HubDisabled` runs a service without a hub at all.
 - Telemetry behind an interface, with an OpenTelemetry implementation in the separate `observability` module and the
   suite's metric names and labels ([Monitoring](/docs/operations/monitoring/)).
-- A conformance kit for add-ons, `snodratest`, on the standard library only: an add-on depends on the core, never the
-  reverse.
+- A test kit, `snodratest`, on the standard library and the core only: the saga fixture, a service on the in-memory
+  stores, an in-process hub that routes between the services of a test (`NewHub`), and the conformance kit for
+  add-ons; an add-on depends on the core, never the reverse.
 
 ## Add-ons
 
@@ -92,8 +93,8 @@ A service needs one event store and one message store, passed with `WithEventSto
 - [API](/docs/messaging/go/api/): handlers, sending, the four query modes, events, stores, processors, processor
   status and control, reset and replay, dead letters, sagas and deadlines, idempotent external calls, events from
   outside, partner topics, errors, identity, lifecycle and telemetry.
-- [Testing](/docs/messaging/go/testing/): testing handlers and sagas, the `snodratest` kits, and running the
-  conformance runner against the library's own service.
+- [Testing](/docs/messaging/go/testing/): testing handlers and sagas, services against an in-process hub, the
+  `snodratest` kits, and running the conformance runner against the library's own service.
 - [Kafka event store](/docs/add-ons/kafka-event-store/),
   [RabbitMQ Streams event store](/docs/add-ons/rabbitmq-streams-event-store/),
   [MongoDB message store](/docs/add-ons/mongodb-message-store/) and

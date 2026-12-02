@@ -153,10 +153,93 @@ other fails as never sent, and `App.Ready`, which waits for every hub, never rep
 ends or the app stops). The consumer's
 attempts come from `SNODRA_CONSUMER_MAX_ATTEMPTS` (`snodra.FromEnv()` in the options): a test of a dead letter sets it to 1.
 
+## Services against an in-process hub
+
+`snodratest.NewHub` starts a hub inside the test, on a free loopback port, and stops it when the test ends. It routes
+commands and queries between the apps connected to it as the hub does, so two or more services are tested against
+each other without a container: point each app at `hub.Address()` with `snodra.Hubs`.
+
+```go
+// startOn starts a service on the in-process hub, waits until the hub registered it and stops it
+// when the test ends.
+func startOn(t *testing.T, hub *snodratest.Hub, service string, register func(*snodra.App) error) *snodra.App {
+	t.Helper()
+	app, err := snodra.New(snodra.Service(service), snodra.Hubs(hub.Address()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := register(app); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = app.Shutdown(context.Background()) })
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := app.Ready(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return app
+}
+
+func TestAnOrderIsShippedThroughTheHub(t *testing.T) {
+	hub := snodratest.NewHub(t)
+	startOn(t, hub, "shipping-service", func(app *snodra.App) error {
+		return snodra.HandleCommand(app, func(_ context.Context, c ShipOrder) (OrderShipped, error) {
+			return OrderShipped(c), nil
+		})
+	})
+	orders := startOn(t, hub, "orders-service", func(*snodra.App) error { return nil })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	shipped, err := snodra.Send[OrderShipped](ctx, orders, ShipOrder{OrderID: "o1"})
+	if err != nil || shipped.OrderID != "o1" {
+		t.Fatalf("shipped %+v, %v", shipped, err)
+	}
+}
+```
+
+| Method | What it does |
+|---|---|
+| `Address()` | the hub's `host:port`, for `snodra.Hubs` |
+| `Registered()` | the instance ids registered now, sorted |
+| `Control(ctx, instanceID, request)` | sends a processor control request to one instance and returns its answer, a `ControlResponse` |
+
+It follows the [protocol](/docs/library-authors/protocol/): a unary command or query goes to one instance that lists
+the type, round-robin, through its permits and queue; scatter-gather, streaming and subscription queries are routed as
+their sections describe; a type nobody serves is `NO_HANDLER`, a request without an answer `TIMEOUT` after the
+effective timeout (5 s unless the request names one, at most 60 s), and what a leaving handler held fails with
+`HANDLER_DISCONNECTED`. It registers instances as the hub does: one stream per instance id, a type owned by another
+service refused with `ALREADY_EXISTS`, and its schema catalogue on, so every handled type needs its contract (the
+library declares them). Routing keys are not hashed (a keyed command goes round-robin like any other), and there is no
+access control, no eviction on missed heartbeats and no owner grace period: for those, test against the real hub
+below.
+
+`ControlRequest` and `ControlResponse` are plain structs. A request names the processor and the action
+(`ControlPause`, `ControlResume`, `ControlResetPrepare`, `ControlResetExecute`, `ControlResetFinish`,
+`ControlDeadLetterList`, `ControlDeadLetterRetry`, `ControlDeadLetterRetryAll`, `ControlDeadLetterDiscard`) with the
+fields that action reads (`OperationID`, `Lease`, `Target`, `Aborted`, `Limit`, `LetterID`); an empty `ControlID` is
+given a fresh one. The response's `Result` says which fields are set: `ControlOK` (`Detail`), `ControlRefused`
+(`Refusal`, `Message`), `ControlReset` (`Ranges`, `MarkersDeleted`, `ResetHandlers`), `ControlDeadLetters`
+(`DeadLetters`, `DeadLetterTotal`), `ControlRetried` (`RetryResult`, `Detail`) and `ControlRetriedAll` (`Retried`,
+`Failed`, `Blocked`, `Skipped`). `Control` waits at most 10 s, the hub's control timeout, and fails when the instance
+is not connected, leaves before it answers or does not answer in time; a refusal is an answer.
+
+```go
+paused, err := hub.Control(ctx, "shipping-1", snodratest.ControlRequest{
+	Processor: "shipping", Action: snodratest.ControlPause,
+})
+if err != nil || paused.Result != snodratest.ControlOK {
+	t.Fatalf("the pause: %+v, %v", paused, err)
+}
+```
+
 ## A service against a hub
 
-The library's own scripted hub, `internal/fakehub`, is an internal package: Go does not let another module import it.
-A service does not need it. To test the wiring against a real hub, run the hub image (`snodra/snodra-server`, 0.8 or
+The library's own scripted hub, `internal/fakehub`, is an internal package: Go does not let another module import it,
+and a service does not need it. To test the wiring against a real hub, run the hub image (`snodra/snodra-server`, 0.8 or
 later, see the [Hub quick start](/docs/server/quickstart/)) and point the service at it with `SNODRA_SERVER_ADDRESS`.
 The hub's schema catalogue is on by default: the library declares a contract for every handled type and consumed
 event, a changed schema at the same version is refused with `FAILED_PRECONDITION` (`App.Rejection` has the hub's
@@ -187,7 +270,8 @@ builds each add-on against the core in this checkout.
 
 ## The add-on kits
 
-`snodratest` is the conformance kit for add-ons; it imports only the standard library and the core, so an add-on
+`snodratest` is the conformance kit for add-ons; it imports only the standard library and the core (with the core's
+own gRPC), so an add-on
 depends on the core, never the reverse. An add-on runs the kit from its own test:
 
 ```go
