@@ -113,8 +113,8 @@ message_type!(
   failure is mapped as through the hub. Scatter-gathers, streams and subscriptions always go through the hub, and so
   does a shared query while there is a hub (it gathers the answers of every owner). With the hub turned off
   (`SNODRA_SERVER_ENABLED=false`, `Config::hub_enabled`) a shared query the service handles is answered in-process
-  too; a command or unary query of a type it does not handle fails at once with `NoHandler` (`no handler for type
-  <type>`, not retried), and a scatter-gather, a stream or a subscription, which need a hub, fails at once with
+  too; a command or unary query of a type it does not handle fails at once with `NoHandler` (`No handler registered
+  for '<type>'`, code `NO_HANDLER`, not retried), and a scatter-gather, a stream or a subscription, which need a hub, fails at once with
   `HubUnavailable`. `SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB=true`
   (`Config::hub_always_route_through_hub`, or the builder's `always_route_through_hub(true)`) sends every request
   through the hub, the saga relay's commands included, so a routing key keeps its instance affinity. Together with the
@@ -122,7 +122,8 @@ message_type!(
   error naming both settings, whether they came from code or from the environment. One limit: before `start()`, an
   idempotent command type of this service (`idempotent_command`) is not answered in-process. It goes through the hub
   like another service's command, because its call records are bound by `start()`; with no hub yet it fails as never
-  sent with `HubUnavailable` at its deadline, and its handler does not run.
+  sent with `HubUnavailable`, and its handler does not run: at its deadline while a hub is awaited, at once with the
+  hub turned off (unless a retry policy retries it until its budget).
 - **Unit replies** travel as `{}`; an `Option::None` reply stays `null`.
 - **Consumer** (one per [event processor](#event-processors)): one record at a time; marker
   inserted first (a duplicate id never reaches the handler), handlers run, commit, then the offset.
