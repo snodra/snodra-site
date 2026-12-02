@@ -195,8 +195,9 @@ no stream and registers nowhere. A `Send` or a `Query` of a type it handles itse
 answered in-process as above; any other request fails with `ErrNeverSent`, and so do `Gather`, `Stream` and
 `Subscribe`. Its events, processors, sagas and external sources run on its stores as with a hub, and a saga command
 that none of its handlers takes fails at once with the permanent reason `NO_HANDLER`. `App.Ready` never reports ready
-(there is no hub to acknowledge the registration), and `AlwaysRouteThroughHub` has no effect without a hub: the
-service knows only its own handlers, whatever that setting.
+(there is no hub to acknowledge the registration). `snodra.New` refuses `HubDisabled` together with
+`AlwaysRouteThroughHub(true)` (`SNODRA_SERVER_ENABLED=false` with `SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB=true`, from
+options or from the environment): the service does not start, and the error names both settings.
 
 ### Retries
 
