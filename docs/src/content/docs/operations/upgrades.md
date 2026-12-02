@@ -35,7 +35,7 @@ Server 0.7.0 keeps a [schema catalogue](/docs/server/catalog/) by default and th
 no contracts. Every official library declares them: Kotlin from 0.8.0, Rust and Python from 0.10.0 and Go from 0.9.0.
 Each also runs cleanly on a catalogue-on hub from Kotlin 0.10.0, Rust 0.12.0, Python 0.12.1 and Go 0.12.1 (earlier ones
 that declare contracts work, but a request for a version nobody serves loses the list of live versions in its error); the
-latest releases are Kotlin 0.11.0, Rust 0.12.0, Python 0.16.0 and Go 0.12.1. The event browser declares contracts from 0.3.4 and the conformance runner from v0.5.0.
+latest releases are Kotlin 0.11.1, Rust 0.12.0, Python 0.16.0 and Go 0.12.1. The event browser declares contracts from 0.3.4 and the conformance runner from v0.5.0.
 
 To upgrade the hub to 0.7 or later:
 

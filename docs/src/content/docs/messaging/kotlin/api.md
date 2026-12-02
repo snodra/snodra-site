@@ -558,7 +558,8 @@ class PaymentSaga {
 - The class needs a no-argument constructor and is found by scanning the application's packages (the packages of your
   `@SpringBootApplication` class). It is not a Spring bean. Put it in the service's own package, not in a library.
 - `@SagaEventHandler(associationProperty = "orderId")` looks the event's `orderId` up as the association `orderId = <value>` among
-  the live instances; every match handles the event. `keyName` renames the association, `associationHeader` routes by a message
+  the live instances; every match handles the event, oldest first (by creation time, then by saga id), so the matches run in
+  that order. `keyName` renames the association, `associationHeader` routes by a message
   header instead, `payloadType` narrows a handler declared on a supertype.
 - `@StartSaga` creates an instance when no live instance matched the event; with `forceNew = true` it always does. At most one live
   instance exists per start association otherwise.
