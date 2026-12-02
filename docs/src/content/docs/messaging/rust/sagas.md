@@ -71,9 +71,9 @@ app.ingress().accept("printer-banner", &n.delivery_id, &BannerPrinted { job_id: 
 ```
 
 **The definition.** `start_on::<E>(key, value, handler)` may start an instance (at most one live instance per start
-`key = value`); `start_new_on` always starts one; `on` runs on the live instances associated with `key = value`, oldest first (created, then
-id); the
-`*_header` forms (`start_on_header`, `start_new_on_header`, `on_header`) read the value from a message header; `.ending()`
+`key = value`); `start_new_on` always starts one; `on` runs on the live instances associated with `key = value`, oldest
+first (created, then id); the `*_header` forms (`start_on_header`, `start_new_on_header`, `on_header`) read the value from
+a message header; `.ending()`
 marks the handler just added (event or deadline) as ending the saga; `on_deadline::<P>(name, handler)` gets the payload as
 `Option<P>` (take `IgnoredAny` when there is none or it is ignored: `()` reads only `null`); `on_command_failed(handler)` gets
 the `SagaCommandFailed` of a command the instance sent. Handlers of one event type run **in registration order**. `start()`
