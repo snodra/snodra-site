@@ -894,7 +894,7 @@ and a cancelled or shut-down retry rolls back and records nothing.
 
 Every instance runs the relay (unless `sagas_enabled` is off). It polls every 500 ms (`saga_relay_poll_interval`): it
 reads the sagas with a pending entry, starts a task per saga (at most 100 per pass), and claims a saga's dispatch lease
-for 30 seconds (`saga_relay_lease`). One saga's entries go strictly in `seq`
+for 60 seconds (`saga_relay_lease`). One saga's entries go strictly in `seq`
 order under the lease; a slow send holds only its own saga, not the polling pass.
 
 - **An event entry** is appended to the ordinary outbox and marked sent in one transaction, with a fresh event id, the

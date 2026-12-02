@@ -88,7 +88,7 @@ record is delivered again.
 | `SNODRA_SAGAS_ENABLED` | `sagas_enabled` | true | runs the sagas, their dispatch relay and the deadline scheduler; `false` leaves a registered saga unrun, and it then needs no store |
 | `SNODRA_SAGAS_MAX_ATTEMPTS` | `saga_max_attempts` | 5 | attempts of one (event, saga type) in all, for version conflicts, start-key duplicates and handler failures, before the event is parked in `saga_failures` (at least 1); a failing handler is tried twice at most, 50 ms apart |
 | `SNODRA_SAGAS_RELAY_POLL_INTERVAL_MS` | `saga_relay_poll_interval` | 0.5 (500 ms) | how often the dispatch relay looks for sagas with a due entry (at least 1 ms) |
-| `SNODRA_SAGAS_RELAY_LEASE_MS` | `saga_relay_lease` | 30.0 (30000 ms) | how long one relay holds a saga's `seq` order before another instance may take it over (at least 1 ms) |
+| `SNODRA_SAGAS_RELAY_LEASE_MS` | `saga_relay_lease` | 60.0 (60000 ms) | how long one relay holds a saga's `seq` order before another instance may take it over (at least 1 ms); it is not renewed during a send, so it should not be shorter than `saga_relay_send_timeout` |
 | `SNODRA_SAGAS_RELAY_MAX_ATTEMPTS` | `saga_relay_max_attempts` | 10 | sends of one command in all before `EXHAUSTED`, and deliveries of one `SagaCommandFailed` before it is logged and dropped (at least 1) |
 | `SNODRA_SAGAS_RELAY_INITIAL_BACKOFF_MS`, `SNODRA_SAGAS_RELAY_MAX_BACKOFF_MS` | `saga_relay_initial_backoff`, `saga_relay_max_backoff` | 1.0, 300.0 (1000 ms, 300000 ms) | the wait before a command's second attempt, doubling per attempt up to the cap, jittered by ±20 %; 0 is allowed for both |
 | `SNODRA_SAGAS_RELAY_SEND_TIMEOUT_MS` | `saga_relay_send_timeout` | 60.0 (60000 ms) | the longest one send is waited for; a send that ignores cancellation is abandoned and retried as a transient failure (at least 1 ms) |
@@ -186,7 +186,7 @@ the same retentions. A printed `SqlConfig` or `MongoConfig` shows of its connect
 | `SNODRA_RABBITMQ_LOAD_BALANCER` | false | `load_balancer`: the hosts are a load balancer; a connection to a stream's leader is opened through them until it lands on that node, as the broker advertises it (at most 32 connections) |
 | `SNODRA_RABBITMQ_OFFSET_STORE_MESSAGES`, `SNODRA_RABBITMQ_OFFSET_STORE_INTERVAL_MS` | 10000, 5000 | `offset_store_messages`, `offset_store_interval`: store a position after so many acknowledgements, or this often, whichever comes first (each at least 1) |
 | `SNODRA_RABBITMQ_CONFIRM_TIMEOUT_MS` | 30000 | `confirm_timeout`: the longest a publish waits for the broker's confirm (at least 1) |
-| `SNODRA_RABBITMQ_MANAGEMENT_URL` | none | the management API's root (`http://rabbitmq:15672`, no credentials in it); setting it declares `replay`, and `RabbitMQEventStore` checks the API once at startup |
+| `SNODRA_RABBITMQ_MANAGEMENT_URL` | none | the management API's root (`http://rabbitmq:15672`); a URL carrying credentials is refused, and the refusal never quotes it; setting it declares `replay`, and `RabbitMQEventStore` checks the API once at startup |
 | `SNODRA_RABBITMQ_MANAGEMENT_USERNAME`, `SNODRA_RABBITMQ_MANAGEMENT_PASSWORD` | the stream user's | `management_username`, `management_password`: the management API's own login |
 | `SNODRA_RABBITMQ_MANAGEMENT_PASSWORD_FILE` | none | `management_password_file`: a file holding the management password, which wins; read once, only with the URL |
 | `SNODRA_RABBITMQ_MANAGEMENT_CA_FILE` | the system roots | `management_ca_file`: the PEM CA an `https://` management API is verified against; read only with the URL |

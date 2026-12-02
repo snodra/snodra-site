@@ -97,7 +97,7 @@ Python, through `RabbitMQConfig.from_env` and `RabbitMQConfig`:
 | `SNODRA_RABBITMQ_TLS` | `false` | TLS to every node, TLS 1.2 or later, verified against the CA file; TLS without a CA is refused |
 | `SNODRA_RABBITMQ_TLS_CA_FILE` | none | PEM CA certificates the nodes are verified against (`tls_ca_file`); not read without TLS |
 | `SNODRA_RABBITMQ_LOAD_BALANCER` | `false` | The hosts are a load balancer; connect through them until the needed node answers (at most 32 connections) |
-| `SNODRA_RABBITMQ_MANAGEMENT_URL` | none | The management API's root (`http://rabbitmq:15672`, no credentials in it); declares `replay` |
+| `SNODRA_RABBITMQ_MANAGEMENT_URL` | none | The management API's root (`http://rabbitmq:15672`); a URL carrying credentials is refused without being echoed; declares `replay` |
 | `SNODRA_RABBITMQ_MANAGEMENT_USERNAME` / `_PASSWORD` / `_PASSWORD_FILE` / `_CA_FILE` | the stream user's | The management API's own login, a file holding its password (which wins), and its CA; read only with the URL |
 | `RabbitMQConfig.management_timeout` | 5s | The longest one management API request waits |
 | `SNODRA_RABBITMQ_CONFIRM_TIMEOUT_MS` | 30000 | The longest a publish waits for the broker's confirm (`confirm_timeout`); at least 1 |
