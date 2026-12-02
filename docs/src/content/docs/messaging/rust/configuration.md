@@ -89,8 +89,8 @@ later: the hub's `SNODRA_SERVER_CATALOG=off` is for libraries that declare none,
 ([Contracts and versions](/docs/messaging/rust/api/#contracts-and-versions)).
 
 - `HubConnection::last_rejection()` holds the hub's message (until a stream registers, which clears
-  it); `await_hub` / `await_all_hubs` keep returning `false` while the hub refuses, as for the
-  other rejections.
+  it); `await_hub` keeps returning `false` while the hub refuses, and `await_registered` fails at once
+  with `HubRegistrationRejected`, as for the other rejections.
 - The reconnect waits the **backoff cap** (`reconnect_backoff_max`, 80-100 % of it), not the floor:
   no tight loop against a hub that will keep saying no.
 - The log line `hub rejected the registration` is at `error` once per distinct (code, message),

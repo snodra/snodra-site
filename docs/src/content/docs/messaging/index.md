@@ -75,7 +75,7 @@ queryBus.scatterGatherFlow(SearchEverything("legs")).collect { part -> render(pa
 ```rust
 // Sender::scatter_gather(&q, ScatterOptions) -> Result<ScatterResult<Q::Reply>, MessagingError>
 let result = app.queries().scatter_gather(&SearchEverything { text }, ScatterOptions {
-    timeout: Some(Duration::from_secs(2)), max_results: 0, priority: None,
+    timeout: Some(Duration::from_secs(2)), max_results: 0, priority: None, retry: None,
 }).await?;
 // Sender::scatter_gather_stream(&q, ScatterOptions) -> impl Stream<Item = Result<ScatterPart<Q::Reply>, MessagingError>>
 let mut parts = app.queries().scatter_gather_stream(&SearchEverything { text }, ScatterOptions::default());
@@ -83,7 +83,7 @@ let mut parts = app.queries().scatter_gather_stream(&SearchEverything { text }, 
 
 | | Kotlin | Rust |
 |---|---|---|
-| Options | `ScatterOptions(timeout: Duration? = null, maxResults: Int = 0, priority: Int? = null, retry: RetryPolicy? = null)` | `ScatterOptions { timeout: Option<Duration>, max_results: u32, priority: Option<i32> }` (`Default`) |
+| Options | `ScatterOptions(timeout: Duration? = null, maxResults: Int = 0, priority: Int? = null, retry: RetryPolicy? = null)` | `ScatterOptions { timeout: Option<Duration>, max_results: u32, priority: Option<i32>, retry: Option<RetryPolicy> }` (`Default`) |
 | Result | `ScatterResult<R>(parts, failed: Int, timedOut: Int)`, plus `results` (the successful values) | `ScatterResult<R> { parts: Vec<ScatterPart<R>>, failed: u32, timed_out: u32 }` |
 | Part | `ScatterPart<R>(service, instance, result: R?, error: RemoteHandlerException?)` | `ScatterPart<R> { service, instance, outcome: Result<R, RemoteError> }` |
 | Part failure | `RemoteHandlerException.code`: the hub's code (`HANDLER_ERROR`, `HANDLER_DISCONNECTED`, `RESOURCE_EXHAUSTED`, ...) | `RemoteError { code, message, details }`; `into_error(type)` gives the unary error |
@@ -119,8 +119,8 @@ let mut parts = app.queries().scatter_gather_stream(&SearchEverything { text }, 
 **Retry.** The query rules of Send options, priority and retry
 apply to the whole gather (`HubUnavailable`, `NoHandler`, `HandlerBusy`, `HandlerDisconnected`,
 `Timeout`, `HubConnectionLost`), within one budget. A retry is a new gather with a fresh id,
-collected from scratch: the result holds only its own parts. Kotlin takes the configured policy or
-`ScatterOptions.retry`; Rust takes `Config.hub_retry` (no per-call policy on `ScatterOptions`).
+collected from scratch: the result holds only its own parts. Kotlin and Rust take
+`ScatterOptions.retry`, else the configured policy.
 
 **Consistency rule.** Every registrant of a type, in every service, must declare it the same way.
 A type registered exclusive by one registrant and shared by another (even within one service, on
@@ -194,14 +194,14 @@ queryBus.stream(ExportWorkouts(ownerId), StreamOptions(initialCredit = 32, timeo
 ```rust
 // Sender::stream(&q, StreamOptions) -> Result<BoxStream<'_, Result<Q::Item, MessagingError>>, MessagingError>
 let mut rows = app.queries().stream(&ExportWorkouts { owner_id }, StreamOptions {
-    timeout: Some(Duration::from_secs(30)), max_results: 0, priority: None, initial_credit: 32,
+    timeout: Some(Duration::from_secs(30)), max_results: 0, priority: None, initial_credit: 32, retry: None,
 }).await?;                                        // returns once the first item (or the end) is in
 while let Some(row) = rows.next().await { writer.write(row?); }
 ```
 
 | | Kotlin | Rust |
 |---|---|---|
-| Options | `StreamOptions(timeout: Duration? = null, maxResults: Int = 0, priority: Int? = null, initialCredit: Int = 64, retry: RetryPolicy? = null)` (`maxResults >= 0`, `initialCredit >= 1`) | `StreamOptions { timeout: Option<Duration>, max_results: u32, priority: Option<i32>, initial_credit: u32 }` (`Default`: `initial_credit` 64; 0 reads as 64) |
+| Options | `StreamOptions(timeout: Duration? = null, maxResults: Int = 0, priority: Int? = null, initialCredit: Int = 64, retry: RetryPolicy? = null)` (`maxResults >= 0`, `initialCredit >= 1`) | `StreamOptions { timeout: Option<Duration>, max_results: u32, priority: Option<i32>, initial_credit: u32, retry: Option<RetryPolicy> }` (`Default`: `initial_credit` 64; 0 reads as 64) |
 | Result | `Flow<R>`: cold and unbuffered, one request per collection, the next part is read only after the collector consumed the previous one; completes when the handler's flow does | `BoxStream<'_, Result<Q::Item, MessagingError>>`: the open awaits the first item or the end, so everything before that is the call's error; an end with an error is the stream's last item |
 | A part that does not decode | `InvalidMessageException` fails the flow, the stream is cancelled | `Serialization`, the handler is cancelled (items use the unary reply codec) |
 
@@ -295,9 +295,8 @@ within one budget; a retried stream is a new request with a fresh id (with sever
 round-robin to another live one), so no part is ever emitted twice. Every attempt sends the
 chosen idle timeout as `timeout_ms` (a unary retry sends the remaining budget; a stream's timeout
 is an idle timeout, not a deadline): the budget bounds only the wait for a hub and the retries. After the first part nothing
-is retried: the flow throws, a broken hub stream as `HubConnectionLost`. Kotlin takes the configured
-policy or `StreamOptions.retry`; Rust takes `Config.hub_retry` (no per-call policy on
-`StreamOptions`).
+is retried: the flow throws, a broken hub stream as `HubConnectionLost`. Kotlin and Rust take
+`StreamOptions.retry`, else the configured policy.
 
 **Shared rules (Kotlin and Rust).**
 
@@ -450,7 +449,7 @@ result.updates.collect { change -> render(change) }   // completes when the hand
 ```rust
 // Sender::subscribe(self: &Arc<Self>, &q, SubscriptionOptions) -> Result<Subscription<Q>, MessagingError>
 let sub = app.sender().subscribe(&WatchAccount { account_id }, SubscriptionOptions {
-    timeout: Some(Duration::from_secs(5)), max_results: 0, priority: None, initial_credit: 32,
+    timeout: Some(Duration::from_secs(5)), max_results: 0, priority: None, initial_credit: 32, retry: None,
 }).await?;                                      // returns once the initial result is in
 render(&sub.initial);
 let mut updates = sub.updates;                  // BoxStream<'static, Result<Q::Update, MessagingError>>
@@ -459,7 +458,7 @@ while let Some(change) = updates.next().await { render(&change?); }
 
 | | Kotlin | Rust |
 |---|---|---|
-| Options | `SubscriptionOptions(timeout: Duration? = null, maxResults: Int = 0, priority: Int? = null, initialCredit: Int = 64, retry: RetryPolicy? = null)` (`maxResults >= 0`, `initialCredit >= 1`) | `SubscriptionOptions { timeout: Option<Duration>, max_results: u32, priority: Option<i32>, initial_credit: u32 }` (`Default`: `initial_credit` 64; 0 reads as 64; retry: `Config.hub_retry`) |
+| Options | `SubscriptionOptions(timeout: Duration? = null, maxResults: Int = 0, priority: Int? = null, initialCredit: Int = 64, retry: RetryPolicy? = null)` (`maxResults >= 0`, `initialCredit >= 1`) | `SubscriptionOptions { timeout: Option<Duration>, max_results: u32, priority: Option<i32>, initial_credit: u32, retry: Option<RetryPolicy> }` (`Default`: `initial_credit` 64; 0 reads as 64) |
 | Result | `SubscriptionResult(initial: I, updates: Flow<U>)` with `cancel()`; `updates` is hot (fed from the open on) and can be collected once | `Subscription<Q> { initial: Q::Initial, updates: BoxStream<'static, Result<Q::Update, MessagingError>> }` with `cancel(self)`; owned, no borrowed variant (`app.sender()` is the `Arc`) |
 | An update that does not decode | `InvalidMessageException` fails the flow; the subscription is cancelled | `Serialization` as the last item; the subscription is cancelled |
 | An initial result that does not decode | `subscribe` fails with `InvalidMessageException` and cancels | `subscribe` fails with `Serialization` and cancels |
@@ -548,7 +547,7 @@ not); a retry is a new subscription with a fresh id (with several hubs, round-ro
 one), so no update is ever delivered twice. As for a unary query the
 timeout is a **budget**: each attempt sends what is left of it. After the initial result nothing is
 retried and nothing resubscribes: the caller resubscribes (and gets a fresh initial result).
-Kotlin takes the configured policy or `SubscriptionOptions.retry`; Rust takes `Config.hub_retry`.
+Kotlin and Rust take `SubscriptionOptions.retry`, else the configured policy.
 
 **Limits.** `snodra.messaging.hub.max-subscriptions` / `SNODRA_SERVER_MAX_SUBSCRIPTIONS` (1024, the
 hub's per-instance default) bounds the subscriptions one instance serves over every hub; beyond it
@@ -1399,7 +1398,7 @@ Reference: `proto/hub.proto` (in the server repository), hub internals in
 | `TIMEOUT` | hub or client | `MessageTimeoutException` | Commands: check idempotency before retrying; queries: retry |
 | `HANDLER_DISCONNECTED` | hub | `HandlerDisconnectedException` | Same as timeout |
 | `HANDLER_ERROR` | handler | `RemoteHandlerException` | Application decides |
-| `UNAUTHENTICATED` | handler; hub (a request after the token left the ACL: `Error`; a `Register` with no or an unknown token: closed stream) | `UnauthenticatedException`; on a closed stream a registration rejection (`HubRegistrationRejectedException` from `awaitRegistered`, Rust `await_hub` false) | Do not retry; no identity, or the user's token is invalid or expired, or fix the service's hub token |
+| `UNAUTHENTICATED` | handler; hub (a request after the token left the ACL: `Error`; a `Register` with no or an unknown token: closed stream) | `UnauthenticatedException`; on a closed stream a registration rejection (`HubRegistrationRejectedException` from `awaitRegistered`, Rust `HubRegistrationRejected` from `await_registered`) | Do not retry; no identity, or the user's token is invalid or expired, or fix the service's hub token |
 | `PERMISSION_DENIED` | handler; hub (a request outside the token's `send`: `Error`; a `Register` for a service name or handled type the token does not grant: closed stream) | `AccessDeniedException` / `MessagingError::AccessDenied`; on a closed stream a registration rejection | Do not retry; the caller lacks the role or ownership the handler requires, or the ACL does not list the type (fix the ACL's `send` / `handle`) |
 | `INVALID_REQUEST` | handler (a bad payload, or the wrong mode for its handler: a unary query to a streaming or subscription handler, a stream to a unary one), or hub for malformed/duplicate requests and a stream part without credit | `InvalidMessageException` / `MessagingError::InvalidMessage` | Do not retry; contract mismatch, check api module versions (or the call: `send` vs `stream`) |
 | (no code: request never written) | client | `HubUnavailableException` / `MessagingError::HubUnavailable` | Retry; the handler never saw it |

@@ -80,7 +80,10 @@ message_type!(
   a stream's outbound queue and that stream broke before the answer, so the outcome is unknown (treat
   it like `Timeout`). An unknown code reads as `RemoteHandler`. A handler's
   `Err` becomes `HANDLER_ERROR` unless it is `Unauthenticated`/`AccessDenied`/`InvalidMessage`; a panic
-  becomes `HANDLER_ERROR "handler panicked"`, never a dropped stream.
+  becomes `HANDLER_ERROR "handler panicked"`, never a dropped stream. A handler refuses with a plain message
+  through `MessagingError::handler_failed("the order is already shipped")`: the caller reads `HANDLER_ERROR` with
+  exactly that message (no type prefix) and details `[]` (an empty JSON list), as `RemoteHandler` whose text is the
+  message.
 - **Version headers.** Every request carries `snodra-schema-version` (the `VERSION` of the request type) and
   `snodra-response-schema-version` (the version of the answer the call expects: the reply type of `send_command` and
   `send_query`, the item type of `stream`, the initial type of `subscribe`; a reply that is a message type, also
@@ -94,7 +97,11 @@ message_type!(
   from one function (`snodra_messaging::schema::response_version`), so they never disagree.
 - **Guards**: an anonymous caller is refused with `UNAUTHENTICATED` before the payload is decoded; the guard's rule
   runs once the payload is decoded, so a caller it refuses gets `PERMISSION_DENIED` and a payload that does not
-  decode is `INVALID_REQUEST` for any authenticated caller, also one with the wrong role. A guard
+  decode is `INVALID_REQUEST` for any authenticated caller, also one with the wrong role; the handler does not run.
+  `Guard::role`, `any_role`, `authenticated` and `custom(|identity, ctx| ...)` read the caller;
+  `Guard::message::<T>(|identity, ctx, message: &T| ...)` reads the decoded message too (only the owner of an order may
+  cancel it), and registering it for another type than `T` panics. A rule that panics refuses the caller
+  (`PERMISSION_DENIED`). `Guard::check_message(identity, ctx, &message)` applies a guard by hand. A guard
   needs a JWKS: `start()` fails, naming every guarded type, when a type has a guard (`requires`) and
   `Config::jwks_url` is unset.
 - **Local dispatch.** A command, or a unary query of a type not registered as shared, that this instance handles
@@ -135,12 +142,19 @@ message_type!(
   once, stops the saga relay, the deadline scheduler and the sampler, drains in-flight handlers (5 s bound), closes
   every hub stream (at most 2 s each for the hub to finish its side), fails this instance's outgoing requests still
   in flight with `HubConnectionLost`, stops the publisher and the consumer.
-- **Start** does not wait for the hub. `await_hub(timeout)` tells you when the registration was
+- **Start** does not wait for the hub. `await_hub(timeout) -> bool` tells you when the registration was
   confirmed by at least one hub (requests can then be sent; before that a request waits for a hub
-  until its deadline and then fails with `HubUnavailable`, except those answered in-process); `await_all_hubs(timeout)` waits until every hub confirmed it (with
+  until its deadline and then fails with `HubUnavailable`, except those answered in-process).
+  `await_registered(timeout) -> Result<bool, MessagingError>` waits until every hub confirmed it (with
   `dns:///`: every address of the latest resolution; a second target of a hub already reached does
-  not count). `app.hub_ids()` lists the hubs registered on now. snodra-messaging (Kotlin) differs
-  here: its `HubConnections.awaitRegistered` waits for every hub, like `await_all_hubs`.
+  not count): `Ok(true)`, or `Ok(false)` when the timeout passes first (and at once with the hub turned off). A hub
+  that refuses the registration, or an access token that cannot be had for it, ends the wait at once with
+  `Err(HubRegistrationRejected)`, whatever the other hubs do: `hub <target> rejected the registration of <service>
+  (<instance>): <CODE> (<hub's message>)` or `no access token for <service> (<instance>), not connecting to
+  <target>: <reason>`. `app.hub_ids()` lists the hubs registered on now.
+- **Handlers in flight.** `handlers_in_flight()` counts the requests from the hubs being handled now (or waiting for
+  a handler permit; requests answered in-process are not counted), as `snodra.hub.client.handlers.in.flight` does;
+  `await_handlers_idle(timeout) -> bool` is true once there is none, false if the timeout passes first.
 - **Handshake**: `Register` carries `client_version = snodra-messaging-rs/<version>`. The hub answers
   every `Register` with a `RegisterAck` (before it echoes the heartbeat that follows), which
   completes the handshake: the client then heartbeats at the announced interval (3 s; the hub
@@ -290,6 +304,7 @@ let result: ScatterResult<Hits> = app.queries().scatter_gather(&Search { term },
     timeout: Some(Duration::from_secs(2)), // the whole gather; else Config.hub_request_timeout, else the hub's
     max_results: 0,                        // end after this many successful parts (0: all targets)
     priority: None,                        // else SNODRA_SERVER_PRIORITIES for the type, else 0
+    retry: None,                           // else Config.hub_retry; Some(RetryPolicy::NONE): no retry
 }).await?;
 for ScatterPart { service, instance, outcome } in result.parts { /* arrival order */ }
 let (failed, timed_out) = (result.failed, result.timed_out);
@@ -305,7 +320,7 @@ while let Some(part) = parts.next().await { let part = part?; /* ... */ }
 | Registered types | `HandlerRegistry::query_types()` (every query, exclusive and shared), `exclusive_query_types()`, `shared_query_types()`; `registered_types() -> RegisteredTypes { commands, queries (exclusive), shared_queries }` is what the `Register` announces |
 | Gather | `Sender::scatter_gather<Q: Query>(&self, &Q, ScatterOptions) -> Result<ScatterResult<Q::Reply>, MessagingError>` |
 | Stream | `Sender::scatter_gather_stream<Q: Query>(&self, &Q, ScatterOptions) -> impl Stream<Item = Result<ScatterPart<Q::Reply>, MessagingError>>` |
-| Options | `ScatterOptions { timeout: Option<Duration>, max_results: u32, priority: Option<i32> }` (`Default`) |
+| Options | `ScatterOptions { timeout: Option<Duration>, max_results: u32, priority: Option<i32>, retry: Option<RetryPolicy> }` (`Default`) |
 | Result | `ScatterResult<R> { parts: Vec<ScatterPart<R>>, failed: u32, timed_out: u32 }` |
 | Part | `ScatterPart<R> { service: String, instance: String, outcome: Result<R, RemoteError> }` |
 | Part failure | `RemoteError { code: ErrorCode, message: String, details: Vec<u8> }`, `into_error(type)` gives the unary error |
@@ -332,7 +347,7 @@ while let Some(part) = parts.next().await { let part = part?; /* ... */ }
   dropped, none is retried on its own); one never written moves to the next hub like a unary
   request. The local guard (the hub's bound plus 1 s) covers the whole gather (`Timeout`).
   Parts and ends of unknown requests are ignored, and dropping the stream abandons the gather.
-- **Retry.** `Config.hub_retry` applies to the whole gather for the same errors as a unary query
+- **Retry.** `ScatterOptions.retry` (else `Config.hub_retry`) applies to the whole gather for the same errors as a unary query
   (`HubUnavailable`, `NoHandler`, `HandlerBusy`, `HandlerDisconnected`, `Timeout`,
   `HubConnectionLost`): a retry is a new gather with a fresh id, collected from scratch, within the
   same budget. The stream retries only until its first part; after that an error ends it.
@@ -367,6 +382,7 @@ let mut rows = app.queries().stream(&Export { since }, StreamOptions {
     max_results: 0,        // end after this many items (the hub cancels the handler); 0: no limit
     priority: None,        // else SNODRA_SERVER_PRIORITIES for the type, else 0
     initial_credit: 64,    // the credit window; half of it is refilled every time half was consumed
+    retry: None,           // else Config.hub_retry; only until the first item
 }).await?;
 while let Some(row) = rows.next().await { let row = row?; /* in the handler's order */ }
 
@@ -383,7 +399,7 @@ tokio::spawn(async move { rows.try_for_each(|row| async { Ok(()) }).await });
 | Registered types | `HandlerRegistry::streaming_query_types()` (exclusive and shared); `registered_types() -> RegisteredTypes { commands, queries, shared_queries, streaming_queries }`: `streaming_queries` are the exclusive streaming types, announced in `Register.query_types` with `queries`; a shared streaming type is in `shared_queries` like any shared query (the hub does not tell a streaming type from a unary one: the mode is the sender's choice) |
 | Stream | `Sender::stream<Q: StreamingQuery>(&self, &Q, StreamOptions) -> Result<BoxStream<'_, Result<Q::Item, MessagingError>>, MessagingError>` (`async`): the stream borrows the sender |
 | Owned stream | `Sender::stream_owned<Q: StreamingQuery>(self: &Arc<Self>, &Q, StreamOptions) -> Result<BoxStream<'static, Result<Q::Item, MessagingError>>, MessagingError>` (`async`): the stream holds a clone of the `Arc<Sender>`, so it can be returned or moved into a task; `SnodraMessaging::sender()` (and the builder's `sender()`) is that `Arc`. Same behaviour otherwise |
-| Options | `StreamOptions { timeout: Option<Duration>, max_results: u32, priority: Option<i32>, initial_credit: u32 }` (`Default`: `initial_credit` 64, `hub::DEFAULT_CREDIT`; 0 reads as 64) |
+| Options | `StreamOptions { timeout: Option<Duration>, max_results: u32, priority: Option<i32>, initial_credit: u32, retry: Option<RetryPolicy> }` (`Default`: `initial_credit` 64, `hub::DEFAULT_CREDIT`; 0 reads as 64; `retry` `None`: `Config.hub_retry`) |
 | Errors | `MessagingError::NoHandler`, `InvalidMessage`, `Timeout`, `RemoteHandler`, `HandlerDisconnected`, `HandlerBusy`, `Cancelled` (the hub's max stream duration), `HubUnavailable`, `HubConnectionLost`, `Serialization` |
 
 - **One handler, one instance.** A stream goes to one hub (unkeyed round-robin), which picks one
@@ -443,7 +459,7 @@ tokio::spawn(async move { rows.try_for_each(|row| async { Ok(()) }).await });
   stream (a race, a lost `Flow` or `Cancel`) cannot leak the handler task. The handler
   permit (`max_concurrent_handlers`, and the hub's) is held for the whole stream and released on
   every ending path.
-- **Retry.** `Config.hub_retry` applies until the first item, for the same errors as a unary query
+- **Retry.** `StreamOptions.retry` (else `Config.hub_retry`) applies until the first item, for the same errors as a unary query
   (`HubUnavailable`, `NoHandler`, `HandlerBusy`, `HandlerDisconnected`, `Timeout`,
   `HubConnectionLost`): a retry is a new stream with a fresh id; a hub stream lost while the
   request still sat in its outbound buffer moves to the next hub with the same id, as a unary
@@ -490,6 +506,7 @@ let sub = app.sender().subscribe(&Prices { symbol: "ACME".into() }, Subscription
     max_results: 0,       // end after this many updates (the initial result does not count); 0: no limit
     priority: None,       // the initial request's; else SNODRA_SERVER_PRIORITIES for the type, else 0
     initial_credit: 64,   // the credit window; half of it is refilled every time half was consumed
+    retry: None,          // else Config.hub_retry; only until the initial result
 }).await?;
 println!("{}", sub.initial.price);
 let mut updates = sub.updates;                      // hot: fed by the hub from the open on
@@ -505,7 +522,7 @@ while let Some(update) = updates.next().await { let tick = update?; /* in the hu
 | Emitter | `QueryUpdateEmitter` (`Clone`): `emit<Q: SubscriptionQuery>(&self, filter: impl Fn(&Q) -> bool, update: &Q::Update)`, `complete<Q>(&self, filter)`, `complete_exceptionally<Q>(&self, filter, error: &MessagingError)`. From `SnodraMessagingBuilder::emitter()` (to capture in handlers and in the code that changes the data) or `SnodraMessaging::emitter()`; also `open_subscriptions()` |
 | Subscribe | `Sender::subscribe<Q: SubscriptionQuery>(self: &Arc<Self>, &Q, SubscriptionOptions) -> Result<Subscription<Q>, MessagingError>` (`async`): owned, like `stream_owned` (`app.sender()` is the `Arc`); there is no borrowed variant |
 | Result | `Subscription<Q> { initial: Q::Initial, updates: BoxStream<'static, Result<Q::Update, MessagingError>> }` with `cancel(self)` |
-| Options | `SubscriptionOptions { timeout: Option<Duration>, max_results: u32, priority: Option<i32>, initial_credit: u32 }` (`Default`: `initial_credit` 64, `hub::DEFAULT_CREDIT`; 0 reads as 64; retry: `Config.hub_retry`) |
+| Options | `SubscriptionOptions { timeout: Option<Duration>, max_results: u32, priority: Option<i32>, initial_credit: u32, retry: Option<RetryPolicy> }` (`Default`: `initial_credit` 64, `hub::DEFAULT_CREDIT`; 0 reads as 64; `retry` `None`: `Config.hub_retry`) |
 | Handler limit | `Config.hub_max_subscriptions` (`SNODRA_SERVER_MAX_SUBSCRIPTIONS`, 1024; `Dispatcher::max_subscriptions` when wired by hand) |
 | Errors | `MessagingError::NoHandler`, `InvalidMessage`, `Timeout`, `RemoteHandler`, `HandlerDisconnected`, `HandlerBusy`, `Cancelled` (the hub's max duration), `HubUnavailable`, `HubConnectionLost`, `Serialization` |
 
@@ -586,7 +603,7 @@ while let Some(update) = updates.next().await { let tick = update?; /* in the hu
   buffer, the hub's limits) and every subscription that arrived on a hub stream that was lost
   (the hub forgot it with the session). A shutdown (`SnodraMessaging::shutdown`) completes the
   subscriptions served here with a clean `ReplyEnd`, best effort and bounded to 2 s.
-- **Retry.** `Config.hub_retry` applies until the initial result, for the same errors as a unary
+- **Retry.** `SubscriptionOptions.retry` (else `Config.hub_retry`) applies until the initial result, for the same errors as a unary
   query (`HubUnavailable`, `NoHandler`, `HandlerBusy`, `HandlerDisconnected`, `Timeout`,
   `HubConnectionLost`): a retry is a new subscription with a fresh id; the timeout bounds the
   initial request like a unary one, so each attempt sends what is left of the call's budget. A
