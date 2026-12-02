@@ -851,10 +851,15 @@ creates one; the new instance then runs every handler of that event whose associ
 
 ### Stage 2
 
-The saga stage runs in the `default` processor **after** stage 1 committed, and also when stage 1 exhausted its
-attempts, before the record is acknowledged. A record inside an open replay range is skipped: a replay never runs a
+The saga stage runs in the `default` processor in every attempt of a record, **after** stage 1, also when stage 1
+failed, before the record is acknowledged. A record inside an open replay range is skipped: a replay never runs a
 saga again. A record parked `SEQUENCED` behind an earlier dead letter runs the saga stage before it is parked, in the
 reference order (duplicate check, stage 2, park).
+
+A record whose saga stage keeps failing (the message store is down, say) is tried for the consumer's attempts
+(`consumer_max_attempts`, 5, one second apart), then logged at error and acknowledged, counted `failed`: it never
+becomes a dead letter, as stage 1 is done or had nothing to do and a letter would have nothing to retry. A record that
+only sagas handle follows the same attempts; a `SEQUENCED` record's saga stage too, after which it is parked anyway.
 
 Per (event, saga type), one message-store transaction:
 
@@ -893,13 +898,18 @@ and a cancelled or shut-down retry rolls back and records nothing.
 ### The dispatch relay
 
 Every instance runs the relay (unless `sagas_enabled` is off). It polls every 500 ms (`saga_relay_poll_interval`): it
-reads the sagas with a pending entry, starts a task per saga (at most 100 per pass), and claims a saga's dispatch lease
-for 60 seconds (`saga_relay_lease`). One saga's entries go strictly in `seq`
-order under the lease; a slow send holds only its own saga, not the polling pass.
+reads the sagas with a pending entry, starts a task per saga (at most 100 per pass, 4 dispatching at once), and claims
+a saga's dispatch lease for 30 seconds (`saga_relay_lease`). One saga's entries go strictly in `seq` order under the
+lease; a slow send holds only its own saga, not the polling pass. The lease is renewed before each entry (a lease lost
+by then ends the saga's turn, its entry untouched) and every third of the lease while a send runs, so a send longer than
+the lease keeps it and no other instance sends the same entry meanwhile. A failure notice a relay claims is reserved
+for it for the same lease.
 
 - **An event entry** is appended to the ordinary outbox and marked sent in one transaction, with a fresh event id, the
-  entry's key, the recording message's correlation id, a valid trace and the `snodra-schema-version` the saga recorded. An event the outbox refuses is given up at
-  once as `INVALID`, with no notice, and the later entries go on.
+  entry's key, the recording message's correlation id, a valid trace and the `snodra-schema-version` the saga recorded.
+  An event the outbox refuses is given up at once as `INVALID`, with no notice, and the later entries go on. Any other
+  failure (the store is down) leaves the entry untouched, its attempts unchanged, for the next poll: an event entry is
+  never given up for it and never has a notice.
 - **The recorded versions are read one by one.** Each version header of a stored entry is read on its own: an **absent**
   one (an entry stored before versions were recorded) reads as version 1, so a stored `3` with no response version is
   sent as 3 and 1; one that is **present and no version** (not `[1-9][0-9]*` within an unsigned 32-bit integer) makes the
@@ -912,8 +922,11 @@ order under the lease; a slow send holds only its own saga, not the polling pass
 - **At least once.** An entry is marked sent after its reply. A crash in between sends it again with the same
   idempotency key, so every handler of a command a saga sends must be idempotent by `idempotency-key` (or by a key
   derived from the command that is the same on every send).
-- **The send bound.** A send is waited for at most 60 seconds (`saga_relay_send_timeout`); a send that ignores cancellation is abandoned, its task
-  cancelled, and the entry retried with the same key.
+- **The send bound.** A send to a local handler is waited for at most 60 seconds (`saga_relay_send_timeout`). Through
+  the hub the bound is never shorter than the longest the call can take: the wait for a hub (the default timeout, or
+  5 s), the largest bound any live hub gives the command type, the 1 s guard, plus 10 s, so a command type whose hub
+  bound is above 60 s is not cut at 60 s. A send past its bound is cancelled and abandoned (logged as abandoned), and the
+  entry is retried with the same key as a transient failure.
 
 A failed attempt is classified as **transient** or **permanent**:
 
@@ -922,9 +935,10 @@ A failed attempt is classified as **transient** or **permanent**:
 | never sent; unknown outcome; hub `NO_HANDLER`; `TIMEOUT`; `HANDLER_DISCONNECTED`; `RESOURCE_EXHAUSTED`; `{"snodra":"retryable"}`; a non-messaging sender failure | local `NO_HANDLER`; `UNAUTHENTICATED`/`PERMISSION_DENIED` (`DENIED`); `INVALID_REQUEST` (`INVALID`); `{"snodra":"unknown-outcome"}` (`UNKNOWN_OUTCOME`); any other `HANDLER_ERROR` or `CANCELLED` (`FAILED`) |
 
 A transient failure waits 1 s, doubling to 5 minutes (±20 %), 10 attempts in all, then becomes `EXHAUSTED`
-(`saga_relay_initial_backoff`, `saga_relay_max_backoff`, `saga_relay_max_attempts`). The failure
-and its pending notice are written before the notice is delivered, and the saga's later entries are still sent.
-A permanent failure is recorded at once.
+(`saga_relay_initial_backoff`, `saga_relay_max_backoff`, `saga_relay_max_attempts`); each failed attempt is logged
+once at warning with the command, the attempt and the next time. The failure and its pending notice are written before
+the notice is delivered, and the saga's later entries are still sent. A permanent failure is recorded at once, with
+the attempts made before it unchanged.
 
 ### `SagaCommandFailed`
 
@@ -953,7 +967,8 @@ what did not commit. A permanently failed command does not hold back the saga's 
 ### Deadlines
 
 `schedule` and the cancel operations are recorded in the saga's transaction. Every instance runs a scheduler every
-second (`deadline_poll_interval`): it claims each due deadline with a 30-second lease (`deadline_lease`), then runs the handler, writes the state, its dispatch
+second (`deadline_poll_interval`): it claims the due deadlines one at a time, up to 100 per poll, each with a
+30-second lease (`deadline_lease`), then runs the handler, writes the state, its dispatch
 entries and the deadline changes, and marks the deadline fired, all in one transaction. A deadline no longer scheduled
 is left alone; one whose saga ended, is gone or has no handler of that name is cancelled. A failed firing retries like
 an event and leaves the claim to expire, so the deadline fires again after the lease: **at least once**, never before
