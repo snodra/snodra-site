@@ -33,6 +33,7 @@ A variable that is unset, or blank, changes nothing. Numbers are non-negative in
 | `SNODRA_JWKS_URL`, `SNODRA_ISSUER` | `JWKS` | unset | set both to verify forwarded tokens (RS256 signature, issuer, expiry); the issuer is required with the URL. Unset: no token is an identity (every caller is anonymous), a guarded handler cannot be registered, and a warning is logged once |
 | `SNODRA_SECURITY_ROLES_CLAIM` | `RolesClaim` | `roles` | where a token's roles are read: a dotted path to a list of strings (`realm_access.roles`, `groups`), or `scope` for the space-separated scopes |
 | `SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB` | `AlwaysRouteThroughHub` | false | `true` sends every `Send` and `Query` through a hub, also one of a type this instance handles itself; `false` answers a command, or a query that is not shared, of an own type in-process ([API](/docs/messaging/go/api/#requests-answered-in-process)) |
+| `SNODRA_SERVER_ENABLED` | `HubDisabled` | true | `false` runs the service without a hub: no address needed, no stream; its own commands and queries are answered in-process and its events and sagas run on its stores ([API](/docs/messaging/go/api/#a-service-without-a-hub)) |
 | `SNODRA_FORWARD_JWT` | `ForwardJWT` | true | whether a request sent while handling one carries the handled request's token, so that the downstream handler acts for the same user |
 | `SNODRA_SERVER_TOKEN` | `Token` | none | the static access token sent in `Register.credentials.token` on every hub stream; needed when the hub enforces access control; never logged |
 | `SNODRA_SERVER_TOKEN_FILE` | `TokenFile` | none | a file holding the token, for mounted secrets; **wins over `SNODRA_SERVER_TOKEN`**; surrounding blanks are ignored; read again before every connection and on every heartbeat, so a rotated secret needs no restart |
@@ -247,6 +248,21 @@ must carry exactly one URI SAN `snodra://service/<name>` naming the service; `Ne
 at every connection and every 3 s: a renewed valid pair is rolled over to before the presented certificate expires,
 one hub at a time, after a short random delay. A pair that cannot be used keeps the one presented.
 
+### Credential status
+
+`App.AuthStatus()` reports the credential for a health check, cheaply and at any time, and never holds a token, a
+secret or a key:
+
+| Field | What it is |
+|---|---|
+| `Kind` | `"none"`, `"token"`, `"jwt"` or `"certificate"` |
+| `TokenExpiresAt` | the end of the access token the streams register with; zero before the first fetch and after a hub refused it |
+| `LastTokenError` | why the last token fetch failed; empty when it gave a token |
+| `TokenFetches` | the token source's answers since `New`, tokens and failures |
+| `CredentialsRefreshesSent` | the credentials refreshes (a renewed token, a changed token file) written to registered streams |
+| `CertificateFingerprint`, `CertificateNotAfter` | the client certificate presented last (before any stream, the one `New` read): the first 8 hex characters of its SHA-256, as the hub shows them, and its end |
+| `CertificateRotations` | the renewed certificates presented since `New`, one per renewal |
+
 ### Credentials in logs
 
 `AccessToken` and `ClientCredentials` hide their secrets when printed with `%v`, `%+v`, `%#v` or `%s`, and in
@@ -259,7 +275,9 @@ flags, and `encoding/json`, whose `json.Marshal` writes the exported secret fiel
 A hub that refuses a `Register` (`ALREADY_EXISTS` for a type another service owns, `INVALID_ARGUMENT`,
 `UNAUTHENTICATED`, `PERMISSION_DENIED`; `FAILED_PRECONDITION` for a contract that is live with another schema) is not
 an outage: the instance keeps running and retries at the backoff cap (80 to 100 % of the maximum). `App.Rejection`
-returns the latest refusal and is not cleared by a later acceptance. Fix the token or the access rules and the next
+returns the latest refusal and is not cleared by a later acceptance; its `Hub` is the hub's id once that hub has
+acknowledged a registration, else its address. `App.Ready` fails at once with a `RegistrationRejectedError` when a hub
+that has not acknowledged the registration refuses it. Fix the token or the access rules and the next
 attempt succeeds on its own. A `FAILED_PRECONDITION` says "a changed schema needs a new version": give the changed
 message type a new `MessageVersion` ([Contracts and versions](/docs/messaging/go/api/#contracts-and-versions)). The
 library declares contracts for every handled type, so it needs Snodra Server 0.8 or later; the hub's

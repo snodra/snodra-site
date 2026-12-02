@@ -21,13 +21,14 @@ against the 0.8.0 image.
 ## What it gives you
 
 - Typed handlers: `HandleCommand`, `HandleQuery`, `HandleStream`, `HandleSubscription` and `HandleEvent`, with guards
-  (`RequireAuthenticated`, `RequireRole`, `RequireCaller`).
+  (`RequireAuthenticated`, `RequireRole`, `RequireCaller`, and `RequireMessage`, which reads the decoded message).
 - Sending: `Send` and `Query`, with per-call timeout, routing key, priority, headers and an opt-in retry policy.
 - Message contracts: an optional `MessageVersion`, JSON Schemas generated from the Go types (or checked in with
   `JSONSchema`), declared in `Register` so the hub's [schema catalogue](/docs/server/catalog/) lists them. Every
   request and published event carries its message type's version, the hub routes a request only to an instance that
   serves exactly that contract, and a consumer skips an event of another version
-  ([Contracts and versions](/docs/messaging/go/api/#contracts-and-versions)).
+  ([Contracts and versions](/docs/messaging/go/api/#contracts-and-versions)); `App.Contracts` reads what the app
+  declares.
 - Every query mode: point, scatter-gather (`Gather`), streaming (`Stream`) and subscription (`Subscribe`); streams and
   subscription updates are `iter.Seq2[T, error]`.
 - Events: `Publish` appends the event to the service's outbox in the transaction the context carries, and the relay in
@@ -60,11 +61,12 @@ against the 0.8.0 image.
   or SQL (PostgreSQL, MySQL) for the outbox, the markers, the dead letters, the processor control, the external calls
   and the saga records. In-memory stores are there for tests and local runs.
 - The hub connection: registration, heartbeats, reconnect with backoff, flow control, timeouts, several hubs and an
-  ordered shutdown.
-- Static token, OAuth2 JWT (client credentials) and mutual TLS credentials, with rotation.
+  ordered shutdown; `App.Ready` waits for every hub and fails at once on a refusal.
+- Static token, OAuth2 JWT (client credentials) and mutual TLS credentials, with rotation, and `App.AuthStatus` for a
+  health check.
 - Caller identity from the forwarded token, verified against the issuer's keys (`JWKS`); guards need a JWKS.
 - Commands and queries of the service's own types answered in-process, without the hub, unless
-  `AlwaysRouteThroughHub` is on.
+  `AlwaysRouteThroughHub` is on; `HubDisabled` runs a service without a hub at all.
 - Telemetry behind an interface, with an OpenTelemetry implementation in the separate `observability` module and the
   suite's metric names and labels ([Monitoring](/docs/operations/monitoring/)).
 - A conformance kit for add-ons, `snodratest`, on the standard library only: an add-on depends on the core, never the

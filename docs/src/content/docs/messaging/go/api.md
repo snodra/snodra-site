@@ -66,6 +66,11 @@ func (PlaceOrder) MessageVersion() uint32 { return 2 }   // optional; a type wit
   schema needs a new version"), one that lacks a contract, or one whose schema breaks the limits (`INVALID_ARGUMENT`).
   The instance keeps running and retries at the backoff cap; `App.Rejection` has the hub's message
   ([Rejections](/docs/messaging/go/configuration/#rejections)).
+- **Reading them.** `App.Contracts()` returns what the app declares, before or after `Start`: `Messages`, one
+  `MessageContract` per handled type (`Type`, `Kind` `"command"`, `"query"`, `"streaming-query"` or
+  `"subscription-query"`, `Version`, `Schema`, `ResponseSchema`), and `Events`, one `EventContract` per consumed event
+  type (`Type`, `Version`, `Schema`), each sorted by type; `SagaCommandFailed` is never among them. Its error is the
+  registration's, as `Start` would return it. A test can check the schemas it publishes against them.
 
 Two versions of one type are served by instances of the same service (a command or query type is owned by one service),
 as in a rolling deploy: the old instances serve `(1, 1)` and the new ones `(2, 2)`, and each request reaches the ones
@@ -77,8 +82,9 @@ that serve the contract it names. The hub needs to be Snodra Server 0.8 or later
 `*snodra.App`, a function and handler options. Handlers are registered before `App.Start` (or `Run`). A registration
 error is returned at once and kept: `Start` returns every one of them, joined, and does not start. The errors are: a
 registration after `Start` (`ErrRegistrationClosed`), a type registered twice (as a command and a query, say), an empty
-type name, a nil handler, a `RequireCaller` without a function, a command with `Shared`, and a guard
-(`RequireAuthenticated`, `RequireRole`, `RequireCaller`) without `snodra.JWKS`.
+type name, a nil handler, a `RequireCaller` or `RequireMessage` without a function, a `RequireMessage` written for
+another message type, a command with `Shared`, and a guard (`RequireAuthenticated`, `RequireRole`, `RequireCaller`,
+`RequireMessage`) without `snodra.JWKS`.
 
 - A handler runs with a context that is cancelled when the hub cancels the request (the caller gave up, or the request
   timed out). A handler that ignores its context keeps its permit and its concurrency slot until it returns.
@@ -103,8 +109,19 @@ _ = snodra.HandleCommand(app, func(ctx context.Context, cmd ArchiveOrder) (snodr
 }, snodra.RequireRole("orders-admin"))
 ```
 
-`RequireAuthenticated`, `RequireRole` and `RequireCaller` answer an anonymous caller `UNAUTHENTICATED`, before the
-payload is decoded, and a caller they refuse `PERMISSION_DENIED`, once the payload is decoded. When a handler has
+A guard may read the message the caller sent: `RequireMessage` takes a rule of the caller and the decoded message, of
+the handler's own message type.
+
+```go
+// Only the customer who owns the order may cancel it.
+_ = snodra.HandleCommand(app, cancelOrder, snodra.RequireMessage(func(c snodra.Caller, cmd CancelOrder) bool {
+	return cmd.CustomerID == c.Subject
+}))
+```
+
+`RequireAuthenticated`, `RequireRole`, `RequireCaller` and `RequireMessage` answer an anonymous caller
+`UNAUTHENTICATED`, before the payload is decoded, and a caller they refuse `PERMISSION_DENIED`, once the payload is
+decoded; the handler does not run. When a handler has
 several, every one must accept. Every guard needs `snodra.JWKS` (or `SNODRA_JWKS_URL` and `SNODRA_ISSUER`): registering a
 guarded handler without it is an error, and `Start` and `Run` fail. `snodra.Shared()` registers a query
 type (also a streaming or subscription query) as shared: many services may own it, and a `Gather` asks every instance
@@ -170,6 +187,15 @@ key, timeout, priority and retry do not apply (the caller's context bounds the c
 and its errors are those a hub would have relayed. `snodra.AlwaysRouteThroughHub(true)`
 (`SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB=true`) sends every request through a hub, so a routing key keeps its instance
 affinity across the instances of the service. `Gather`, `Stream` and `Subscribe` always go through a hub.
+
+### A service without a hub
+
+`snodra.HubDisabled()` (`SNODRA_SERVER_ENABLED=false`) runs the service without a hub: it needs no hub address, opens
+no stream and registers nowhere. A `Send` or a `Query` of a type it handles itself, a shared query type too, is
+answered in-process as above; any other request fails with `ErrNeverSent`, and so do `Gather`, `Stream` and
+`Subscribe`. Its events, processors, sagas and external sources run on its stores as with a hub, and a saga command
+that none of its handlers takes fails at once with the permanent reason `NO_HANDLER`. `App.Ready` never reports ready
+(there is no hub to acknowledge the registration), and `AlwaysRouteThroughHub` is refused next to it.
 
 ### Retries
 
@@ -295,13 +321,18 @@ says where roles are read in the token, and `ForwardJWT` whether outgoing reques
 
 - `App.Start(ctx)` opens a connection to every hub and returns at once; each registers and reconnects on its own. No
   handler can be registered after it.
-- `App.Ready(ctx)` waits until a hub has acknowledged the registration.
+- `App.Ready(ctx)` waits until every hub has acknowledged the registration: one hub being enough to serve is not enough
+  here, so while a configured hub is down `Ready` waits (`App.HubIDs` tells which hubs serve). When a hub that has not
+  acknowledged it refuses the registration, or no access token can be had, `Ready` fails at once with a
+  `*snodra.RegistrationRejectedError` carrying the `Rejection`. Without a hub (`HubDisabled`) it never reports ready.
 - `App.Run(ctx)` starts, waits for `ctx` to end, then shuts down within 15 s.
 - `App.Shutdown(ctx)` leaves the hubs in order: an empty registration so requests route elsewhere at once, then every
   subscription served here ends, then the handlers in flight (at most 5 s), then the stream half-close. It returns by
   `ctx`'s deadline. A handler that ignores its context outlives `Shutdown`: the library cannot stop a goroutine, so it
   stops waiting for it.
-- `App.HubIDs`, `App.Rejection` and `App.SubscriptionsServed` report the state of the connections.
+- `App.HubIDs`, `App.Rejection` and `App.SubscriptionsServed` report the state of the connections;
+  `App.HandlersInFlight()` counts the requests from the hubs being served, and `App.AwaitHandlersIdle(ctx)` waits until
+  there is none. `App.AuthStatus()` reports the credential ([Credential status](/docs/messaging/go/configuration/#credential-status)).
 
 ### Several hubs
 
@@ -333,7 +364,7 @@ app, err := snodra.New(
 ```
 
 ```sh
-go get github.com/snodra/snodra-messaging-go/observability@v0.20
+go get github.com/snodra/snodra-messaging-go/observability@v0.21
 ```
 
 `observability.New` takes `WithMeterProvider`, `WithTracerProvider` and `WithPropagator` to use others than the global ones. One
@@ -928,7 +959,8 @@ entry is due, at most 100 sagas per poll and 4 at a time. One saga's entries go 
 30-second lease (`SagaRelay`, `Lease`): it is claimed for the lease, renewed before each entry and, while a command's
 send runs, every third of the lease, so it never lapses under a send that is still running and another instance
 cannot take the saga meanwhile; a crashed instance holds it for one lease at most. Once the relay stops (`Shutdown`), a
-send still running keeps its lease for 15 s more at most: then it is abandoned and its lease expires. A slow or retrying saga holds back
+send still running has its lease renewed for 15 s more at most: then only the renewal stops and the lease expires,
+while the send runs on to its own bound and `Shutdown` waits for it at most its background budget. A slow or retrying saga holds back
 only itself. Different sagas are dispatched at the same time.
 
 - **An event entry** is appended to the ordinary outbox and marked dispatched in one transaction, with a fresh event
@@ -937,7 +969,7 @@ only itself. Different sagas are dispatched at the same time.
 - **A command entry** is sent by its wire type with its stored JSON, routing key, `idempotency-key`
   (`<sagaId>:<seq>`) and `saga-id`, the recording message's correlation id and trace, and **no authorization** or
   caller identity. A type the service handles itself goes to its own handler unless `AlwaysRouteThroughHub` is on;
-  otherwise it goes through the hub. The sender uses `NoRetry`: the relay owns every retry.
+  otherwise it goes through the hub, and in a service without a hub it fails at once as `NO_HANDLER`. The sender uses `NoRetry`: the relay owns every retry.
 - **At least once.** An entry is marked dispatched after its reply. A crash in between sends it again with the same
   idempotency key, so every handler of a command a saga sends must be idempotent by `idempotency-key`.
 - **The send bound.** A send is waited for at most 1 minute; a call through the hub is waited out for the hub's guard
@@ -949,7 +981,7 @@ A failed attempt is classified as **transient** or **permanent**:
 
 | Transient (retried) | Permanent (notice at once) |
 |---|---|
-| never sent; unknown outcome; hub `NO_HANDLER`; `TIMEOUT`; `HANDLER_DISCONNECTED`; `RESOURCE_EXHAUSTED`; `{"snodra":"retryable"}`; a non-messaging sender failure | local `UNAUTHENTICATED`/`PERMISSION_DENIED` (`DENIED`); `INVALID_REQUEST` (`INVALID`); `{"snodra":"unknown-outcome"}` (`UNKNOWN_OUTCOME`); any other `HANDLER_ERROR`, an error code the library does not know (read as `HANDLER_ERROR`) or `CANCELLED` (`FAILED`) |
+| never sent; unknown outcome; hub `NO_HANDLER`; `TIMEOUT`; `HANDLER_DISCONNECTED`; `RESOURCE_EXHAUSTED`; `{"snodra":"retryable"}`; a non-messaging sender failure | no handler in a service without a hub (`NO_HANDLER`); local `UNAUTHENTICATED`/`PERMISSION_DENIED` (`DENIED`); `INVALID_REQUEST` (`INVALID`); `{"snodra":"unknown-outcome"}` (`UNKNOWN_OUTCOME`); any other `HANDLER_ERROR`, an error code the library does not know (read as `HANDLER_ERROR`) or `CANCELLED` (`FAILED`) |
 
 A transient failure waits 1 s, doubling to 5 minutes (±20 %), 10 attempts in all (`SagaRelay`), then becomes
 `EXHAUSTED`. The failure and its pending notice are written in one `MarkFailed` before the notice is delivered, and the
@@ -965,7 +997,7 @@ event store.
 
 | Reason | When |
 |---|---|
-| `NO_HANDLER` | Nobody handles the command type in a service without a hub. A Go service always has a hub, so this reason is only read from records written by another library; a hub's `NO_HANDLER` is transient and ends as `EXHAUSTED`. |
+| `NO_HANDLER` | Nobody handles the command type in a service without a hub (`HubDisabled`). A hub's `NO_HANDLER` is transient and ends as `EXHAUSTED`. |
 | `DENIED` | The handler requires an authenticated caller (or denies the caller): a saga command has no caller. |
 | `INVALID` | The handler could not read the payload. |
 | `FAILED` | The handler failed with any other error, including an idempotent adapter's permanent failure. |
