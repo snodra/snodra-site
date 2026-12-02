@@ -113,7 +113,9 @@ message_type!(
   failure is mapped as through the hub. Scatter-gathers, streams and subscriptions always go through the hub, and so
   does a shared query while there is a hub (it gathers the answers of every owner). With the hub turned off
   (`SNODRA_SERVER_ENABLED=false`, `Config::hub_enabled`) a shared query the service handles is answered in-process
-  too, and a type it does not handle fails at once with `HubUnavailable`. `SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB=true`
+  too; a command or unary query of a type it does not handle fails at once with `NoHandler` (`no handler for type
+  <type>`, not retried), and a scatter-gather, a stream or a subscription, which need a hub, fails at once with
+  `HubUnavailable`. `SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB=true`
   (`Config::hub_always_route_through_hub`, or the builder's `always_route_through_hub(true)`) sends every request
   through the hub, the saga relay's commands included, so a routing key keeps its instance affinity. Together with the
   hub turned off it is refused at startup (`SnodraMessaging::builder`, or `start()` for the builder's setting), with an
