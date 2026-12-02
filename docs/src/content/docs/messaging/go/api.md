@@ -195,7 +195,8 @@ no stream and registers nowhere. A `Send` or a `Query` of a type it handles itse
 answered in-process as above; any other request fails with `ErrNeverSent`, and so do `Gather`, `Stream` and
 `Subscribe`. Its events, processors, sagas and external sources run on its stores as with a hub, and a saga command
 that none of its handlers takes fails at once with the permanent reason `NO_HANDLER`. `App.Ready` never reports ready
-(there is no hub to acknowledge the registration), and `AlwaysRouteThroughHub` is refused next to it.
+(there is no hub to acknowledge the registration), and `AlwaysRouteThroughHub` has no effect without a hub: the
+service knows only its own handlers, whatever that setting.
 
 ### Retries
 
@@ -1332,9 +1333,6 @@ The library has these documented limits:
 
 - **No event browser.** Its event-store add-ons declare no `browse` capability, and its event-store kit omits the four
   positive `browse` checks while running `no_browser_without_capability`.
-- **No permanent local `NO_HANDLER`.** Go has no hubless service mode (`New` requires a hub), so a command type the
-  service does not handle goes to the hub; a hub's `NO_HANDLER` is transient and ends as `EXHAUSTED`. The
-  `NO_HANDLER` notice reason is kept for records written by another library.
 - **An adapter panic is an unknown outcome.** The record is settled `UNKNOWN` and the caller gets the
   unknown-outcome marker, not a failure; the call may have happened.
 - **Leases need synchronised clocks.** The dispatch lease, the deadline claim and the external-call lease compare one

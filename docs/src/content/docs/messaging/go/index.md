@@ -106,7 +106,6 @@ library follows the Kotlin library) and its releases are in the
 ## Limitations
 
 - No event browser: the event-store add-ons declare no `browse` capability.
-- A Go service always has a hub, so the permanent local `NO_HANDLER` notice reason of a saga is not producible.
 - A panic in an adapter is settled as an unknown outcome.
 
 The full list is in [API](/docs/messaging/go/api/#limits).
