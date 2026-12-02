@@ -16,7 +16,15 @@ title: "API"
   below), and so are a gather, a streaming query and a subscription. `snodra.messaging.hub.always-route-through-hub`
   turns the short-circuit off: then every command and query, the saga relay's commands included, goes through the hub,
   so a routing key keeps its instance affinity across the instances of the service
-  ([Configuration](/docs/messaging/kotlin/configuration/)).
+  ([Configuration](/docs/messaging/kotlin/configuration/)). That setting needs a hub: with `hub.enabled=false` it fails
+  the startup, naming both settings.
+- **A service without a hub.** With `snodra.messaging.hub.enabled=false` there is no hub connection, and the
+  `CommandBus` and `QueryBus` beans answer every command and point query of a type the service handles itself
+  in-process, exactly as the local short-circuit above, a query of a `shared` type included (there is no other owner
+  to spread it over). A type without a handler here fails with `NoHandlerException`; a gather, a streaming query and a
+  subscription need a hub and fail with `HubUnavailableException`. The saga relay sends its commands to the same local
+  handlers, and one to a type the service does not handle fails at once with the permanent reason `NO_HANDLER`. An
+  application bean of either type replaces the library's, as with a hub.
 - **Incoming hub requests** run on virtual threads, at most `hub.max-concurrent-handlers` at once, never on the threads
   that read the hub stream; a handler may block (for example on a nested `sendBlocking`).
 - **Correlation id.** Every message carries a `correlationId`. Messages sent while handling a hub request or a Kafka
@@ -1130,7 +1138,9 @@ domain write.
 `CommandBus.send` and `QueryBus.send` resolve the handler locally first (local short-circuit); when
 the current instance has a handler for the type (for a query, one not declared `shared`), it is invoked in-process
 with the same semantics and no hub round trip. Otherwise, and always with
-`snodra.messaging.hub.always-route-through-hub`, the message goes to the hub.
+`snodra.messaging.hub.always-route-through-hub`, the message goes to the hub. Without a hub
+(`snodra.messaging.hub.enabled=false`) every command and query is answered in-process, a shared query too, and a type
+with no handler here is `NoHandlerException`.
 
 ## Annotations
 

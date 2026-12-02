@@ -747,7 +747,7 @@ In plain words, for a service with a saga:
   in-process (an adapter in the saga's own service is the intended case), else it goes through the hub. With
   `hub.always-route-through-hub` (Rust: `SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB`) every command goes through the hub,
   and the relay waits for it as for any call through the hub. A service with `hub.enabled=false` sends to its own
-  handlers only, whatever that option; a type it does not handle is `NO_HANDLER`.
+  handlers only, and refuses to start with that option on; a type it does not handle is `NO_HANDLER`.
 - **Identity.** A saga's command carries no user token and no caller identity (the triggering event's user is not a caller).
   A handler with `@RequiresAuthentication` refuses it with `DENIED`, until a service identity for saga commands is
   forwarded.

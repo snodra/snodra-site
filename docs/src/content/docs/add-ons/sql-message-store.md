@@ -10,7 +10,7 @@ already owns a relational database and wants the outbox in the same transaction 
 
 | Library | Coordinate |
 |---|---|
-| Kotlin | `com.damoreira.snodra:snodra-messaging-jdbc:0.10.+` |
+| Kotlin | `com.damoreira.snodra:snodra-messaging-jdbc:0.11.+` |
 | Rust | `snodra-messaging-sqlx = "0.15"`, with feature `postgres` or `mysql` |
 | Go | `github.com/snodra/snodra-messaging-go/sql` (`go get github.com/snodra/snodra-messaging-go/sql@v0.21`) |
 | Python | `snodra-messaging-sql` (`pip install snodra-messaging-sql~=0.18.0`) |

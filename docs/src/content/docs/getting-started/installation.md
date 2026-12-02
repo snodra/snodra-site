@@ -63,10 +63,10 @@ repositories {
 }
 
 dependencies {
-    implementation("com.damoreira.snodra:snodra-messaging:0.10.+")
-    implementation("com.damoreira.snodra:snodra-messaging-kafka:0.10.+")   // or snodra-messaging-rabbitmq
-    implementation("com.damoreira.snodra:snodra-messaging-mongo:0.10.+")   // or snodra-messaging-jdbc
-    testImplementation("com.damoreira.snodra:snodra-messaging-test:0.10.+")
+    implementation("com.damoreira.snodra:snodra-messaging:0.11.+")
+    implementation("com.damoreira.snodra:snodra-messaging-kafka:0.11.+")   // or snodra-messaging-rabbitmq
+    implementation("com.damoreira.snodra:snodra-messaging-mongo:0.11.+")   // or snodra-messaging-jdbc
+    testImplementation("com.damoreira.snodra:snodra-messaging-test:0.11.+")
 }
 ```
 
