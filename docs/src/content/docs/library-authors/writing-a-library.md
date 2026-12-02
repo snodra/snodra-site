@@ -420,8 +420,7 @@ hub or to the service's own handler:
   included ([protocol.md, Several hubs](/docs/library-authors/protocol/#several-hubs)), plus a margin, so the relay never sends a command
   again while a hub may still be running the first. The Kotlin library bounds the
   wait (`snodra.messaging.sagas.relay.send-timeout`, 1 min by default; through the hub at least the longest the call
-  can take, its deadline over several hubs plus the last hop's deadline and 1 s, plus 10 s), and so does every other
-  official library.
+  can take, its deadline over several hubs plus the last hop's deadline and 1 s, plus 10 s).
 - **A permanent failure** is a known outcome: the entry records that it failed, the reason, the message and a
   pending notice, in one write, before anything else, so the command is never sent again. The saga's later entries
   are then sent: the saga decides what the failure means.
