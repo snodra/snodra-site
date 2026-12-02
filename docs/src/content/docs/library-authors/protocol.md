@@ -378,7 +378,8 @@ always go through the hub, even when the instance handles the type itself, so th
 
 A service without a hub (its library's hub setting turned off) answers every command and query of a type it handles
 itself in-process, in the same way, a query of a shared type included; a type it does not handle fails as
-`no handler for type <type>`.
+`no handler for type <type>`. A scatter-gather, a stream or a subscription is the hub's: a library refuses one with an
+error saying no hub is available, and it does not answer it locally.
 
 A library must offer one setting that turns this off, "always route through the hub", off by default (a library's own
 test). With it on, every command and query, the saga relay's commands included, goes through the hub like a request
