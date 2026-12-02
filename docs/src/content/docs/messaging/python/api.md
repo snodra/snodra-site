@@ -2,7 +2,7 @@
 title: "API"
 ---
 
-The package is `snodra`, installed via `pip install snodra-messaging~=0.17.0`. This page is the tour of the API.
+The package is `snodra`, installed via `pip install snodra-messaging~=0.18.0`. This page is the tour of the API.
 
 ## Messages
 
@@ -296,7 +296,7 @@ app = snodra.App(
 ```
 
 ```sh
-pip install snodra-messaging-observability~=0.17.0
+pip install snodra-messaging-observability~=0.18.0
 ```
 
 One `Observability` serves one `App`. The library exports the hub client's, the outbox's, the event processors', the
@@ -509,8 +509,11 @@ correlation id, that user id and its trace context.
 
 | Processor | Registered with | Subscription | Markers |
 |---|---|---|---|
-| `default` | `@app.event_handler` without `processor` | `<service>.default` | `processor:default:<eventId>` |
-| `<name>` | `@app.event_handler(processor=name)` | `<service>.<name>` | `processor:<name>:<eventId>` |
+| `default` | `@app.event_handler` without `processor` | `<prefix>.default` | `processor:default:<eventId>` |
+| `<name>` | `@app.event_handler(processor=name)` | `<prefix>.<name>` | `processor:<name>:<eventId>` |
+
+The prefix is the service name unless `Settings.subscription_prefix` (`SNODRA_EVENTS_SUBSCRIPTION_PREFIX`) sets one; a
+changed prefix is a new subscription, which starts from the earliest position.
 
 A processor name matches `[a-z0-9][a-z0-9-]{0,47}` (at most 48 characters) and is never `default`. One event type in
 two processors reaches both, each in its own transaction and marker family: a failure in one does not affect the
@@ -522,7 +525,7 @@ named processor, or adding a handler of an event type that has history, runs it 
 retention: the new subscription and its marker family are new. That is what a projection wants when it can rebuild;
 a handler with effects outside the database repeats every one of them. Leave such a handler in `default`, or move the
 new subscription to the end of the source before you deploy it with the event store's own tooling (for Kafka, reset
-the consumer group `<service>.<name>` to `latest` while it has no member).
+the consumer group `<prefix>.<name>` to `latest` while it has no member).
 
 `Settings(consumer_enabled=False)` (`SNODRA_CONSUMER_ENABLED=false`) stops the instances reading event subscriptions,
 for a tool that only publishes.
@@ -536,7 +539,7 @@ topology, `GET /api/v1/processors` and the dashboard's Processors page; this lib
 
 | Field | Content |
 |---|---|
-| `name`, `subscription`, `source` | the processor, its subscription `<service>.<processor>`, and the event store's source |
+| `name`, `subscription`, `source` | the processor, its subscription `<prefix>.<processor>`, and the event store's source |
 | `state` | `PROCESSOR_STOPPED` while its consumer does not run (stopping, or out of its subscription for a reset, with `operation_id` set); else `PROCESSOR_PAUSED` while [paused](#pause-and-resume); else `PROCESSOR_FAILING` for 60 s after a record exhausted its attempts, a letter could not be parked or the subscription reported an error; else `PROCESSOR_STARTING` before the first assignment and between a `Revoked` and the next `Assigned` (an empty assignment counts as assigned: such an instance is running); else `PROCESSOR_RUNNING` |
 | `segments` | the assignment, sorted by `segment_order`; per segment `position` (the next position this instance delivers), `committed` (after its last acknowledgement), `head` and `lag` (`committed` to `head`, `position` to `head` without a commit; `-1` when unknown, never negative otherwise), and `replay_until` while an open replay range has not been passed |
 | `processed_total`, `failed_total` | records whose delivery completed, a skipped duplicate included, and records that exhausted their attempts, since start (`SEQUENCED` and `INVALID` letters count in neither) |
@@ -889,8 +892,9 @@ and a cancelled or shut-down retry rolls back and records nothing.
 
 ### The dispatch relay
 
-Every instance runs the relay. It polls every 200 ms: it reads the sagas with a pending entry, starts a task per saga
-(at most 100 per pass), and claims a saga's dispatch lease for 60 seconds. One saga's entries go strictly in `seq`
+Every instance runs the relay (unless `sagas_enabled` is off). It polls every 500 ms (`saga_relay_poll_interval`): it
+reads the sagas with a pending entry, starts a task per saga (at most 100 per pass), and claims a saga's dispatch lease
+for 30 seconds (`saga_relay_lease`). One saga's entries go strictly in `seq`
 order under the lease; a slow send holds only its own saga, not the polling pass.
 
 - **An event entry** is appended to the ordinary outbox and marked sent in one transaction, with a fresh event id, the
@@ -908,7 +912,7 @@ order under the lease; a slow send holds only its own saga, not the polling pass
 - **At least once.** An entry is marked sent after its reply. A crash in between sends it again with the same
   idempotency key, so every handler of a command a saga sends must be idempotent by `idempotency-key` (or by a key
   derived from the command that is the same on every send).
-- **The send bound.** A send is waited for at most 60 seconds; a send that ignores cancellation is abandoned, its task
+- **The send bound.** A send is waited for at most 60 seconds (`saga_relay_send_timeout`); a send that ignores cancellation is abandoned, its task
   cancelled, and the entry retried with the same key.
 
 A failed attempt is classified as **transient** or **permanent**:
@@ -917,7 +921,8 @@ A failed attempt is classified as **transient** or **permanent**:
 |---|---|
 | never sent; unknown outcome; hub `NO_HANDLER`; `TIMEOUT`; `HANDLER_DISCONNECTED`; `RESOURCE_EXHAUSTED`; `{"snodra":"retryable"}`; a non-messaging sender failure | local `NO_HANDLER`; `UNAUTHENTICATED`/`PERMISSION_DENIED` (`DENIED`); `INVALID_REQUEST` (`INVALID`); `{"snodra":"unknown-outcome"}` (`UNKNOWN_OUTCOME`); any other `HANDLER_ERROR` or `CANCELLED` (`FAILED`) |
 
-A transient failure waits 1 s, doubling to 5 minutes (±20 %), 10 attempts in all, then becomes `EXHAUSTED`. The failure
+A transient failure waits 1 s, doubling to 5 minutes (±20 %), 10 attempts in all, then becomes `EXHAUSTED`
+(`saga_relay_initial_backoff`, `saga_relay_max_backoff`, `saga_relay_max_attempts`). The failure
 and its pending notice are written before the notice is delivered, and the saga's later entries are still sent.
 A permanent failure is recorded at once.
 
@@ -948,7 +953,7 @@ what did not commit. A permanently failed command does not hold back the saga's 
 ### Deadlines
 
 `schedule` and the cancel operations are recorded in the saga's transaction. Every instance runs a scheduler every
-second: it claims each due deadline with a 30-second lease, then runs the handler, writes the state, its dispatch
+second (`deadline_poll_interval`): it claims each due deadline with a 30-second lease (`deadline_lease`), then runs the handler, writes the state, its dispatch
 entries and the deadline changes, and marks the deadline fired, all in one transaction. A deadline no longer scheduled
 is left alone; one whose saga ended, is gone or has no handler of that name is cancelled. A failed firing retries like
 an event and leaves the claim to expire, so the deadline fires again after the lease: **at least once**, never before
@@ -999,7 +1004,8 @@ async def print_label(event: OrderShipped) -> None:
 - **Keys are shared.** The record is keyed by the key alone, not by the handler: two handlers (or an event handler and
   a command handler) that derive the same key share one record, and the second never runs its body. Give each handler
   keys of its own, with a prefix (`label:`, `poll:`).
-- **The record lifecycle.** The first call inserts `IN_PROGRESS` with a fresh owner and a 5-minute lease;
+- **The record lifecycle.** The first call inserts `IN_PROGRESS` with a fresh owner and a 5-minute lease
+  (`external_call_lease`, `SNODRA_EXTERNAL_CALLS_LEASE_MS`);
   the first insert wins. A concurrent call sees the owner's in-flight record and
   raises `Retryable`. A repeat after `SUCCEEDED` returns the stored reply without running the body (an event handler's
   repeat does nothing). A repeat after `FAILED` raises a plain `HandlerError` with the stored message. `UNKNOWN`
@@ -1349,8 +1355,5 @@ The library has these documented limits:
 - **An adapter panic is an unknown outcome.** A `BaseException` that is not an `Exception` (other than
   `CancelledError`) is settled `UNKNOWN` and answered with the unknown-outcome marker, not a failure; the call
   may have happened.
-- **The saga and external-call clocks are fixed.** The saga stage, relay, deadline scheduler and external-call lease use the
-  library's fixed timings, with no `SNODRA_*` variable or `Settings` field yet
-  ([Configuration](/docs/messaging/python/configuration/#sagas-deadlines-and-external-calls)).
 - **Leases need synchronised clocks.** The dispatch lease, the deadline claim and the external-call lease compare one
   instance's timestamp with another's; keep the clocks in step.

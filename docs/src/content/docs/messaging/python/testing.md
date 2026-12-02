@@ -15,7 +15,7 @@ are not durable, and `start` warns when one is active. `MemoryStore` implements 
 so a test can drive `store.sagas` and `store.external` directly.
 
 A saga is a class with decorated handlers; test it by registering it on an app with the two in-memory stores, feeding
-events through the `default` processor and letting the deadline scheduler run (the saga clocks are fixed), as
+events through the `default` processor and letting the deadline scheduler run (`Settings` sets its poll and lease), as
 `tests/test_saga_runtime.py` does. An idempotent adapter is tested like any command or event handler, with an
 `idempotency-key` header or its derived key and the same in-memory store; `tests/test_external.py` shows the record,
 replay, takeover, marker and cancellation cases. There is no exported saga fixture in Python: the test drives the public `@app.saga` API and the app.

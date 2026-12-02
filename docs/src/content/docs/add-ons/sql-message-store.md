@@ -13,7 +13,7 @@ already owns a relational database and wants the outbox in the same transaction 
 | Kotlin | `com.damoreira.snodra:snodra-messaging-jdbc:0.10.+` |
 | Rust | `snodra-messaging-sqlx = "0.15"`, with feature `postgres` or `mysql` |
 | Go | `github.com/snodra/snodra-messaging-go/sql` (`go get github.com/snodra/snodra-messaging-go/sql@v0.21`) |
-| Python | `snodra-messaging-sql` (`pip install snodra-messaging-sql~=0.17.0`) |
+| Python | `snodra-messaging-sql` (`pip install snodra-messaging-sql~=0.18.0`) |
 
 The Kotlin module runs on the application's `DataSource` through Spring's `JdbcClient`; it needs at
 least two connections in the pool. The Rust crate runs on `sqlx` and takes your pool. The Go module
@@ -71,12 +71,14 @@ Python, through `SqlConfig.from_env` and `SqlConfig`:
 | `SNODRA_STORE_SQL_NOTIFY` | `true` | PostgreSQL: `pg_notify('snodra_outbox', '')` in the append's transaction wakes the relay; turn it off behind PgBouncer in transaction mode. MySQL always polls |
 | `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` | 60000 | How often retention runs; `0` or negative turns the purge off |
 | `SqlConfig.min_size` / `SqlConfig.max_size` | 1 / 10 | The connection pool (at least two connections, because a write that commits on its own inside the service's transaction takes a second one) |
-| `SqlConfig.outbox_retention` | 7d | Sent outbox rows |
-| `SqlConfig.processed_retention` | 30d | Processed-event markers |
-| `SqlConfig.external_call_retention`, `SqlConfig.saga_ended_retention`, `SqlConfig.failed_retention` | 30d | External calls after their last update, ended sagas, what failed for good |
-| `SqlConfig.saga_dispatch_retention`, `SqlConfig.deadline_retention` | 7d | Dispatched saga entries, fired or cancelled deadlines |
+| `SNODRA_OUTBOX_RETENTION_MS` (`outbox_retention`) | 7d | Sent outbox rows |
+| `SNODRA_IDEMPOTENCY_RETENTION_MS` (`processed_retention`) | 30d | Processed-event markers |
+| `SNODRA_EXTERNAL_CALLS_RETENTION_MS`, `SNODRA_SAGAS_ENDED_RETENTION_MS`, `SNODRA_SAGAS_FAILED_RETENTION_MS` (`external_call_retention`, `saga_ended_retention`, `failed_retention`) | 30d | External calls after their last update, ended sagas, what failed for good |
+| `SNODRA_SAGAS_DISPATCH_RETENTION_MS`, `SNODRA_DEADLINES_RETENTION_MS` (`saga_dispatch_retention`, `deadline_retention`) | 7d | Dispatched saga entries, fired or cancelled deadlines |
 
-`SqlConfig.from_env()` reads the URL, driver, notify and purge interval and leaves the rest at their defaults.
+`SqlConfig.from_env()` reads the URL, driver, notify, purge interval and the retentions (each a positive number of
+milliseconds) and leaves the pool at its defaults; a value it cannot read raises `ValueError` naming the variable. A
+printed `SqlConfig` shows of the URL only its scheme.
 `SNODRA_STORE_INIT_SCHEMA` (the core variable) decides whether `App.start()` applies V1 or checks the schema.
 The package is `snodra-messaging-sql`; the full Python settings are in
 [Python configuration](/docs/messaging/python/configuration/#sql-sqlconfigfrom_env).

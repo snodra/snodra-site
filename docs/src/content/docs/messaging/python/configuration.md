@@ -3,8 +3,7 @@ title: "Configuration"
 ---
 
 Every setting is a field of `snodra.Settings` (`service`, `hubs`, `max_concurrent`, ...). `snodra.Settings.from_env()`
-reads the `SNODRA_*` variables, the same ones the Rust and Go libraries read; the Kotlin library is configured with Spring
-properties (`snodra.messaging.*`) instead. The add-ons read their own variables through a `from_env()` of their own
+reads the `SNODRA_*` variables. The add-ons read their own variables through a `from_env()` of their own
 ([Add-ons](#add-ons)). Keyword arguments passed to `from_env()` override what the environment set.
 
 A variable that is unset, or blank, changes nothing. Numbers are non-negative integers; flags are `true`, `1`, `yes`,
@@ -51,11 +50,12 @@ while the environment variables use milliseconds (`_MS`). A value that does not 
 | Variable | `Settings` field | Default | Meaning |
 |---|---|---|---|
 | `SNODRA_EVENTS_SOURCE` | `events_source` | `snodra.events` | the event store's source the service publishes its events to and every processor reads; one source for both |
+| `SNODRA_EVENTS_SUBSCRIPTION_PREFIX` | `subscription_prefix` | the service name (`None`) | the first part of every processor's subscription, `<prefix>.<processor>`, `default` included; on Kafka the consumer group, on RabbitMQ Streams the consumer name. A changed prefix is a new subscription, which starts from the earliest position. Surrounding blanks are trimmed; blank in code is refused. Keep it short: on RabbitMQ Streams the consumer name is at most 256 characters, and a processor name takes up to 48 of them after the dot |
 | `SNODRA_OUTBOX_ENABLED` | `outbox_enabled` | true | every instance runs the outbox relay; `false` on every instance stops the service's events being published, `false` on all but one keeps the order per key of what one instance publishes |
 | `SNODRA_OUTBOX_POLL_INTERVAL_MS` | `outbox_poll_interval` | 0.2 (200 ms) | the relay's longest wait between two claims of the outbox (at least 1 ms); a committed append may wake it sooner |
 | `SNODRA_OUTBOX_BATCH_SIZE` | `outbox_batch_size` | 100 | the most outbox entries one claim returns (at least 1) |
 | `SNODRA_OUTBOX_MAX_ATTEMPTS` | `outbox_max_attempts` | 10 | sends of one outbox entry in all before it is marked failed (at least 1) |
-| `SNODRA_OUTBOX_LEASE_MS` | `outbox_lease` | 120.0 (120000 ms) | how long a claimed outbox batch stays one relay's; it must be longer than a send (40 s). A crashed relay's entries are claimed again after the lease |
+| `SNODRA_OUTBOX_LEASE_MS` | `outbox_lease` | 120.0 (120000 ms) | how long a claimed outbox batch stays one relay's; it must be longer than a send (45 s), so 45000 or less is refused. A crashed relay's entries are claimed again after the lease |
 | `SNODRA_CONSUMER_ENABLED` | `consumer_enabled` | true | every instance reads its event processors' subscriptions; a tool that only publishes turns it off |
 | `SNODRA_CONSUMER_MAX_ATTEMPTS` | `consumer_max_attempts` | 5 | event handler invocations per delivered record in all, the first included (at least 1); after them the record becomes a dead letter ([Dead letters](#dead-letters)) |
 | `SNODRA_STORE_INIT_SCHEMA` | `store_init_schema` | true | `start` applies or creates the message store's schema; `false` checks it instead, for a service that runs its own migrations |
@@ -83,22 +83,22 @@ record is delivered again.
 
 ### Sagas, deadlines and external calls
 
-The saga and external-call runtime has no `SNODRA_*` variable and no `Settings` field yet; it runs with these fixed values:
+| Variable | `Settings` field | Default | Meaning |
+|---|---|---|---|
+| `SNODRA_SAGAS_ENABLED` | `sagas_enabled` | true | runs the sagas, their dispatch relay and the deadline scheduler; `false` leaves a registered saga unrun, and it then needs no store |
+| `SNODRA_SAGAS_MAX_ATTEMPTS` | `saga_max_attempts` | 5 | attempts of one (event, saga type) in all, for version conflicts, start-key duplicates and handler failures, before the event is parked in `saga_failures` (at least 1); a failing handler is tried twice at most, 50 ms apart |
+| `SNODRA_SAGAS_RELAY_POLL_INTERVAL_MS` | `saga_relay_poll_interval` | 0.5 (500 ms) | how often the dispatch relay looks for sagas with a due entry (at least 1 ms) |
+| `SNODRA_SAGAS_RELAY_LEASE_MS` | `saga_relay_lease` | 30.0 (30000 ms) | how long one relay holds a saga's `seq` order before another instance may take it over (at least 1 ms) |
+| `SNODRA_SAGAS_RELAY_MAX_ATTEMPTS` | `saga_relay_max_attempts` | 10 | sends of one command in all before `EXHAUSTED`, and deliveries of one `SagaCommandFailed` before it is logged and dropped (at least 1) |
+| `SNODRA_SAGAS_RELAY_INITIAL_BACKOFF_MS`, `SNODRA_SAGAS_RELAY_MAX_BACKOFF_MS` | `saga_relay_initial_backoff`, `saga_relay_max_backoff` | 1.0, 300.0 (1000 ms, 300000 ms) | the wait before a command's second attempt, doubling per attempt up to the cap, jittered by ±20 %; 0 is allowed for both |
+| `SNODRA_SAGAS_RELAY_SEND_TIMEOUT_MS` | `saga_relay_send_timeout` | 60.0 (60000 ms) | the longest one send is waited for; a send that ignores cancellation is abandoned and retried as a transient failure (at least 1 ms) |
+| `SNODRA_DEADLINES_POLL_INTERVAL_MS` | `deadline_poll_interval` | 1.0 (1000 ms) | how often the deadline scheduler looks for due deadlines (at least 1 ms) |
+| `SNODRA_DEADLINES_LEASE_MS` | `deadline_lease` | 30.0 (30000 ms) | how long a claimed deadline stays the claiming instance's; an expired claim lets it fire again (at least 1 ms) |
+| `SNODRA_EXTERNAL_CALLS_LEASE_MS` | `external_call_lease` | 300.0 (300000 ms) | how long an `IN_PROGRESS` adapter call may take before its outcome counts as unknown; it also bounds every write of the call's record (at least 1 ms) |
 
-| Setting | Value | Meaning |
-|---|---|---|
-| `saga_stage_max_attempts` | 5 | Attempts of one (event, saga type) on a version or start-key conflict |
-| `saga_stage_initial_backoff`, `saga_stage_max_backoff` | 0.2 s, 5 s | The wait after a conflict doubles from the first to the second, jittered by ±20 % |
-| Saga handler attempts | 2 | Attempts of a handler that fails, 50 ms apart; then the event is parked in `saga_failures` |
-| `saga_dispatch_poll` | 0.2 s | How often the relay looks for sagas with a pending entry |
-| `saga_dispatch_batch` | 100 | Sagas with a pending entry one pass reads; each runs as its own task |
-| `saga_dispatch_lease` | 60 s | How long one relay holds a saga's `seq` order |
-| `saga_dispatch_send_timeout` | 60 s | The longest one send is waited for; a send that ignores cancellation is abandoned |
-| `saga_dispatch_max_attempts` | 10 | Sends of one command before `EXHAUSTED` |
-| `saga_dispatch_initial_backoff`, `saga_dispatch_max_backoff` | 1 s, 300 s | The wait between attempts doubles, jittered by ±20 % |
-| `saga_notice_max_attempts` | 10 | Deliveries of one `SagaCommandFailed` before it is logged and dropped |
-| `deadline_poll`, `deadline_lease` | 1 s, 30 s | How often due deadlines are looked for, and how long a claim holds |
-| `external_call_lease` | 300 s | How long an `IN_PROGRESS` adapter call may take before its outcome is unknown |
+These stay fixed: the wait after a saga conflict starts at 0.2 s and doubles to 5 s (±20 %), and one relay pass reads
+at most 100 sagas with a pending entry, each run as its own task. The retentions of the saga, deadline and
+external-call records are settings of the message store ([Add-ons](#add-ons)).
 
 A dispatch lease, a deadline claim and an external-call lease are timestamps one instance writes and another compares
 with its own clock: keep the instances' clocks in step (NTP or the platform's time sync). See
@@ -110,8 +110,9 @@ with its own clock: keep the instances' clocks in step (NTP or the platform's ti
 The core reads the variables above. An add-on has a `from_env()` of its own, and the service hands the result to the
 add-on: `KafkaEventStore(KafkaConfig.from_env())`, `SqlStore(SqlConfig.from_env())`, `MongoStore(MongoConfig.from_env())`
 and `RabbitMQEventStore(RabbitMQConfig.from_env())`. An add-on reads its variables only when the service calls its
-`from_env()`; having them in the environment changes nothing by itself. The store is then passed to `snodra.App` with
-`event_store=` or `store=`. A service needs one event store and one message store; there is no classpath, so the choice
+`from_env()`; having them in the environment changes nothing by itself. A value a `from_env()` cannot read raises
+(`ValueError` for the message stores, `snodra.Invalid` for RabbitMQ Streams) naming its variable; nothing is silently
+dropped. The store is then passed to `snodra.App` with `event_store=` or `store=`. A service needs one event store and one message store; there is no classpath, so the choice
 is in code.
 
 ### Kafka (`KafkaConfig.from_env`)
@@ -131,12 +132,12 @@ reset offset, the group protocol, the partitioner and the commit behavior itself
 | Variable | Default | Meaning |
 |---|---|---|
 | `SNODRA_STORE_SQL_URL` | required | the database: `postgres://user:password@host:port/database?params`, `postgresql://...`, or `mysql://user:password@host:port/database?params` |
-| `SNODRA_STORE_SQL_DRIVER` | from the URL's scheme | `postgres` or `mysql`; set it when the URL does not say |
-| `SNODRA_STORE_SQL_NOTIFY` | true | PostgreSQL: an append sends `pg_notify` in its transaction and the relay listens, so a commit wakes it at once; `false` polls. Turn it off behind PgBouncer in transaction mode. MySQL always polls |
-| `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` | 60000 | how often the retention purge runs; `0` or negative turns the purge off |
+| `SNODRA_STORE_SQL_DRIVER` | from the URL's scheme | `postgres` (or `postgresql`) or `mysql`; set it when the URL does not say |
+| `SNODRA_STORE_SQL_NOTIFY` | true | PostgreSQL: an append sends `pg_notify` in its transaction and the relay listens, so a commit wakes it at once; `false` polls. Turn it off behind PgBouncer in transaction mode. MySQL always polls. A flag as above |
+| `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` | 60000 | how often the retention purge runs, a whole number of milliseconds; `0` or negative turns the purge off |
+| the [retention variables](#message-store-retentions) | | how long the store keeps what it may let go |
 
-The connection pool (`min_size` 1, `max_size` 10, at least two connections) and retentions are fields of `SqlConfig`
-(outbox 7 days, processed markers 30 days, and the later ports' retentions). An idempotent event handler in flight
+The connection pool (`min_size` 1, `max_size` 10, at least two connections) is a field of `SqlConfig`. An idempotent event handler in flight
 holds two connections: its processor's transaction and the write of its call's record; size `max_size` for two per
 idempotent event in flight ([Idempotent event handlers](/docs/messaging/python/api/#idempotent-event-handlers)). See
 [SQL message store](/docs/add-ons/sql-message-store/).
@@ -148,8 +149,28 @@ idempotent event in flight ([Idempotent event handlers](/docs/messaging/python/a
 | `SNODRA_STORE_MONGO_URI` | required | `mongodb://...` or `mongodb+srv://...`; the database must be a replica set (a single-node one is enough), because the store joins the service's transaction |
 | `SNODRA_STORE_MONGO_DATABASE` | required | the service's database, which holds the shared collections |
 
-The retentions are fields of `MongoConfig`. A service that already owns an `AsyncMongoClient` passes it to
+The [retentions](#message-store-retentions) are read too. A service that already owns an `AsyncMongoClient` passes it to
 `MongoStore(config, client=...)` instead. See [MongoDB message store](/docs/add-ons/mongodb-message-store/).
+
+### Message store retentions
+
+`SqlConfig.from_env()` and `MongoConfig.from_env()` read the same retentions, each a positive whole number of
+milliseconds (0 or less is refused, also when the field is set in code); they are `SqlConfig` and `MongoConfig` fields
+in seconds:
+
+| Variable | Field | Default | What it keeps |
+|---|---|---|---|
+| `SNODRA_OUTBOX_RETENTION_MS` | `outbox_retention` | 7 days | sent outbox entries |
+| `SNODRA_IDEMPOTENCY_RETENTION_MS` | `processed_retention` | 30 days | processed-event markers |
+| `SNODRA_EXTERNAL_CALLS_RETENTION_MS` | `external_call_retention` | 30 days | idempotent external-call records |
+| `SNODRA_SAGAS_ENDED_RETENTION_MS` | `saga_ended_retention` | 30 days | ended sagas |
+| `SNODRA_SAGAS_DISPATCH_RETENTION_MS` | `saga_dispatch_retention` | 7 days | sent saga dispatch entries |
+| `SNODRA_SAGAS_FAILED_RETENTION_MS` | `failed_retention` | 30 days | saga dispatch entries given up on, and parked saga events |
+| `SNODRA_DEADLINES_RETENTION_MS` | `deadline_retention` | 7 days | fired and cancelled deadlines |
+
+On MongoDB a retention is a TTL index in whole seconds (a fraction is floored); every instance sharing a database needs
+the same retentions. A printed `SqlConfig` or `MongoConfig` shows of its connection string only the scheme
+(`postgres://<hidden>`), or `<hidden>` for one that does not start with a plain scheme.
 
 ### RabbitMQ Streams (`RabbitMQConfig.from_env`)
 
@@ -159,12 +180,20 @@ The retentions are fields of `MongoConfig`. A service that already owns an `Asyn
 | `SNODRA_RABBITMQ_PORT` | 0 (5552, or 5551 with TLS) | the port of a host given without one |
 | `SNODRA_RABBITMQ_VIRTUAL_HOST` | `/` | the virtual host; empty reads as `/` |
 | `SNODRA_RABBITMQ_USERNAME`, `SNODRA_RABBITMQ_PASSWORD` | `guest` | the user and its password; the password is never logged |
-| `SNODRA_RABBITMQ_TLS` | false | `true` connects with TLS 1.2 or later, verified against the system roots or `tls_ca_file` |
+| `SNODRA_RABBITMQ_PASSWORD_FILE` | none | `password_file`: a file holding the password, which wins over `SNODRA_RABBITMQ_PASSWORD`; read once when `RabbitMQEventStore` is built, trimmed; a file that cannot be read or is empty is refused, naming the variable and the file |
+| `SNODRA_RABBITMQ_TLS` | false | `true` connects with TLS 1.2 or later, verified against `SNODRA_RABBITMQ_TLS_CA_FILE`; TLS without a CA file is refused |
+| `SNODRA_RABBITMQ_TLS_CA_FILE` | none | `tls_ca_file`: the PEM CA certificates the nodes are verified against; required with TLS, ignored without it |
+| `SNODRA_RABBITMQ_LOAD_BALANCER` | false | `load_balancer`: the hosts are a load balancer; a connection to a stream's leader is opened through them until it lands on that node, as the broker advertises it (at most 32 connections) |
+| `SNODRA_RABBITMQ_OFFSET_STORE_MESSAGES`, `SNODRA_RABBITMQ_OFFSET_STORE_INTERVAL_MS` | 10000, 5000 | `offset_store_messages`, `offset_store_interval`: store a position after so many acknowledgements, or this often, whichever comes first (each at least 1) |
+| `SNODRA_RABBITMQ_CONFIRM_TIMEOUT_MS` | 30000 | `confirm_timeout`: the longest a publish waits for the broker's confirm (at least 1) |
 | `SNODRA_RABBITMQ_MANAGEMENT_URL` | none | the management API's root (`http://rabbitmq:15672`, no credentials in it); setting it declares `replay`, and `RabbitMQEventStore` checks the API once at startup |
+| `SNODRA_RABBITMQ_MANAGEMENT_USERNAME`, `SNODRA_RABBITMQ_MANAGEMENT_PASSWORD` | the stream user's | `management_username`, `management_password`: the management API's own login |
+| `SNODRA_RABBITMQ_MANAGEMENT_PASSWORD_FILE` | none | `management_password_file`: a file holding the management password, which wins; read once, only with the URL |
+| `SNODRA_RABBITMQ_MANAGEMENT_CA_FILE` | the system roots | `management_ca_file`: the PEM CA an `https://` management API is verified against; read only with the URL |
 
-The management API's own login (`RabbitMQConfig.management_username`, `management_password`) defaults to the stream user's;
-`management_timeout` is 5.0 s, `confirm_timeout` 30.0 s, `request_timeout` 10.0 s, `offset_store_messages` 10 000,
-`offset_store_interval` 5.0 s, and `status_refresh` 2.0 s. See
+A port, flag or number that does not read is refused, naming its variable. A printed `RabbitMQConfig` shows
+`password=<hidden>` and `management_password=<hidden>`. `management_timeout` is 5.0 s, `request_timeout` 10.0 s and
+`status_refresh` 2.0 s, fields with no variable. See
 [RabbitMQ Streams event store](/docs/add-ons/rabbitmq-streams-event-store/).
 
 ### Event stores and message stores

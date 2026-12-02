@@ -12,7 +12,7 @@ the broker you operate and you want events in partitioned streams without adding
 | Kotlin | `com.damoreira.snodra:snodra-messaging-rabbitmq:0.10.+` |
 | Rust | `snodra-messaging-rabbitmq = "0.15"` |
 | Go | `github.com/snodra/snodra-messaging-go/rabbitmq` (`go get github.com/snodra/snodra-messaging-go/rabbitmq@v0.21`) |
-| Python | `snodra-messaging-rabbitmq` (`pip install snodra-messaging-rabbitmq~=0.17.0`) |
+| Python | `snodra-messaging-rabbitmq` (`pip install snodra-messaging-rabbitmq~=0.18.0`) |
 
 The Kotlin module pins the RabbitMQ Stream Java client version; a Spring Boot service that manages
 that dependency must set `rabbit-stream-client.version` to the version the add-on needs, or the
@@ -92,14 +92,19 @@ Python, through `RabbitMQConfig.from_env` and `RabbitMQConfig`:
 | `SNODRA_RABBITMQ_HOSTS` | `rabbitmq` | Nodes to try first, `host` or `host:port`, comma-separated |
 | `SNODRA_RABBITMQ_PORT` | `0` (`5552`, or `5551` with TLS) | Port of a host given without one |
 | `SNODRA_RABBITMQ_VIRTUAL_HOST` | `/` | Virtual host; empty reads as `/` |
-| `SNODRA_RABBITMQ_USERNAME` / `SNODRA_RABBITMQ_PASSWORD` | `guest` | User and password; the password is never logged |
-| `SNODRA_RABBITMQ_TLS` | `false` | TLS to every node, TLS 1.2 or later, verified against the system roots or `tls_ca_file` |
+| `SNODRA_RABBITMQ_USERNAME` / `SNODRA_RABBITMQ_PASSWORD` | `guest` | User and password; the password is never logged, and a printed `RabbitMQConfig` hides it |
+| `SNODRA_RABBITMQ_PASSWORD_FILE` | none | A file holding the password (`password_file`), read once when `RabbitMQEventStore` is built; the file wins |
+| `SNODRA_RABBITMQ_TLS` | `false` | TLS to every node, TLS 1.2 or later, verified against the CA file; TLS without a CA is refused |
+| `SNODRA_RABBITMQ_TLS_CA_FILE` | none | PEM CA certificates the nodes are verified against (`tls_ca_file`); not read without TLS |
+| `SNODRA_RABBITMQ_LOAD_BALANCER` | `false` | The hosts are a load balancer; connect through them until the needed node answers (at most 32 connections) |
 | `SNODRA_RABBITMQ_MANAGEMENT_URL` | none | The management API's root (`http://rabbitmq:15672`, no credentials in it); declares `replay` |
-| `RabbitMQConfig.management_username` / `RabbitMQConfig.management_password` | the stream user's | The management API's own login |
+| `SNODRA_RABBITMQ_MANAGEMENT_USERNAME` / `_PASSWORD` / `_PASSWORD_FILE` / `_CA_FILE` | the stream user's | The management API's own login, a file holding its password (which wins), and its CA; read only with the URL |
 | `RabbitMQConfig.management_timeout` | 5s | The longest one management API request waits |
-| `RabbitMQConfig.confirm_timeout` | 30s | The longest a publish waits for the broker's confirm |
+| `SNODRA_RABBITMQ_CONFIRM_TIMEOUT_MS` | 30000 | The longest a publish waits for the broker's confirm (`confirm_timeout`); at least 1 |
 | `RabbitMQConfig.request_timeout` | 10s | The longest one stream request waits |
-| `RabbitMQConfig.offset_store_messages` / `RabbitMQConfig.offset_store_interval` | 10 000 / 5s | Store a position after so many acknowledgements, or this often, whichever comes first |
+| `SNODRA_RABBITMQ_OFFSET_STORE_MESSAGES` / `SNODRA_RABBITMQ_OFFSET_STORE_INTERVAL_MS` | 10 000 / 5000 | Store a position after so many acknowledgements, or this often, whichever comes first |
+
+A value `RabbitMQConfig.from_env` cannot read is refused with `snodra.Invalid`, naming its variable.
 
 `RabbitMQEventStore` does not connect on creation; `open()` queries the configured management API once whether its
 metrics collection is on, and drops `replay` when it is not. Without the management API, a reset is

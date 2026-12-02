@@ -8,7 +8,7 @@ through a Snodra hub: the library keeps the hub streams, permits, retries, timeo
 consumers and the saga runtime, and you write async functions.
 
 ```sh
-pip install snodra-messaging~=0.17.0
+pip install snodra-messaging~=0.18.0
 ```
 
 The library is pre-1.0, so the API may still change between minor versions. The core,
@@ -72,10 +72,10 @@ which this library declares ([Messages](/docs/messaging/python/api/#messages)).
 
 | Add-on | Package |
 |---|---|
-| Kafka event store | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka~=0.17.0`) |
-| RabbitMQ Streams event store | `snodra-messaging-rabbitmq` (`pip install snodra-messaging-rabbitmq~=0.17.0`) |
-| MongoDB message store | `snodra-messaging-mongo` (`pip install snodra-messaging-mongo~=0.17.0`) |
-| SQL message store (PostgreSQL, MySQL) | `snodra-messaging-sql` (`pip install snodra-messaging-sql~=0.17.0`) |
+| Kafka event store | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka~=0.18.0`) |
+| RabbitMQ Streams event store | `snodra-messaging-rabbitmq` (`pip install snodra-messaging-rabbitmq~=0.18.0`) |
+| MongoDB message store | `snodra-messaging-mongo` (`pip install snodra-messaging-mongo~=0.18.0`) |
+| SQL message store (PostgreSQL, MySQL) | `snodra-messaging-sql` (`pip install snodra-messaging-sql~=0.18.0`) |
 
 A service needs one event store and one message store, passed to `snodra.App` with `event_store=` and `store=`. The
 [add-ons pages](/docs/add-ons/) describe the artifacts, the settings, the guarantees and the capabilities of each.
@@ -97,7 +97,7 @@ A service needs one event store and one message store, passed to `snodra.App` wi
   [SQL message store](/docs/add-ons/sql-message-store/): the add-ons.
 
 The library's source, its `SPEC-GAPS.md` (where each specification rule the library had to decide comes from; the
-library follows the Kotlin library) and its releases are in the
+library follows the reference library) and its releases are in the
 [repository](https://github.com/snodra/snodra-messaging-python).
 
 ## Limitations
