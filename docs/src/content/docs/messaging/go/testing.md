@@ -224,8 +224,9 @@ fields that action reads (`OperationID`, `Lease`, `Target`, `Aborted`, `Limit`, 
 given a fresh one. The response's `Result` says which fields are set: `ControlOK` (`Detail`), `ControlRefused`
 (`Refusal`, `Message`), `ControlReset` (`Ranges`, `MarkersDeleted`, `ResetHandlers`), `ControlDeadLetters`
 (`DeadLetters`, `DeadLetterTotal`), `ControlRetried` (`RetryResult`, `Detail`) and `ControlRetriedAll` (`Retried`,
-`Failed`, `Blocked`, `Skipped`). `Control` waits at most the hub's control timeout (10 s, a `ControlResetExecute` 120 s), and fails when the instance
-is not connected, leaves before it answers or does not answer in time; a refusal is an answer.
+`Failed`, `Blocked`, `Skipped`). `Control` waits at most the hub's control timeout (10 s, a `ControlResetExecute`
+120 s), and fails when the instance is not connected, leaves before it answers or does not answer in time; a refusal is
+an answer.
 
 ```go
 paused, err := hub.Control(ctx, "shipping-1", snodratest.ControlRequest{
@@ -271,8 +272,7 @@ builds each add-on against the core in this checkout.
 ## The add-on kits
 
 `snodratest` is the conformance kit for add-ons; it imports only the standard library and the core (with the core's
-own gRPC), so an add-on
-depends on the core, never the reverse. An add-on runs the kit from its own test:
+own gRPC), so an add-on depends on the core, never the reverse. An add-on runs the kit from its own test:
 
 ```go
 func TestMyEventStore(t *testing.T) {

@@ -37,8 +37,9 @@ let app = stores.install(SnodraMessaging::builder(stores.config("orders")).await
 </TabItem>
 <TabItem label="Go">
 
-The `snodratest` package of `github.com/snodra/snodra-messaging-go` provides `NewSagaFixture` and
-`NewInMemory` (the service's app on the in-memory stores, without a hub).
+The `snodratest` package of `github.com/snodra/snodra-messaging-go` provides `NewSagaFixture`,
+`NewInMemory` (the service's app on the in-memory stores, without a hub) and `NewHub` (an in-process
+hub on a loopback port that routes all query modes between the services of a test, with `Control`).
 ```go
 snodratest.NewSagaFixture(t, "payments", paymentSaga).
 	WhenEvent(OrderPlaced{OrderID: "o1", Cents: 42}).
