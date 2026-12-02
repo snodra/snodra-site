@@ -130,7 +130,8 @@ name fail `start()`) and the webhook secret are set in code.
 (`ManualClock` in tests). The runtime, the relay, the scheduler and the gauge sampler run only with a registered saga, the
 `external_calls` indexes only with an idempotent handler, a partner consumer per source; `app.ingress()` always exists.
 Saga commands to a type the service handles itself go to its own handler without the hub, unless
-`SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB` is on (then they go through the hub like any other command). Through the hub a
+`SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB` is on (then they go through the hub like any other command; a service without
+a hub refuses that setting at startup). Through the hub a
 `NO_HANDLER` is transient (the target service may be redeploying); with the hub turned off (`SNODRA_SERVER_ENABLED=false`)
 every saga command goes to the service's own handlers, and one none of them takes fails at once with `NO_HANDLER`.
 Shutdown stops the relay, the

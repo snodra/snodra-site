@@ -110,10 +110,14 @@ message_type!(
   priority are ignored, no timeout or retry applies, no handler permit is taken and no request metric is recorded.
   The handler sees the caller the hub path would carry (the token in `SendOptions.authorization`, or the current
   handler's when `forward_jwt` is on, verified by the same resolver), the correlation id and the trace context; its
-  failure is mapped as through the hub. Scatter-gathers, streams, subscriptions and shared queries always go through
-  the hub. `SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB=true` (`Config::hub_always_route_through_hub`, or the builder's
-  `always_route_through_hub(true)`) sends every request through the hub, the saga relay's commands included, so a
-  routing key keeps its instance affinity; it has no effect while the hub is turned off. One limit: before `start()`, an
+  failure is mapped as through the hub. Scatter-gathers, streams and subscriptions always go through the hub, and so
+  does a shared query while there is a hub (it gathers the answers of every owner). With the hub turned off
+  (`SNODRA_SERVER_ENABLED=false`, `Config::hub_enabled`) a shared query the service handles is answered in-process
+  too, and a type it does not handle fails at once with `HubUnavailable`. `SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB=true`
+  (`Config::hub_always_route_through_hub`, or the builder's `always_route_through_hub(true)`) sends every request
+  through the hub, the saga relay's commands included, so a routing key keeps its instance affinity. Together with the
+  hub turned off it is refused at startup (`SnodraMessaging::builder`, or `start()` for the builder's setting), with an
+  error naming both settings, whether they came from code or from the environment. One limit: before `start()`, an
   idempotent command type of this service (`idempotent_command`) is not answered in-process. It goes through the hub
   like another service's command, because its call records are bound by `start()`; with no hub yet it fails as never
   sent with `HubUnavailable` at its deadline, and its handler does not run.
