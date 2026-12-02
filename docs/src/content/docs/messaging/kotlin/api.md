@@ -22,7 +22,8 @@ title: "API"
   `CommandBus` and `QueryBus` beans answer every command and point query of a type the service handles itself
   in-process, exactly as the local short-circuit above, a query of a `shared` type included (there is no other owner
   to spread it over). A type without a handler here fails with `NoHandlerException`; a gather, a streaming query and a
-  subscription need a hub and fail with `HubUnavailableException`. The saga relay sends its commands to the same local
+  subscription need a hub and fail with `HubUnavailableException`, permanently (its `withoutHub` is true and
+  `RetryClassification` does not retry it). The saga relay sends its commands to the same local
   handlers, and one to a type the service does not handle fails at once with the permanent reason `NO_HANDLER`. An
   application bean of either type replaces the library's, as with a hub.
 - **Incoming hub requests** run on virtual threads, at most `hub.max-concurrent-handlers` at once, never on the threads
@@ -93,7 +94,8 @@ title: "API"
 - **Busy handlers.** A full hub queue or session buffer answers `HandlerBusyException` (`RESOURCE_EXHAUSTED`): the
   request was rejected before any handler ran, so retrying later is safe.
 - **Retry** (opt-in, `hub.retry.*` or `SendOptions.retry`). Only errors `RetryClassification.isRetryable` allows are
-  retried: for commands `HubUnavailableException`, `NoHandlerException`, `HandlerBusyException`; for queries also
+  retried: for commands `HubUnavailableException` (not the permanent one of a service without a hub, `withoutHub`),
+  `NoHandlerException`, `HandlerBusyException`; for queries also
   `HandlerDisconnectedException`, `MessageTimeoutException`, `HubConnectionLostException`. A command is never retried after
   a timeout or a lost connection (it may have run). Each attempt is a new request (fresh id, same correlation id); all
   attempts share one budget, the chosen timeout or else the hub's deadline for the type (its per-type override or
@@ -1104,7 +1106,7 @@ data class SendOptions(                      // every field null = the configure
 
   | Error | Command | Query |
   |---|---|---|
-  | `HubUnavailableException` (never written) | retry | retry |
+  | `HubUnavailableException` (never written; not `withoutHub`, a service without a hub, which is never retried) | retry | retry |
   | `NoHandlerException` (`NO_HANDLER`) | retry | retry |
   | `HandlerBusyException` (`RESOURCE_EXHAUSTED`, rejected before any handler ran) | retry | retry |
   | `HandlerDisconnectedException`, `MessageTimeoutException`, `HubConnectionLostException` | **never** (the command may have run) | retry |
@@ -1270,7 +1272,7 @@ connection attempt to each hub) instead of a `() -> ManagedChannel`, and the exp
 | `InvalidContractException` | a contract cannot be declared, thrown at startup before any hub is dialled: a version below 1, a type the generator cannot describe (a recursive or polymorphic type, a Java class, a time type outside the timestamps, a map with non-string keys, an enum whose constants share a written value), a schema over 64 KiB or 100 levels, a schema override that would not be used, two handlers of one event type that disagree on version or schema. The message names the type, the field and the override resource |
 | `HubRegistrationRejectedException` | thrown by `awaitRegistered` when the hub closed the stream and refuses this registration: `ALREADY_EXISTS` (a type or service another registrant owns), `INVALID_ARGUMENT` (also a missing, extra or disagreeing contract on a hub with its catalogue on), `FAILED_PRECONDITION` (a contract live with a different schema: a changed schema needs a new version), `UNAUTHENTICATED` (no or unknown token) or `PERMISSION_DENIED` (service name or handled type outside the token's ACL entry). The message names the code and the hub's reason; the connection keeps retrying at the backoff cap, and `HubConnections.latestRejection` keeps the refusal |
 | `InvalidMessageException` | payload did not deserialise on the handler side (`INVALID_REQUEST`) |
-| `HubUnavailableException` | the request was **never written** to a live hub stream: no stream came up within the wait, or the stream closed before the write. Safe to retry |
+| `HubUnavailableException` | the request was **never written** to a live hub stream: no stream came up within the wait, or the stream closed before the write. Safe to retry. With `withoutHub` true it is a service without a hub refusing a gather, stream or subscription: permanent, not retried |
 | `HubConnectionLostException` | the request **was written** to a hub stream and that stream broke before an answer: outcome unknown, the handler may or may not have run. Retry like a `TIMEOUT` (idempotent commands only) |
 | `StreamCancelledException` | hub `ReplyEnd{error{code=CANCELLED}}`: a streaming query outlived `SNODRA_SERVER_MAX_STREAM_DURATION`, or a subscription `SNODRA_SERVER_MAX_SUBSCRIPTION_DURATION`; the parts emitted before it stay emitted; never retried |
 | `HandlerBusyException` | `RESOURCE_EXHAUSTED`: the target instance's hub queue (or session buffer) was full; rejected before any handler ran, so retrying is safe. For a subscription query it is also the subscriber's buffer overflowing at the hub or an owner instance at its subscription limit, and the message carries the hub's or the instance's reason (constructor parameter `detail`) |
