@@ -11,7 +11,7 @@ Rust, Go and Python libraries share.
 | Library | Coordinate |
 |---|---|
 | Kotlin | `com.damoreira.snodra:snodra-messaging-kafka:0.10.+` |
-| Rust | `snodra-messaging-kafka = "0.13"` |
+| Rust | `snodra-messaging-kafka = "0.14"` |
 | Go | `github.com/snodra/snodra-messaging-go/kafka` (`go get github.com/snodra/snodra-messaging-go/kafka@v0.20`) |
 | Python | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka~=0.17.0`) |
 

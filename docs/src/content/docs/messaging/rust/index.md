@@ -7,7 +7,7 @@ runs idempotent handlers, publishes through an outbox, and runs sagas with deadl
 
 ```toml
 [dependencies]
-snodra-messaging = "0.13"
+snodra-messaging = "0.14"
 ```
 
 It needs **Snodra Server 0.8 or later**: the hub's schema catalogue is on by default and refuses a `Register` without

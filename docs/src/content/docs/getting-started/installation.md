@@ -94,9 +94,9 @@ Next: [the Kotlin quick start](/docs/messaging/kotlin/quickstart/), then
 The crate and its add-ons come from crates.io:
 
 ```sh
-cargo add snodra-messaging@0.13
-cargo add snodra-messaging-kafka@0.13        # or snodra-messaging-rabbitmq
-cargo add snodra-messaging-mongo@0.13        # or snodra-messaging-sqlx with a database feature
+cargo add snodra-messaging@0.14
+cargo add snodra-messaging-kafka@0.14        # or snodra-messaging-rabbitmq
+cargo add snodra-messaging-mongo@0.14        # or snodra-messaging-sqlx with a database feature
 ```
 
 | Crate | Use |
@@ -110,14 +110,14 @@ cargo add snodra-messaging-mongo@0.13        # or snodra-messaging-sqlx with a d
 The SQL crate takes its database from its features:
 
 ```toml
-snodra-messaging-sqlx = { version = "0.13", default-features = false, features = ["postgres"] }
+snodra-messaging-sqlx = { version = "0.14", default-features = false, features = ["postgres"] }
 ```
 
 For tests, enable the library's `testing` feature in dev-dependencies:
 
 ```toml
 [dev-dependencies]
-snodra-messaging = { version = "0.13", features = ["testing"] }
+snodra-messaging = { version = "0.14", features = ["testing"] }
 ```
 
 Next: [the Rust quick start](/docs/messaging/rust/quickstart/), then

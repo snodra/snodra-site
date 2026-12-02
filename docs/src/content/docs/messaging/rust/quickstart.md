@@ -6,10 +6,10 @@ title: "Rust quick start"
 
 ```toml
 [dependencies]
-snodra-messaging = "0.13"
+snodra-messaging = "0.14"
 ```
 
-The crates live on crates.io: pin a minor version (`0.13`), or the exact release. The library needs Snodra Server 0.8
+The crates live on crates.io: pin a minor version (`0.14`), or the exact release. The library needs Snodra Server 0.8
 or later: the hub's schema catalogue is on by default and the library declares the contracts it asks for
 ([Contracts and versions](/docs/messaging/rust/api/#contracts-and-versions)).
 
