@@ -373,13 +373,18 @@ wire: the routing key is ignored, no permit is taken, and the library's own time
 apply. The rest is as through the hub: the handler sees the caller the hub path would carry (none when the library does
 not forward the caller's token), the correlation id and the trace context; the guards and the mode answers above apply
 (a point query of an own streaming or subscription type is `ErrorCode.INVALID_REQUEST`); and the caller gets the
-error the hub path would give. A query of a shared type, a scatter-gather, a stream and a subscription always go
-through the hub, so the hub spreads them over every owner.
+error the hub path would give. With a hub, a query of a shared type, a scatter-gather, a stream and a subscription
+always go through the hub, even when the instance handles the type itself, so the hub spreads them over every owner.
+
+A service without a hub (its library's hub setting turned off) answers every command and query of a type it handles
+itself in-process, in the same way, a query of a shared type included; a type it does not handle fails as
+`no handler for type <type>`.
 
 A library must offer one setting that turns this off, "always route through the hub", off by default (a library's own
 test). With it on, every command and query, the saga relay's commands included, goes through the hub like a request
 of another service: a routing key keeps its instance affinity across the instances of the service, and the request
-gets the hub's flow control, priorities, deadline and metrics. The Kotlin library names it
+gets the hub's flow control, priorities, deadline and metrics. The setting needs a hub: a library refuses to start
+with the hub turned off and this setting on, with an error that names both settings. The Kotlin library names it
 `snodra.messaging.hub.always-route-through-hub`; the Rust, Go and Python libraries read `SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB`.
 
 ## Message contracts

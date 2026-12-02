@@ -380,7 +380,8 @@ with one message store, share the same records. The records themselves are the m
 - A command type the service handles itself goes to its own handler without the hub, unless the service routes every
   request through the hub ([protocol.md, Requests a service answers itself](/docs/library-authors/protocol/#requests-a-service-answers-itself)):
   then it goes through the hub like any other command, and the relay waits for it as for any call through the hub.
-  Every other type goes through the hub. A service without a hub knows only its own handlers, whatever that setting.
+  Every other type goes through the hub. A service without a hub knows only its own handlers, and it never runs with
+  that setting on: a library refuses to start with the hub turned off and "always route through the hub" on.
 - A command is marked sent only after its reply, so a crash in between sends it again with the same
   `idempotency-key`: every handler of a saga command must be idempotent by that header.
 
