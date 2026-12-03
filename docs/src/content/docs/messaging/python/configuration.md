@@ -97,8 +97,9 @@ record is delivered again.
 | `SNODRA_EXTERNAL_CALLS_LEASE_MS` | `external_call_lease` | 300.0 (300000 ms) | how long an `IN_PROGRESS` adapter call may take before its outcome counts as unknown; it also bounds every write of the call's record (at least 1 ms) |
 
 These stay fixed: the wait after a saga conflict starts at 0.2 s and doubles to 5 s (±20 %), and one relay pass reads
-at most 100 sagas with a pending entry, each run as its own task. The retentions of the saga, deadline and
-external-call records are settings of the message store ([Add-ons](#add-ons)).
+at most 100 sagas with a pending entry, each run as its own task with at most 4 running at once (a failure notice it
+delivers occupies a worker too, never the pass). The retentions of the saga, deadline and external-call records are
+settings of the message store ([Add-ons](#add-ons)).
 
 A dispatch lease, a deadline claim and an external-call lease are timestamps one instance writes and another compares
 with its own clock: keep the instances' clocks in step (NTP or the platform's time sync). See

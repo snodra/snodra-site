@@ -2,7 +2,7 @@
 title: "API"
 ---
 
-The package is `snodra`, installed via `pip install snodra-messaging~=0.18.0`. This page is the tour of the API.
+The package is `snodra`, installed via `pip install snodra-messaging~=0.18.1`. This page is the tour of the API.
 
 ## Messages
 
@@ -296,7 +296,7 @@ app = snodra.App(
 ```
 
 ```sh
-pip install snodra-messaging-observability~=0.18.0
+pip install snodra-messaging-observability~=0.18.1
 ```
 
 One `Observability` serves one `App`. The library exports the hub client's, the outbox's, the event processors', the
@@ -856,10 +856,11 @@ failed, before the record is acknowledged. A record inside an open replay range 
 saga again. A record parked `SEQUENCED` behind an earlier dead letter runs the saga stage before it is parked, in the
 reference order (duplicate check, stage 2, park).
 
-A record whose saga stage keeps failing (the message store is down, say) is tried for the consumer's attempts
-(`consumer_max_attempts`, 5, one second apart), then logged at error and acknowledged, counted `failed`: it never
-becomes a dead letter, as stage 1 is done or had nothing to do and a letter would have nothing to retry. A record that
-only sagas handle follows the same attempts; a `SEQUENCED` record's saga stage too, after which it is parked anyway.
+A record whose **only** the saga stage failed (the message store is down, say) is tried for the consumer's attempts
+(`consumer_max_attempts`, 5, one second apart), then logged at error and acknowledged, counted `failed`: such a record
+never becomes a dead letter, as stage 1 is done or had nothing to do and a letter would have nothing to retry. A record
+that only sagas handle follows the same attempts; a `SEQUENCED` record's saga stage too, after which it is parked
+anyway. A record whose stage 1 also fails on the last attempt is dead-lettered with stage 1's error, as any record is.
 
 Per (event, saga type), one message-store transaction:
 
@@ -868,10 +869,11 @@ Per (event, saga type), one message-store transaction:
 3. runs the matching handlers, in one transaction with the state writes, the dispatch entries and the deadline changes;
 4. commits, then acknowledges the record.
 
-The state uses optimistic version 0 at creation and `+1` per write; a version or start-key conflict retries the event
-up to 5 attempts (200 ms doubling to 5 s, jittered), and a handler failure gets 2 quick attempts (50 ms apart). An event
-that fails every attempt is parked in `saga_failures` with its marker, in a separate transaction, and the consumer moves
-on. The marker is committed even when no instance matched.
+The state uses optimistic version 0 at creation and `+1` per write. Every attempt of an event, a version or start-key
+conflict and a handler failure alike, uses one of the stage's 5 attempts in all: a conflict waits 200 ms doubling to 5 s
+(jittered), a handler failure 50 ms, and a handler that keeps failing is tried twice at most whatever the limit. An
+event that fails every attempt is parked in `saga_failures` with its marker, in a separate transaction, and the
+consumer moves on. The marker is committed even when no instance matched.
 
 ### Parked saga events
 
@@ -898,7 +900,7 @@ and a cancelled or shut-down retry rolls back and records nothing.
 ### The dispatch relay
 
 Every instance runs the relay (unless `sagas_enabled` is off). It polls every 500 ms (`saga_relay_poll_interval`): it
-reads the sagas with a pending entry, starts a task per saga (at most 100 per pass, 4 dispatching at once), and claims
+reads the sagas with a pending entry, starts a task per saga (at most 100 per pass, 4 dispatching at once), claims
 a saga's dispatch lease for 30 seconds (`saga_relay_lease`). One saga's entries go strictly in `seq` order under the
 lease; a slow send holds only its own saga, not the polling pass. The lease is renewed before each entry (a lease lost
 by then ends the saga's turn, its entry untouched) and every third of the lease while a send runs, so a send longer than
