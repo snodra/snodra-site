@@ -846,8 +846,10 @@ there either.
 
 **Start keys and matching.** A start key is `"<type>|<key>=<value>"` with `%`, `|` and `=` escaped. It lives with its
 association: removing that association, or ending the instance, releases it, so a later start event for the same value
-creates a new instance. When no live instance matched any handler, a start handler whose association value is present
-creates one; the new instance then runs every handler of that event whose association is that key and value.
+creates a new instance. Every live instance an event matches runs its handlers, oldest first: by creation time, then by
+id, across all the associations the event matched, not association by association. When no live instance matched any
+handler, a start handler whose association value is present creates one; the new instance then runs every handler of
+that event whose association is that key and value.
 
 ### Stage 2
 
@@ -856,7 +858,7 @@ failed, before the record is acknowledged. A record inside an open replay range 
 saga again. A record parked `SEQUENCED` behind an earlier dead letter runs the saga stage before it is parked, in the
 reference order (duplicate check, stage 2, park).
 
-A record whose **only** the saga stage failed (the message store is down, say) is tried for the consumer's attempts
+A record whose saga stage alone failed (the message store is down, say) is tried for the consumer's attempts
 (`consumer_max_attempts`, 5, one second apart), then logged at error and acknowledged, counted `failed`: such a record
 never becomes a dead letter, as stage 1 is done or had nothing to do and a letter would have nothing to retry. A record
 that only sagas handle follows the same attempts; a `SEQUENCED` record's saga stage too, after which it is parked
