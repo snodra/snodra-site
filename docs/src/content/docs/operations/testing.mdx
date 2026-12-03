@@ -48,11 +48,27 @@ snodratest.NewSagaFixture(t, "payments", paymentSaga).
 
 
 </TabItem>
+<TabItem label="Python">
+
+Use `snodra.testing.SagaFixture` to drive one saga with events, command failures and a test clock. For a service test,
+pass the application's handler registration function to `InMemory`. Inside an async test:
+
+```python
+from snodra.testing import InMemory
+
+async with InMemory("audit", register=register) as memory:
+    event_id = await memory.publish(Note("hello"))
+    await memory.await_processed(event_id)
+```
+
+[Python testing](/docs/messaging/python/testing/#a-service-on-the-in-memory-stores) defines `Note` and `register`
+and shows how to check the handler's result.
+
+</TabItem>
 </Tabs>
 The fixtures run the library's own runtime, so a passing saga test behaves like the real one. The
 in-memory buses do not commit or use credits; they are for unit tests, not for proving delivery.
-Python has no exported saga fixture; its in-memory stores and the app drive a saga in a test
-([Python testing](/docs/messaging/python/testing/)). Go's: [Go testing](/docs/messaging/go/testing/).
+For the service-level examples, see [Go testing](/docs/messaging/go/testing/) and [Python testing](/docs/messaging/python/testing/).
 
 ## A service against real infrastructure
 

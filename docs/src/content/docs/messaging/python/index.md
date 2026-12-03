@@ -8,7 +8,7 @@ through a Snodra hub: the library keeps the hub streams, permits, retries, timeo
 consumers and the saga runtime, and you write async functions.
 
 ```sh
-pip install snodra-messaging~=0.18.1
+pip install snodra-messaging~=0.19.0
 ```
 
 The library is pre-1.0, so the API may still change between minor versions. The core,
@@ -66,16 +66,18 @@ which this library declares ([Messages](/docs/messaging/python/api/#messages)).
   `always_route_through_hub` is on.
 - Telemetry behind an interface, with an OpenTelemetry implementation in the separate
   `snodra-messaging-observability` package and the suite's metric names and labels ([Monitoring](/docs/operations/monitoring/)).
-- Conformance kits for add-ons, in `snodra.testing`: an add-on depends on the core, never the reverse.
+- [Testing helpers](/docs/messaging/python/testing/): `snodra.testing.SagaFixture` drives one saga with events and a
+  test clock; `snodra.testing.InMemory` runs a service on the memory stores without a hub. The same package provides
+  the conformance kits for add-ons: an add-on depends on the core, never the reverse.
 
 ## Add-ons
 
 | Add-on | Package |
 |---|---|
-| Kafka event store | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka~=0.18.1`) |
-| RabbitMQ Streams event store | `snodra-messaging-rabbitmq` (`pip install snodra-messaging-rabbitmq~=0.18.1`) |
-| MongoDB message store | `snodra-messaging-mongo` (`pip install snodra-messaging-mongo~=0.18.1`) |
-| SQL message store (PostgreSQL, MySQL) | `snodra-messaging-sql` (`pip install snodra-messaging-sql~=0.18.1`) |
+| Kafka event store | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka~=0.19.0`) |
+| RabbitMQ Streams event store | `snodra-messaging-rabbitmq` (`pip install snodra-messaging-rabbitmq~=0.19.0`) |
+| MongoDB message store | `snodra-messaging-mongo` (`pip install snodra-messaging-mongo~=0.19.0`) |
+| SQL message store (PostgreSQL, MySQL) | `snodra-messaging-sql` (`pip install snodra-messaging-sql~=0.19.0`) |
 
 A service needs one event store and one message store, passed to `snodra.App` with `event_store=` and `store=`. The
 [add-ons pages](/docs/add-ons/) describe the artifacts, the settings, the guarantees and the capabilities of each.

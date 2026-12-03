@@ -47,8 +47,9 @@ OrderPlaced ──▶ saga ──▶ ReserveStock (command)
 - Rust: [Sagas](/docs/messaging/rust/sagas/).
 - Go: [Go API](/docs/messaging/go/api/#sagas-and-deadlines), [Go quick start](/docs/messaging/go/quickstart/) and the
   saga fixture in [Go testing](/docs/messaging/go/testing/#testing-a-saga).
-- Python: [Python API](/docs/messaging/python/api/#sagas-and-deadlines) and
-  [Python quick start](/docs/messaging/python/quickstart/).
+- Python: [Python API](/docs/messaging/python/api/#sagas-and-deadlines),
+  [Python quick start](/docs/messaging/python/quickstart/) and
+  [testing a saga](/docs/messaging/python/testing/#testing-a-saga).
 - The store that holds saga state: [MongoDB message store](/docs/add-ons/mongodb-message-store/) or
   [SQL message store](/docs/add-ons/sql-message-store/).
 - What survives a failure: [Consistency](/docs/concepts/consistency/).

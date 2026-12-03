@@ -149,14 +149,14 @@ Next: [the Go quick start](/docs/messaging/go/quickstart/), then
 The Python library is pre-1.0. It needs Python 3.12 or later; the [releases page](https://github.com/snodra/snodra-messaging-python/releases) has the current version:
 
 ```sh
-pip install snodra-messaging~=0.18.1
-pip install snodra-messaging-observability~=0.18.1   # optional: OpenTelemetry metrics and traces
+pip install snodra-messaging~=0.19.0
+pip install snodra-messaging-observability~=0.19.0   # optional: OpenTelemetry metrics and traces
 
 # One event store and one message store, when the service publishes or handles events:
-pip install snodra-messaging-kafka~=0.18.1           # Kafka event store
-pip install snodra-messaging-rabbitmq~=0.18.1        # RabbitMQ Streams event store
-pip install snodra-messaging-mongo~=0.18.1           # MongoDB message store
-pip install snodra-messaging-sql~=0.18.1             # SQL message store (PostgreSQL, MySQL)
+pip install snodra-messaging-kafka~=0.19.0           # Kafka event store
+pip install snodra-messaging-rabbitmq~=0.19.0        # RabbitMQ Streams event store
+pip install snodra-messaging-mongo~=0.19.0           # MongoDB message store
+pip install snodra-messaging-sql~=0.19.0             # SQL message store (PostgreSQL, MySQL)
 ```
 
 The package is named `snodra`. The core package depends only on `grpcio`, `protobuf` and `cryptography`. Each add-on is a

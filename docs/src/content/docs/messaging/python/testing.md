@@ -14,14 +14,124 @@ An event handler is tested the same way. A test that wants the outbox and the ma
 are not durable, and `start` warns when one is active. `MemoryStore` implements the saga and external-call ports too,
 so a test can drive `store.sagas` and `store.external` directly.
 
-A saga is a class with decorated handlers; test it by registering it on an app with the two in-memory stores, feeding
-events through the `default` processor and letting the deadline scheduler run (`Settings` sets its poll and lease), as
-`tests/test_saga_runtime.py` does. An idempotent adapter is tested like any command or event handler, with an
-`idempotency-key` header or its derived key and the same in-memory store; `tests/test_external.py` shows the record,
-replay, takeover, marker and cancellation cases. There is no exported saga fixture in Python: the test drives the public `@app.saga` API and the app.
+Test an idempotent adapter like any command or event handler, with an `idempotency-key` header or its derived key and
+the same in-memory store. `tests/test_external.py` shows the record, replay, takeover, marker and cancellation cases.
 
 To test the wiring against a real hub, run the hub image (`snodra/snodra-server`, see the
 [Hub quick start](/docs/server/quickstart/)) and point the service at it with `SNODRA_SERVER_ADDRESS`.
+
+## Testing a saga
+
+Use `snodra.testing.SagaFixture` to check what a saga records, without sending its commands or waiting for wall-clock
+time. This test checks both the command and its deadline:
+
+```python
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from snodra import SagaContext, message_type, saga_deadline, saga_start
+from snodra.testing import SagaFixture
+
+
+@message_type("orders.OrderPlaced")
+@dataclass
+class OrderPlaced:
+    order_id: str
+
+
+@message_type("payments.RequestCharge")
+@dataclass
+class RequestCharge:
+    order_id: str
+
+
+class PaymentSaga:
+    @saga_start("order_id")
+    async def placed(self, event: OrderPlaced, ctx: SagaContext) -> None:
+        ctx.send(RequestCharge(event.order_id))
+        ctx.schedule(timedelta(minutes=15), "charge-timeout")
+
+    @saga_deadline("charge-timeout", end=True)
+    async def expired(self, ctx: SagaContext) -> None:
+        pass
+
+
+async def test_payment_expires() -> None:
+    now = datetime(2026, 1, 1, 10, tzinfo=UTC)
+    fixture = SagaFixture(PaymentSaga).given_current_time(now)
+    await fixture.when_event(OrderPlaced("o-1"))
+    fixture.expect_association("order_id", "o-1")
+    fixture.expect_dispatched_commands(RequestCharge("o-1"))
+    fixture.expect_scheduled_deadline("charge-timeout", now + timedelta(minutes=15))
+    await fixture.when_time_elapses(timedelta(minutes=15))
+    fixture.expect_saga_ended().expect_no_scheduled_deadlines()
+```
+
+The fixture runs the service's saga runtime over an in-memory message store. Use `await fixture.given_events(...)`
+for setup. Both `given_events` and `given_current_time` reset which dispatches you observe, not the saga state.
+`expect_dispatched_commands` and `expect_published_events` compare wire types and JSON payloads in order across
+**all** steps since the last given. You can check state even before the first when. A mismatch raises `AssertionError`;
+an event handler that would be parked fails the step after one attempt with a `SagaError` containing the handler's error.
+
+`when_event(event, headers=...)` uses the final event id, type and schema version. For example, sending the same id twice
+exercises the saga's duplicate marker. `when_command_failed(command, reason, message="")` finds the last matching
+command, including those sent during setup, and delivers the failure notice to its saga with the command's idempotency
+key and correlation id. Await both methods. The clock starts at `2026-01-01T00:00:00Z` unless set explicitly;
+`when_time_elapses` fires due deadlines in order, including ones scheduled by a deadline handler during the step.
+
+## A service on the in-memory stores
+
+Use `snodra.testing.InMemory` when the test should exercise the service's processors and outbox relay. Pass a
+registration function so the handlers are in place before the app starts. This test waits for two different facts:
+the processor committed the input's marker, and the service published its own event.
+
+```python
+from dataclasses import dataclass
+
+from snodra import App, JsonCodec, message_type
+from snodra.testing import InMemory
+
+
+@message_type("audit.Note")
+@dataclass
+class Note:
+    text: str
+
+
+@message_type("audit.NoteFiled")
+@dataclass
+class NoteFiled:
+    text: str
+
+
+def register(app: App) -> None:
+    @app.event_handler
+    async def file_note(note: Note) -> None:
+        await app.publish(NoteFiled(note.text))
+
+
+async def test_a_note_is_filed() -> None:
+    async with InMemory("audit", register=register) as memory:
+        event_id = await memory.publish(Note("hello"))
+        await memory.await_processed(event_id)
+        [delivery] = await memory.await_published(1)
+        assert delivery.headers["type"] == "audit.NoteFiled"
+        assert JsonCodec().decode(delivery.payload, NoteFiled) == NoteFiled("hello")
+```
+
+`memory.publish(event, key=..., headers=...)` injects an input and returns its id, including a nonblank `id` override.
+Its publisher (`source` header) defaults to `test`, or `test-input` when the service itself is named `test`. An explicit
+`source` overrides that default. `memory.published()` returns deliveries from the service's events source whose publisher
+is the service, in append order. `await memory.dead_letters(processor=...)` lists parked records (omit the processor for
+all); `memory.processed()` lists committed marker ids. `await_published` and `await_dead_letters` wait for at least the
+requested count; `await_processed` waits for one event id in one processor (`default` unless named). All three accept a
+`within` timeout in seconds (default `5.0`) and raise `AssertionError` with what they saw on timeout.
+
+There is no hub connection. The app answers its own commands and point queries in-process, including shared queries;
+an unknown type fails as `NO_HANDLER`. Gathers, streams, subscriptions and `await memory.app.ready()` require a hub and
+fail immediately. `always_route_through_hub=True` is refused. To exercise a saga through the service rather than the
+fixture, register it on `memory.app` before entry or in `register`, feed events to the `default` processor and let the
+app's deadline scheduler run (`Settings` sets its poll and lease). Leaving the context shuts the app down.
 
 ## The library's own tests
 
@@ -60,7 +170,7 @@ package runs its suite on both PostgreSQL and MySQL.
 
 ## The add-on kits
 
-`snodra.testing` is the conformance kit for add-ons; it imports only the standard library and the core, so an add-on
+`snodra.testing` also provides conformance kits for add-ons; it imports only the standard library and the core, so an add-on
 depends on the core, never the reverse. An add-on runs the kit from its own test:
 
 ```python
