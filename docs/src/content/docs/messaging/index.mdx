@@ -2,6 +2,8 @@
 title: "The messaging model"
 ---
 
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
 This document specifies the messaging layer in Snodra: the wire format, the Kafka layout, the outbox and the hub
 protocol, as the four libraries implement them ([Kotlin](/docs/messaging/kotlin/), [Rust](/docs/messaging/rust/),
 [Go](/docs/messaging/go/), [Python](/docs/messaging/python/)). All four cover commands, queries, events and processors,
@@ -769,8 +771,9 @@ dispatched **locally** (never published to `snodra.events`; dedupe id `failed:<s
 id** (load by `sagaId`, check that the type has a `SagaCommandFailed` handler): no association is needed, and a saga that
 also associated itself with `sagaId` keeps working. When the saga type has no such handler or the saga has ended, and no
 ordinary `@EventHandler` took the event either, it is logged at error and counted in `snodra.saga.command.failures`.
-Every library routes it by the saga id with no association: Rust registers `on_command_failed`, Go's handler takes
-`CommandFailed`, and Python's is `@saga_command_failed`.
+Every library routes it by the saga id with no association: Rust calls `on_command_failed`, Go registers
+`d.OnCommandFailed(snodra.CommandFailed(fn))` (the callback receives a `SagaCommandFailed`), and Python uses
+`@saga_command_failed`.
 
 | `reason` | When |
 |---|---|
@@ -845,10 +848,11 @@ again with the same key by the library's idempotent-handler wrapper.
   so the next call (the relay's retry) starts afresh.
 - **A crash in the middle of a call** leaves the record `IN_PROGRESS`. A repeat within the lease
   (`external.calls.lease`, 5 min) is another call in flight and is retryable. Past the lease the outcome is unknown, and the
-  adapter's declaration decides: by default (`externalIdempotent = false` / `external_idempotent=False`; Go without
-  `snodra.ExternalIdempotent()`) it moves the record to `UNKNOWN`, never calls again on its own and reports
-  `SagaCommandFailed(UNKNOWN_OUTCOME)`, so the saga decides (poll the partner, compensate, ask a person); declared against a
-  partner that de-duplicates by the key the adapter passes it (`true`, Go `snodra.ExternalIdempotent()`) it takes the record
+  adapter's declaration decides: by default (`externalIdempotent = false` / `external_idempotent=False`; in Go no
+  `ExternalIdempotent()` on a command adapter and no `ExternalIdempotentEvent()` on an event adapter) it moves the record
+  to `UNKNOWN`, never calls again on its own and reports `SagaCommandFailed(UNKNOWN_OUTCOME)`, so the saga decides (poll
+  the partner, compensate, ask a person); declared against a partner that de-duplicates by the key the adapter passes it
+  (`true`, or Go's command option `ExternalIdempotent()` and event option `ExternalIdempotentEvent()`) it takes the record
   over and calls again. An adapter may also report an unknown outcome itself when it sees a connection break after the
   request went out (Kotlin `ExternalCallUnknownOutcomeException`, Rust `MessagingError::UnknownOutcome`, Go
   `snodra.UnknownOutcome(err)`, Python `snodra.UnknownOutcome`): the record stays `UNKNOWN` and a redelivery reports it again.
@@ -870,6 +874,9 @@ again with the same key by the library's idempotent-handler wrapper.
 
 **The call.**
 
+<Tabs>
+<TabItem label="Kotlin">
+
 ```kotlin
 @Component
 class PaymentAdapter(private val gateway: PaymentGateway) {
@@ -882,35 +889,59 @@ class PaymentAdapter(private val gateway: PaymentGateway) {
 }
 ```
 
+</TabItem>
+<TabItem label="Rust">
+
 ```rust
-let app = SnodraMessaging::builder(config).await?
+let app = SnodraMessaging::builder(Config::from_env()?).await?
+    // `store`: the service's message store add-on; start() refuses the adapter without one.
+    .store(store)
     // IdempotencyKey::default() is the relay's idempotency-key header; false: a crashed call is UNKNOWN, not re-run.
     .idempotent_command::<RequestCharge, _, _>(IdempotencyKey::default(), false, move |c, ctx| {
         let gateway = gateway.clone();
         async move { gateway.charge(&c.payment_ref, &ctx.headers["idempotency-key"]).await }
     })
-    // .idempotent_event::<E>(key, external_idempotent, handler) for an event handler (its body runs in stage 1's transaction).
+    // An event handler: .idempotent_event::<E, _, _>(key, external_idempotent, handler); its body runs in stage 1's
+    // transaction.
     .start().await?;
 ```
+
+</TabItem>
+<TabItem label="Go">
 
 ```go
 err := snodra.HandleIdempotentCommand(app, func(ctx context.Context, cmd RequestCharge) (ChargeReceipt, error) {
     info, _ := snodra.MessageFrom(ctx)
     return gateway.Charge(ctx, cmd.PaymentRef, info.Headers["idempotency-key"])
 })
-// snodra.HandleIdempotentEvent(app, key, handler, opts...) for an event handler; snodra.ExternalIdempotent() for a
-// partner that de-duplicates the key.
+
+// An event handler, against a partner that de-duplicates the key:
+err = snodra.HandleIdempotentEvent(app,
+    func(e OrderShipped, _ snodra.MessageInfo) string { return "ship:" + e.OrderID },
+    func(ctx context.Context, e OrderShipped) error { return carrier.Book(ctx, e.OrderID) },
+    snodra.ExternalIdempotentEvent())
 ```
+
+</TabItem>
+<TabItem label="Python">
 
 ```python
 @app.idempotent_command_handler
 async def charge(cmd: RequestCharge) -> ChargeReceipt:
-    key = snodra.current_message().headers["idempotency-key"]
+    info = snodra.current_message()
+    assert info is not None                                  # it is set inside a handler
+    key = info.headers["idempotency-key"]
     return await gateway.charge(cmd.payment_ref, key)
 
-# For an event handler, and for a partner that de-duplicates the key:
-# @app.idempotent_event_handler(external_idempotent=True)
+
+# An event handler, against a partner that de-duplicates the key:
+@app.idempotent_event_handler(external_idempotent=True)
+async def shipped(event: OrderShipped) -> None:
+    await carrier.book(event.order_id)
 ```
+
+</TabItem>
+</Tabs>
 
 **Kotlin's adapter checks.** The key is a SpEL expression over `message` and `headers`
 (`@IdempotentHandler(key = "'poll:' + message.jobId + ':' + message.attempt")`). The handler must not be `suspend`, and must
@@ -935,10 +966,16 @@ deletes and recreates the topic, the new records start again at offset 0 and car
 of the old ones already hold (they live 30 days by default; Kotlin `idempotency.retention`), so for up to 30 days the new records are skipped as duplicates,
 silently. A partner that can recreate its topic needs a `dedupeKey` (its own id of the event), or the service needs a
 different source name for the new topic. Delivery is at least once: a translator or handler exception redelivers the record
-up to `events.consumer.max-attempts` times in all (5), 1 s apart, then logs it (never the payload) and skips it, offset
-committed. A `null` / `None` translation is acknowledged and applies nothing. The source never creates the partner's topic.
+up to the consumer's attempts in all (`SNODRA_CONSUMER_MAX_ATTEMPTS` in Rust, Go and Python; Kotlin's
+`events.consumer.max-attempts`: 5), 1 s apart, then logs it (never the payload) and skips it, offset committed. A `null` / `None` translation is acknowledged and applies nothing. The translator reads the key and headers
+as text (the add-on's UTF-8 decoding) and the value as the partner's raw bytes. The source does not create a missing topic; Python's known
+exception, a broker with auto-creation on recreating a topic after a leader loss on an assigned partition, is in
+[the Kafka add-on's limits](/docs/add-ons/kafka-event-store/#partner-topics).
 
 **The call.**
+
+<Tabs>
+<TabItem label="Kotlin">
 
 ```yaml
 snodra:
@@ -952,12 +989,17 @@ snodra:
             # group-id: ...                          # default: <service-name>.external.printer
 ```
 
-A bean named like the source (`printer`) implements `ExternalRecordTranslator`; its translation returns a `TranslatedEvent`
-with the partner's own id as `dedupeKey`, or `null` to ignore the record
+A bean named like the source (`printer`) implements `ExternalRecordTranslator`; its translation returns a
+`TranslatedEvent` with the partner's own id as `dedupeKey`, or `null` to ignore the record
 ([Kotlin partner topics](/docs/messaging/kotlin/api/#hearing-from-the-partner-a-topic-of-its-own)).
+
+</TabItem>
+<TabItem label="Rust">
 
 ```rust
 let app = SnodraMessaging::builder(Config::from_env()?).await?
+    // `store`: the message store add-on that keeps the source's markers; a partner-only service needs no event store.
+    .store(store)
     .external_source(
         "printer",
         KafkaExternalSource::new("printer", ExternalSource::new("printer.events"), "orders-service", "kafka:19092")?,
@@ -969,6 +1011,9 @@ let app = SnodraMessaging::builder(Config::from_env()?).await?
     )
     .start().await?;
 ```
+
+</TabItem>
+<TabItem label="Go">
 
 ```go
 printer, err := kafka.NewExternalSource("printer", "orders-service", kafka.ExternalSourceConfig{Topic: "printer.events"})
@@ -985,14 +1030,20 @@ app, err := snodra.New(snodra.FromEnv(), snodra.WithStore(store), snodra.Externa
 	}))
 ```
 
+</TabItem>
+<TabItem label="Python">
+
 ```python
 printer = KafkaExternalSource("printer", "orders-service", ExternalSourceConfig(topic="printer.events"))
 
 @app.external_source("printer", printer)
 def translate(record: snodra.ExternalRecord) -> snodra.TranslatedEvent | None:
-    n = json.loads(record.payload)
+    n = json.loads(record.payload)          # record.payload is the partner's raw bytes
     return snodra.TranslatedEvent(PostcardPrinted(n["jobId"], n["name"]), dedupe_key=n["deliveryId"])
 ```
+
+</TabItem>
+</Tabs>
 
 The settings, the defaults and the fixed consumer options differ per add-on: see the
 [Kafka event store](/docs/add-ons/kafka-event-store/#partner-topics) tables and each language's page
@@ -1021,15 +1072,49 @@ request, turns the body into an event and hands it to the library's ingress:
 
 **The call.**
 
+<Tabs>
+<TabItem label="Kotlin">
+
 ```kotlin
-if (!verifier.verify(secret, previousSecret, headers.toSingleValueMap(), body)) return 401
+if (!verifier.verify(secret, previousSecret, headers.toSingleValueMap(), body)) {
+    return ResponseEntity.status(401).build()
+}
 ingress.accept("printer", notification.deliveryId, PostcardPrinted(notification.jobId, notification.name))
+return ResponseEntity.ok().build()
 ```
 
+</TabItem>
+<TabItem label="Rust">
+
 ```rust
-if !snodra_messaging::external::webhook::verify(&secret, None, &headers, &body) { return 401; }
-app.ingress().accept("printer", &n.delivery_id, &PostcardPrinted { job_id: n.job_id }, &HashMap::new()).await?;
+enum Reply {
+    Unauthorized,
+    Accepted,
+    Failed(MessagingError),
+}
+
+async fn receive(
+    app: &SnodraMessaging,
+    secret: &str,
+    headers: &HashMap<String, String>,
+    body: &[u8],
+    n: PrinterNotification,
+) -> Reply {
+    if !snodra_messaging::external::webhook::verify(secret, None, headers, body) {
+        return Reply::Unauthorized;                                      // 401
+    }
+    match app.ingress()
+        .accept("printer", &n.delivery_id, &PostcardPrinted { job_id: n.job_id }, &HashMap::new())
+        .await
+    {
+        Ok(_) => Reply::Accepted,                                        // ACCEPTED or DUPLICATE: 200
+        Err(e) => Reply::Failed(e),                                      // 5xx, the partner retries
+    }
+}
 ```
+
+</TabItem>
+<TabItem label="Go">
 
 ```go
 if !snodra.VerifyWebhook(secret, previous, r.Header, body) { // the raw bytes
@@ -1037,13 +1122,27 @@ if !snodra.VerifyWebhook(secret, previous, r.Header, body) { // the raw bytes
 	return
 }
 _, err = snodra.AcceptExternal(r.Context(), app, "printer", n.DeliveryID, PostcardPrinted{JobID: n.JobID})
+switch {
+case errors.Is(err, snodra.ErrIngressRefused): // nothing ran: a blank source or key
+	http.Error(w, err.Error(), http.StatusBadRequest)
+case err != nil: // a handler or the store failed: the partner retries
+	http.Error(w, "try again", http.StatusServiceUnavailable)
+default: // IngressAccepted or IngressDuplicate: both are a 200 for the partner
+	w.WriteHeader(http.StatusOK)
+}
 ```
+
+</TabItem>
+<TabItem label="Python">
 
 ```python
 if not snodra.verify_webhook(SECRET, PREVIOUS_SECRET, request.headers, body):
     raise HTTPException(status_code=401)
 await app.accept_external("printer", n["deliveryId"], PostcardPrinted(n["jobId"], n["name"]))
 ```
+
+</TabItem>
+</Tabs>
 
 Kotlin's and Go's ingress block: call them from a request thread or goroutine, not from a coroutine that switches threads.
 Rust and Python await. A ready controller is not provided; each page shows one
@@ -1086,12 +1185,15 @@ else the startup fails naming the key, also in a service with no saga):
 | `external.kafka.sources.<name>.group-id` | `<service-name>.external.<name>` | Consumer group of the source |
 | `external.kafka.sources.<name>.properties.*` | none | Extra consumer properties (for example `security.protocol`); bootstrap servers, group id, deserializers and auto-commit are fixed by the library (an entry for one fails the startup). `auto.offset.reset` is `earliest` unless set here |
 
-The table is Kotlin's properties. Rust, Go and Python read the same knobs as `SNODRA_*` variables; each page lists its
-own names and defaults ([Rust sagas](/docs/messaging/rust/sagas/),
-[Go](/docs/messaging/go/configuration/#sagas-deadlines-and-external-calls),
-[Python](/docs/messaging/python/configuration/#sagas-deadlines-and-external-calls)).
+The table is Kotlin's properties. Rust, Go and Python read the saga, deadline, relay, retention and external-call
+timings as `SNODRA_*` variables; each page lists its own names and defaults
+([Rust sagas](/docs/messaging/rust/sagas/), [Go](/docs/messaging/go/configuration/#sagas-deadlines-and-external-calls),
+[Python](/docs/messaging/python/configuration/#sagas-deadlines-and-external-calls)). They do not read the table's
+interceptor-discovery entry (`external.calls.enabled`) or its named partner-source entries: they register the adapter
+and the source in code, as the calls above show.
 
-A source's record retries use `events.consumer.max-attempts` (5) with a fixed 1 s wait. Not every knob is a property: the relay's
+A source's record retries use the consumer's attempt limit (`SNODRA_CONSUMER_MAX_ATTEMPTS` in Rust, Go and Python,
+Kotlin's `events.consumer.max-attempts`: 5) with a fixed 1 s wait. Not every knob is a property: the relay's
 backoff multiplier (2), parallelism (4 sagas at a time) and batch size (100 sagas per poll), the deadline scheduler's batch
 size (100 per poll), the saga retry's backoff, and the gauge sampler's interval (15 s) are constants of the library; every
 saga bean is `@ConditionalOnMissingBean`, so a service that needs them different supplies its own.
@@ -1140,12 +1242,18 @@ call it from an admin endpoint or a job of your own:
 
 **The call.**
 
+<Tabs>
+<TabItem label="Kotlin">
+
 ```kotlin
 val parked = failures.list("orders")                   // null: every saga type
 val applied = failures.retry("orders:$eventId")
 val count = failures.retryAll("orders")
 failures.discard("orders:$eventId")
 ```
+
+</TabItem>
+<TabItem label="Rust">
 
 ```rust
 let failures = app.saga_failures();
@@ -1155,6 +1263,9 @@ let count = failures.retry_all("orders").await?;
 failures.discard(&format!("orders:{event_id}")).await?;
 ```
 
+</TabItem>
+<TabItem label="Go">
+
 ```go
 failures := app.SagaFailures()
 parked, err := failures.List(ctx, "orders")            // "" for every saga type
@@ -1163,12 +1274,18 @@ count, err := failures.RetryAll(ctx, "orders")
 deleted, err := failures.Discard(ctx, "orders:"+eventID)
 ```
 
+</TabItem>
+<TabItem label="Python">
+
 ```python
 parked = await app.saga_failures.list("orders")        # None for every saga type
 applied = await app.saga_failures.retry(f"orders:{event_id}")
 count = await app.saga_failures.retry_all("orders")
 deleted = await app.saga_failures.discard(f"orders:{event_id}")
 ```
+
+</TabItem>
+</Tabs>
 
 Failing parking itself (the store is down) is the one case where the saga stage throws to the consumer, which redelivers the
 record.
@@ -1188,12 +1305,30 @@ no event store, database, hub or Spring context. The steps are the same in all f
 event, a command failure, elapsed time; expectations over active sagas, associations, dispatched commands, published events
 and scheduled deadlines). The call:
 
-- Kotlin: `SagaTestFixture(SagaClass::class, beans…)` from `snodra-messaging-test`
-  ([Testing a saga](/docs/messaging/kotlin/api/#testing-a-saga)).
-- Rust: `SagaTestFixture::new(name, define)` behind the `testing` feature
-  ([Testing a saga](/docs/messaging/rust/sagas/#testing-a-saga)).
-- Go: `snodratest.NewSagaFixture(t, name, define)` ([Testing a saga](/docs/messaging/go/testing/#testing-a-saga)).
-- Python: `snodra.testing.SagaFixture(SagaClass)` ([Testing a saga](/docs/messaging/python/testing/#testing-a-saga)).
+<Tabs>
+<TabItem label="Kotlin">
+
+`SagaTestFixture(SagaClass::class, beans…)` from `snodra-messaging-test`
+([Testing a saga](/docs/messaging/kotlin/api/#testing-a-saga)).
+
+</TabItem>
+<TabItem label="Rust">
+
+`SagaTestFixture::new(name, define)` behind the `testing` feature
+([Testing a saga](/docs/messaging/rust/sagas/#testing-a-saga)).
+
+</TabItem>
+<TabItem label="Go">
+
+`snodratest.NewSagaFixture(t, name, define)` ([Testing a saga](/docs/messaging/go/testing/#testing-a-saga)).
+
+</TabItem>
+<TabItem label="Python">
+
+`snodra.testing.SagaFixture(SagaClass)` ([Testing a saga](/docs/messaging/python/testing/#testing-a-saga)).
+
+</TabItem>
+</Tabs>
 
 See [Testing support](#testing-support) for the rest of each library's test helpers.
 
