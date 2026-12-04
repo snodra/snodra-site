@@ -1208,8 +1208,9 @@ app.processor_control().resume("orders").await?;
   task per request, the processor's lock serializing its requests and its 5 s poll. In both a lease renewal of the held
   operation is answered at once, and the executor extends its own lease (at most 120 s) while the execute runs.
 - **Tests.** Kotlin: `InProcessHub.control(instanceId, request)` sends a `ControlRequest` and awaits the reply, and
-  `ProcessorControlEndToEndTest` drives `snodra-server:dev` over its HTTP API. Rust: the crate's fake hub sends targeted
-  control requests, and `tests/e2e_processor_control.rs` drives `snodra-server:dev` over its HTTP API.
+  `ProcessorControlEndToEndTest` drives `snodra-server:dev` over its HTTP API. Rust: `InProcessHub::control(instance_id,
+  request)` (behind the `testing` feature) sends a `ControlRequest` to one instance and awaits the reply, and
+  `tests/e2e_processor_control.rs` drives `snodra-server:dev` over its HTTP API.
 
 ## Wire format
 
@@ -1440,6 +1441,9 @@ The Rust crate has its saga fixture in the crate itself, behind the cargo featur
 steps and expectations in snake case (`given_events(&[&e1, &e2])`, `when_event`, `when_event_with_headers`,
 `when_command_failed`, `when_time_elapses`, `expect_*`), over the crate's runtime and the in-memory ports `InMemorySagaStore`.
 Its methods are synchronous and **panic** on a failed step or expectation (naming the saga), as a Rust test expects.
+The same feature provides `snodra_messaging::testing::InProcessHub`, a hub on a free loopback port for a test that
+connects two or more instances: commands and every query mode between them, `control(instance_id, request)` for one
+instance's processor, and `shutdown()`.
 
 > `hub()` uses the image `snodra-server:dev` locally (override with
 > `SNODRA_SERVER_IMAGE`), not the registry name. The end-to-end test is skipped when the image is

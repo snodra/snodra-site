@@ -7,7 +7,7 @@ runs idempotent handlers, publishes through an outbox, and runs sagas with deadl
 
 ```toml
 [dependencies]
-snodra-messaging = "0.15"
+snodra-messaging = "0.16"
 ```
 
 It needs **Snodra Server 0.8 or later**: the hub's schema catalogue is on by default and refuses a `Register` without
@@ -26,7 +26,8 @@ The library's own end-to-end tests run against the 0.8.0 image.
   event of another version.
 - Query modes: unary, scatter-gather, streaming and subscription.
 - Static token, OAuth2 / OIDC JWT and mTLS credentials, with rotation.
-- `SagaTestFixture` behind the `testing` feature.
+- `SagaTestFixture`, `InMemoryStores` and `InProcessHub` (a hub on a loopback port for tests of several instances)
+  behind the `testing` feature.
 
 ## Pages
 
@@ -34,5 +35,5 @@ The library's own end-to-end tests run against the 0.8.0 image.
 - [Configuration](/docs/messaging/rust/configuration/) — `SNODRA_*` variables and every hub credential.
 - [API](/docs/messaging/rust/api/) — handlers, queries, processors and dead letters.
 - [Sagas](/docs/messaging/rust/sagas/) — the programming model, deadlines, adapters and testing.
-- [Testing](/docs/messaging/rust/testing/) — the in-memory saga fixture and the integration fixtures.
+- [Testing](/docs/messaging/rust/testing/) — the in-memory saga fixture, the in-process hub and the integration fixtures.
 - [Modules and build](/docs/messaging/rust/modules/) — the crate, the example service and CI.

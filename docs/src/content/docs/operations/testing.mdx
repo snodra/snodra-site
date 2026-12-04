@@ -27,7 +27,9 @@ buses.sendBlocking(PlaceOrder("o-1"))
 <TabItem label="Rust">
 
 Enable the `testing` feature of `snodra-messaging` in dev-dependencies. It provides
-`SagaTestFixture`, `InMemoryStores` and the in-memory event and message stores.
+`SagaTestFixture`, `InMemoryStores` and the in-memory event and message stores, and `InProcessHub` (a hub
+on a loopback port that routes commands and every query mode between the services of a test, with
+`control`).
 ```rust
 let stores = InMemoryStores::new();
 let app = stores.install(SnodraMessaging::builder(stores.config("orders")).await?).start().await?;
