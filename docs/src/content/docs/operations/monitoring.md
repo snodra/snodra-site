@@ -3,8 +3,8 @@ title: "Monitoring"
 ---
 
 Snodra exports OpenTelemetry metrics and traces over OTLP, and serves a live dashboard. This page is
-the short operator's map; the exhaustive metric tables are in
-[Observability](/docs/server/observability/).
+the short operator's map; the server's exhaustive metric tables are in
+[Observability](/docs/server/observability/), and each library's is on its API page.
 
 ## Three sources
 
@@ -33,6 +33,27 @@ application installs the SDK and passes `snodra.Telemetry(observability.New())`.
 its optional `snodra-messaging-observability` package (`snodra_observability.Observability`), on the OpenTelemetry
 API only: the application installs the SDK and passes `telemetry=Observability()`. Set `OTEL_METRIC_EXPORT_INTERVAL`
 (milliseconds) to change the 60-second default.
+
+## What the libraries export
+
+All four client libraries export the same instruments, with the same attribute keys. Kotlin registers them as
+Micrometer meters; Rust, Go and Python record them through their OpenTelemetry telemetry. Through an OTLP to
+Prometheus pipeline the dots become underscores, a unit `s` adds `_seconds`, and a counter `_total`.
+
+| Area | Instruments | Attributes |
+|---|---|---|
+| Hub client | `snodra.hub.client.request.duration`, `snodra.hub.client.handlers.in.flight`, `snodra.hub.client.connected.hubs`, `snodra.hub.client.token.fetches`, `snodra.hub.client.certificate.rotations`, `snodra.hub.client.credentials.refreshes.sent` | `kind`, `type`, `outcome` on the request duration; `result` on token fetches |
+| Outbox | `snodra.outbox.published`, `snodra.outbox.pending`, `snodra.outbox.oldest.age` | `outcome` (`ok`, `failed`) on published |
+| Events | `snodra.events.consumed`, `snodra.event.handler.duration` | `processor`, `type`, `outcome`; `processor`, `type` on the duration |
+| Processors | `snodra.processor.state`, `snodra.processor.lag`, `snodra.dead.letters` | `processor`, `state`; `processor`, `segment`; `processor` |
+| Sagas | `snodra.sagas.started`, `snodra.sagas.ended`, `snodra.sagas.active`, `snodra.saga.events`, `snodra.saga.dispatch.pending`, `snodra.saga.command.failures` | `type`, plus `outcome` on saga events and `reason` on command failures |
+| Deadlines | `snodra.deadlines.fired`, `snodra.deadlines.due` | `name` |
+| Idempotent calls | `snodra.external.calls` | `handler`, `outcome` |
+
+Each library's pages carry the exact instruments, label values and units: Kotlin
+([modules](/docs/messaging/kotlin/modules/#known-limitations), [sagas](/docs/messaging/kotlin/api/#sagas)),
+Rust ([API](/docs/messaging/rust/api/), [sagas](/docs/messaging/rust/sagas/)),
+[Go API](/docs/messaging/go/api/#telemetry) and [Python API](/docs/messaging/python/api/#telemetry).
 
 ## The four signals to alert on
 
