@@ -13,7 +13,7 @@ Rust, Go and Python libraries share.
 | Kotlin | `com.damoreira.snodra:snodra-messaging-kafka:0.11.+` |
 | Rust | `snodra-messaging-kafka = "0.16"` |
 | Go | `github.com/snodra/snodra-messaging-go/kafka` (`go get github.com/snodra/snodra-messaging-go/kafka@v0.22`) |
-| Python | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka~=0.20.0`) |
+| Python | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka~=0.21.0`) |
 
 The Kotlin module depends on the core starter; the Rust crate is passed to the builder with
 `.event_store(...)`. The Go module is one add-on module, passed to `snodra.New` with `WithEventStore`

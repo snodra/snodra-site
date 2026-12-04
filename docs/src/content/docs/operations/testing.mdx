@@ -64,7 +64,9 @@ async with InMemory("audit", register=register) as memory:
 ```
 
 [Python testing](/docs/messaging/python/testing/#a-service-on-the-in-memory-stores) defines `Note` and `register`
-and shows how to check the handler's result.
+and shows how to check the handler's result. When the handler belongs to another service, use
+[`snodra.testing.InProcessHub`](/docs/messaging/python/testing/#testing-two-services-with-a-hub) to connect both apps
+on a loopback port and send a command or query between them.
 
 </TabItem>
 </Tabs>

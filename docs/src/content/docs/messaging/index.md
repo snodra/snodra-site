@@ -1445,6 +1445,10 @@ The same feature provides `snodra_messaging::testing::InProcessHub`, a hub on a 
 connects two or more instances: commands and every query mode between them, `control(instance_id, request)` for one
 instance's processor, and `shutdown()`.
 
+The [Python testing helpers](/docs/messaging/python/testing/) are in `snodra.testing`: `SagaFixture` drives one saga
+with a test clock, `InMemory` runs one service on in-memory stores, and `InProcessHub` routes commands and all query
+modes between services over gRPC.
+
 > `hub()` uses the image `snodra-server:dev` locally (override with
 > `SNODRA_SERVER_IMAGE`), not the registry name. The end-to-end test is skipped when the image is
 > absent (`hubImageAvailable()`).

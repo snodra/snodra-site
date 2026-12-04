@@ -133,6 +133,61 @@ fail immediately. `always_route_through_hub=True` is refused. To exercise a saga
 fixture, register it on `memory.app` before entry or in `register`, feed events to the `default` processor and let the
 app's deadline scheduler run (`Settings` sets its poll and lease). Leaving the context shuts the app down.
 
+## Testing two services with a hub
+
+Use `snodra.testing.InProcessHub` when the caller and the handler belong to different services. The async context
+manager starts a gRPC hub on a free loopback port. Give both apps `hub.address` and wait for both to register before
+sending the query. This example needs only the core package; save it as `two_services.py` and run `python two_services.py`.
+
+```python
+import asyncio
+from dataclasses import dataclass
+
+from snodra import App, Settings, message_type
+from snodra.testing import InProcessHub
+
+
+@message_type("orders.Note")
+@dataclass
+class Note:
+    text: str
+
+
+async def main() -> None:
+    async with InProcessHub() as hub:
+        service = App(Settings(service="audit", hubs=(hub.address,)))
+        caller = App(Settings(service="api", hubs=(hub.address,)))
+
+        @service.query_handler
+        async def echo(note: Note) -> Note:
+            return note
+
+        async with service, caller:
+            await service.ready(5)
+            await caller.ready(5)
+            assert hub.registered() == sorted([caller.instance_id, service.instance_id])
+            reply = await caller.query(Note("hello"), Note)
+            assert reply == Note("hello")
+            print(reply.text)
+
+
+asyncio.run(main())
+```
+
+The caller prints `hello`. `hub.registered()` returns a sorted snapshot of connected instance IDs. To send a processor
+control to one of them, use `await hub.control(instance_id, request)`. `ControlRequest` and `ControlResponse` from
+`snodra.testing` are the protocol's `ControlRequest` and `ControlReply`. Leaving the outer block stops the hub.
+
+The hub routes commands and all four query modes. It checks type ownership at registration: a second service cannot
+claim an exclusive type. Requests match the type name and both version headers (payload and response); a missing
+version header means version 1. If the type is live but the versions do not match, `NO_HANDLER` lists the live
+versions. Unary requests go to the matching handler even when they have no routing key.
+
+Use the server image instead when testing permit queues, routing-key affinity, heartbeat eviction, owner grace,
+stream idle or maximum durations, subscription duration limits, byte caps, access control or topology discovery.
+The fixture does not implement these. Its request timeout is one deadline per call, not a stream idle timer. Its
+schema catalogue is always on; there is no `without_catalogue` mode.
+
 ## The library's own tests
 
 The library's unit tests run against an in-process scripted hub, in the core package and in
@@ -170,7 +225,7 @@ package runs its suite on both PostgreSQL and MySQL.
 
 ## The add-on kits
 
-`snodra.testing` also provides conformance kits for add-ons; it imports only the standard library and the core, so an add-on
+`snodra.testing` also provides conformance kits for add-ons. They ship with the core package, so an add-on
 depends on the core, never the reverse. An add-on runs the kit from its own test:
 
 ```python
