@@ -7,9 +7,9 @@ add-ons: the core library ships neither, so you choose the infrastructure you al
 
 | Add-on | Kind | Artifact, crate, module or package | What it holds |
 |---|---|---|---|
-| [Kafka event store](/docs/add-ons/kafka-event-store/) | event store | `snodra-messaging-kafka`, `snodra-messaging-go/kafka` | Events, in ordered partitions |
-| [RabbitMQ Streams event store](/docs/add-ons/rabbitmq-streams-event-store/) | event store | `snodra-messaging-rabbitmq`, `snodra-messaging-go/rabbitmq` | Events, in partitioned streams |
-| [MongoDB message store](/docs/add-ons/mongodb-message-store/) | message store | `snodra-messaging-mongo`, `snodra-messaging-go/mongo` | Outbox, markers, dead letters, external calls, sagas, processor control |
+| [Kafka event store](/docs/add-ons/kafka-event-store/) | event store | `snodra-messaging-kafka` (Kotlin, Rust, Python), `snodra-messaging-go/kafka` (Go) | Events, in ordered partitions |
+| [RabbitMQ Streams event store](/docs/add-ons/rabbitmq-streams-event-store/) | event store | `snodra-messaging-rabbitmq` (Kotlin, Rust, Python), `snodra-messaging-go/rabbitmq` (Go) | Events, in partitioned streams |
+| [MongoDB message store](/docs/add-ons/mongodb-message-store/) | message store | `snodra-messaging-mongo` (Kotlin, Rust, Python), `snodra-messaging-go/mongo` (Go) | Outbox, markers, dead letters, external calls, sagas, processor control |
 | [SQL message store](/docs/add-ons/sql-message-store/) | message store | `snodra-messaging-jdbc` (Kotlin), `snodra-messaging-sqlx` (Rust), `snodra-messaging-go/sql` (Go), `snodra-messaging-sql` (Python) | The same, in PostgreSQL or MySQL tables |
 
 ## Two choices, one of each
@@ -38,6 +38,16 @@ The Python library has no classpath either: each add-on is a package, and you pa
 The libraries ship in-memory stores for tests and local runs. They are not durable, keep everything
 until the process ends, and are never a fallback for a missing store. The libraries warn at startup
 when one is active. See [Testing](/docs/operations/testing/).
+
+## Partner topics
+
+Every Kafka event store add-on also reads a partner's own Kafka topic as an external source: the add-on consumes the
+topic in a group of the service's, a translator turns each record into one of the service's events, and the library
+applies it to the event handlers and sagas once. The settings and the call are on
+[Kafka event store](/docs/add-ons/kafka-event-store/#partner-topics) for
+[Kotlin](/docs/messaging/kotlin/api/#hearing-from-the-partner-a-topic-of-its-own),
+[Rust](/docs/messaging/rust/sagas/), [Go](/docs/messaging/go/api/#partner-topics) and
+[Python](/docs/messaging/python/api/#partner-topics).
 
 ## What the stores do not do
 

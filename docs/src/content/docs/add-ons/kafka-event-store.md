@@ -104,6 +104,35 @@ authorization is given up at once; other failures are retried by the outbox rela
 
 ## Partner topics
 
+Every library's Kafka add-on reads a partner's own topic as an external source: one consumer per source in a group of its
+own, `<service>.external.<name>` unless configured otherwise, the partition read in order, and an offset committed (the
+next one to read) only after the record was applied, ignored or given up. The translator gets the key, the headers and the
+value as the partner produced them; it returns one of the service's events and, optionally, the partner's own id as the
+dedupe key. Nothing is republished to `snodra.events`, and the source never creates the partner's topic.
+
+Kotlin, with a `snodra.messaging.external.kafka.sources.<name>` entry and a bean named like the source that implements
+`ExternalRecordTranslator`
+([Kotlin partner topics](/docs/messaging/kotlin/api/#hearing-from-the-partner-a-topic-of-its-own)):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `topic` | required | The partner's topic; the source never creates it |
+| `bootstrap-servers` | `snodra.messaging.kafka.bootstrap-servers` | The partner's cluster |
+| `group-id` | `<service-name>.external.<name>` | The consumer group the source reads in |
+| `properties` | none | Extra consumer properties (for example `security.protocol`); bootstrap servers, group id, deserializers and auto-commit are fixed by the library, and an entry for one fails the startup naming it |
+
+Rust, with the add-on's `ExternalSource` passed to
+`KafkaExternalSource::new(name, source, service, default_bootstrap)` and then to
+`builder.external_source(name, source, translate)`
+([Rust sagas](/docs/messaging/rust/sagas/)):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `ExternalSource.topic` | required | The partner's topic; the source never creates it |
+| `ExternalSource.bootstrap_servers` | the service's own Kafka | The partner's cluster |
+| `ExternalSource.group_id` | `<service>.external.<name>` | The consumer group the source reads in |
+| `ExternalSource.properties` | none | Extra librdkafka consumer properties; a key the library fixes is refused, naming it |
+
 Go, with `kafka.NewExternalSource(name, service, kafka.ExternalSourceConfig{...})`, passed to `snodra.New` with
 `snodra.ExternalSource(name, source, translate)` ([Go partner topics](/docs/messaging/go/api/#partner-topics)).
 `service` must be the app's own service name (`snodra.Service` or `SNODRA_SERVICE_NAME`), and both calls take the same
@@ -186,6 +215,8 @@ ExternalSourceConfig(
 - The Go settings and API: [Go configuration](/docs/messaging/go/configuration/#kafka-kafkafromenv) and
   [Go events](/docs/messaging/go/api/#events).
 - The Go add-on's own contract: [Event-store add-ons](/docs/library-authors/event-store-add-ons/).
+- A partner's topic read into Kotlin events: [Kotlin partner topics](/docs/messaging/kotlin/api/#hearing-from-the-partner-a-topic-of-its-own).
+- A partner's topic read into Rust events: [Rust sagas](/docs/messaging/rust/sagas/).
 - A partner's topic read into Go events: [Go partner topics](/docs/messaging/go/api/#partner-topics).
 - The Python settings and API: [Python configuration](/docs/messaging/python/configuration/#kafka-kafkaconfigfrom_env) and
   [Python events](/docs/messaging/python/api/#events).
