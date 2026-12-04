@@ -2,7 +2,7 @@
 title: "API"
 ---
 
-The package is `snodra`, installed via `pip install snodra-messaging~=0.19.0`. This page is the tour of the API.
+The package is `snodra`, installed via `pip install snodra-messaging~=0.20.0`. This page is the tour of the API.
 
 ## Messages
 
@@ -88,6 +88,11 @@ async def archive_order(cmd: ArchiveOrder) -> None:
 decoded, and a caller they refuse `PERMISSION_DENIED`, once the payload is decoded. Every guard needs `jwks_url` and
 `issuer` in `Settings`: registering a guarded handler without them raises `ConfigurationError`.
 
+`message_matches(rule)` adds the decoded message to the rule: `rule(caller, message)` returns `True` for the calls it
+allows, and a rule that raises refuses the caller. It applies to every request kind a handler serves — unary, streaming
+and subscription, and the in-process answers — after the payload decoded and before the handler runs. The rule is a
+plain function: an `async` one is a `TypeError`, and a rule written for another message class is refused when it runs.
+
 `@app.query_handler(shared=True)` registers a query type as shared: many services may own it, and a `gather` asks every
 instance of every owner. Every owner must register it shared. `@app.stream_handler(shared=True)` shares a streaming type
 the same way (its name goes to `Register.shared_query_types`): many services may own it, and a `stream` goes to one live
@@ -157,7 +162,22 @@ timeout, priority and retry do not apply, no request metric is recorded (the han
 are those a hub would have relayed.
 Setting `always_route_through_hub=True` (`SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB=true`) sends every request through a
 hub, so a routing key keeps its instance affinity across the instances of the service. `gather`, `stream` and
-`subscribe` always go through a hub.
+`subscribe` always go through a hub. `Settings(hub_enabled=False)` (`SNODRA_SERVER_ENABLED=false`) turns the hub off
+entirely: see [A service without a hub](#a-service-without-a-hub).
+
+### A service without a hub
+
+`Settings(hub_enabled=False)` (`SNODRA_SERVER_ENABLED=false`) runs the service without a hub: no stream is opened and no
+address is needed (`hubs=()` is accepted). Every command and point query of a type it handles itself is answered
+in-process, a shared query type included (there is no hub to spread it over every owner), and a saga's command to one
+of its own types is answered the same way. A type without a local handler fails as no handler (`HubError` with
+`NO_HANDLER`), and a `gather`, a `stream` or a `subscribe` fails promptly with `NeverSent`: those always need a hub.
+`await app.ready()` fails at once with `RuntimeError`, since nothing can acknowledge the registration.
+
+`always_route_through_hub=True` together with `hub_enabled=False` is refused when the settings are built
+(`ConfigurationError`), naming both options and their variables, whether they came from code or from the environment:
+a service without a hub cannot route every request through one. The event side (outbox, processors, sagas, deadlines,
+external sources) runs on its stores as with a hub. `snodra.testing.InMemory` uses this mode.
 
 ### Retries
 
@@ -259,7 +279,13 @@ handled request's token.
 
 - `await app.start()` opens a connection to every hub and returns at once; each registers and reconnects on its own.
   No handler can be registered after it.
-- `await app.ready(timeout=None)` waits until a hub has acknowledged the registration.
+- `await app.ready(timeout=None)` waits until **every** hub acknowledged the registration; one hub being enough to
+  serve is not enough here, so a configured hub that is down holds the wait until the timeout. A hub that refuses the
+  registration while waiting ends it at once with `RegistrationRejected`, whose `rejection` is the hub, its code and its
+  reason (a token failure included). Once the app was shut down, the wait fails at once with `RuntimeError`: nothing can
+  ever acknowledge the registration. Call it after `start()`: before it nothing has connected yet, so it waits to the
+  timeout. A refusal kept from an attempt a hub has since acknowledged is cleared when this instance processes that
+  ack, so a call made in that window can report the previous refusal.
 - `await app.run()` starts, serves until SIGTERM or SIGINT (or task cancellation), then shuts down within 15 s.
 - `await app.shutdown(timeout=15.0)` leaves the hubs in order: an empty registration so requests route elsewhere at
   once, then ends every subscription served here, then drains handlers in flight (at most 5 s), then half-closes each
@@ -267,6 +293,43 @@ handled request's token.
   logs a warning and stops waiting for it.
 - `async with app:` starts the app on entry and shuts it down on exit.
 - `app.hub_ids()`, `app.rejection` and `app.subscriptions_served` report the state of the connections.
+
+### Connection status and declared contracts
+
+`app.auth_status` reads how the instance authenticates to the hubs and the health of that credential. It is cheap
+enough for a health endpoint and holds no token, secret or key: the kind, an access token's expiry and last fetch
+error, how many fetches ended with a token or a failure, the credential refreshes written to the streams, and a client
+certificate's fingerprint, end and rotations.
+
+```python
+status = app.auth_status
+print(status.kind)              # "none", "token", "jwt" or "certificate"
+print(status.token_expires_at)  # an access token's end, in seconds since the epoch
+print(status.last_token_error, status.token_fetches, status.credentials_refreshes_sent)
+if status.kind == "certificate":
+    print(status.certificate_fingerprint, status.certificate_not_after, status.certificate_rotations)
+```
+
+`app.handlers_in_flight` counts the handlers of hub requests running now, over every hub;
+`await app.handlers_idle(timeout=None)` waits for them to end (`TimeoutError` after the timeout).
+
+`app.contracts()` returns what the app declares to the hubs, before or after `start()`, sorted by type: one
+`MessageContract` per handled type (`type`, `kind`, `version`, `schema`, `response_schema`) and one `EventContract` per
+consumed event type (`type`, `version`, `schema`). `kind` is `"command"`, `"query"`, `"streaming-query"` or
+`"subscription-query"`; the schemas are the JSON Schema documents every `Register` carries.
+
+```python
+contracts = app.contracts()
+for message in contracts.messages:
+    print(message.type, message.kind, message.version, message.schema["title"])
+for event in contracts.events:
+    print(event.type, event.version)
+```
+
+The saga failure notice `snodra.SagaCommandFailed` is dispatched inside the instance, so it has no event contract; with
+`sagas_enabled=False` the events only a registered saga consumes are left out, as they are from every `Register`. A
+schema that cannot be generated, or two consumers of one event type that disagree, raises `InvalidContract` there, as
+it would fail `start()`.
 
 ### Several hubs
 
@@ -296,7 +359,7 @@ app = snodra.App(
 ```
 
 ```sh
-pip install snodra-messaging-observability~=0.19.0
+pip install snodra-messaging-observability~=0.20.0
 ```
 
 One `Observability` serves one `App`. The library exports the hub client's, the outbox's, the event processors', the

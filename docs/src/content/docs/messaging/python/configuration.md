@@ -18,6 +18,7 @@ while the environment variables use milliseconds (`_MS`). A value that does not 
 | `SNODRA_SERVICE_NAME` | `service` | required | the hub `service_name`: the logical name of the service, for example `orders-service` |
 | `SNODRA_INSTANCE_ID` | `instance` | a random UUID | the instance id, unique per process (a pod name, for instance); a `Register` whose id is held by another service is refused |
 | `SNODRA_SERVER_ADDRESS` | `hubs` | `("static://snodra-server:7000",)` | the hubs: a tuple of `host:port` (a `static://` prefix is accepted, an `http(s)://` one is refused), or one `dns:///name:port` whose every address is a hub, resolved again every 30 s; see [Several hubs](/docs/messaging/python/api/#several-hubs) |
+| `SNODRA_SERVER_ENABLED` | `hub_enabled` | true | whether the service connects to the hubs. `false` opens no stream and needs no address: every command and point query of a type the service handles itself, a shared one included, is answered in-process, any other type fails as no handler, and `gather`, `stream` and `subscribe` need a hub ([A service without a hub](/docs/messaging/python/api/#a-service-without-a-hub)); `false` together with `always_route_through_hub` is refused at startup |
 | `SNODRA_SERVER_STATUS_INTERVAL_MS` | `status_interval` | 5.0 (5000 ms) | how often every acknowledged hub gets an `InstanceStatus`, which also goes out at once whenever the acknowledged hubs change; at least 1 ms |
 | `SNODRA_MAX_CONCURRENT_HANDLERS` | `max_concurrent` | 256 | handlers run at once, at least 1; also the permits offered to the hubs, which queue further requests for this instance |
 | `SNODRA_RECONNECT_BACKOFF_MIN_MS`, `SNODRA_RECONNECT_BACKOFF_MAX_MS` | `reconnect_backoff` | `(0.5, 5.0)` (500 ms, 5000 ms) | the wait between two attempts to reach a hub: the minimum, doubling up to the maximum, each wait jittered by +/-20 % and never above the maximum; back to the minimum once an attempt reached the `RegisterAck`; a refused `Register` waits 80 to 100 % of the maximum |
@@ -32,7 +33,7 @@ while the environment variables use milliseconds (`_MS`). A value that does not 
 | `SNODRA_SERVER_MAX_SUBSCRIPTIONS` | `max_subscriptions` | 1024 | the most subscription queries this instance serves at once; one more is refused with `RESOURCE_EXHAUSTED`; at least 1 |
 | `SNODRA_JWKS_URL`, `SNODRA_ISSUER` | `jwks_url`, `issuer` | unset | set both to verify forwarded tokens (RS256 signature, issuer, expiry); the issuer is required with the URL. Unset: no token is an identity (every caller is anonymous), a guarded handler cannot be registered, and a warning is logged once |
 | `SNODRA_SECURITY_ROLES_CLAIM` | `roles_claim` | `roles` | where a token's roles are read: a dotted path to a list of strings (`realm_access.roles`, `groups`), or `scope` for space-separated scopes |
-| `SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB` | `always_route_through_hub` | false | `true` sends every `send` and `query` through a hub, also one of a type this instance handles itself; `false` answers a command, or a query that is not shared, of an own type in-process ([API](/docs/messaging/python/api/#requests-answered-in-process)) |
+| `SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB` | `always_route_through_hub` | false | `true` sends every `send` and `query` through a hub, also one of a type this instance handles itself; refused at startup together with the hub turned off (`SNODRA_SERVER_ENABLED=false`, `hub_enabled=False`); `false` answers a command, or a query that is not shared, of an own type in-process ([API](/docs/messaging/python/api/#requests-answered-in-process)) |
 | `SNODRA_FORWARD_JWT` | `forward_jwt` | true | whether a request sent while handling one carries the handled request's token, so that the downstream handler acts for the same user |
 | `SNODRA_SERVER_TOKEN` | `credentials` with `Token` | none | the static access token sent in `Register.credentials.token` on every hub stream; needed when the hub enforces access control; never logged |
 | `SNODRA_SERVER_TOKEN_FILE` | `credentials` with `TokenFile` | none | a file holding the token, for mounted secrets; **wins over `SNODRA_SERVER_TOKEN`**; surrounding whitespace is ignored; read again before every connection and on every heartbeat, so a rotated secret needs no restart |
@@ -271,9 +272,11 @@ serialize these values into logs or unencrypted stores.
 A hub that refuses a `Register` (`ALREADY_EXISTS` for a type another service owns, `INVALID_ARGUMENT`,
 `UNAUTHENTICATED`, `PERMISSION_DENIED`; `FAILED_PRECONDITION`, a contract that is live with another schema) is not an outage: the instance keeps running and
 retries at the backoff cap (80 to 100 % of the maximum), never in a tight loop: at most one `Register` to a hub within a
-second. `app.rejection` returns the latest refusal and is not cleared by a later acceptance. Fix the token or the
-access rules and the next attempt succeeds on its own. A `FAILED_PRECONDITION` says "a changed schema needs a new
-version": give the changed message type a new `version` in `@message_type`
+second. `app.rejection` returns the latest refusal and is not cleared by a later acceptance; a token endpoint that
+answers no token is recorded there too. `await app.ready()` waits for every hub to accept the registration and fails
+at once with `snodra.RegistrationRejected` when a hub refuses while it waits: its `rejection` is the same hub, code
+and reason. Fix the token or the access rules and the next attempt succeeds on its own. A `FAILED_PRECONDITION` says
+"a changed schema needs a new version": give the changed message type a new `version` in `@message_type`
 ([Messages](/docs/messaging/python/api/#messages)). The library declares contracts for every handled type, so it needs
 Snodra Server 0.8 or later; the hub's `SNODRA_SERVER_CATALOG=off` is for libraries that declare none, not for this one.
 
@@ -283,6 +286,6 @@ With `jwks_url` and `issuer` (or `SNODRA_JWKS_URL` and `SNODRA_ISSUER`), every f
 runs, for its RS256 signature against the issuer's keys, its issuer and its expiry; a token that fails is answered
 `UNAUTHENTICATED`, also when the keys cannot be fetched. Without it, no token is an identity: every caller is anonymous,
 the token only goes on with the requests the handler sends, and registering a handler with a guard
-(`authenticated()`, `role()`, `caller_matches()`) raises `ConfigurationError`. A header that is not a bearer token, or a
-token that is not a signed JWS (unreadable, `alg: none`, an empty signature, an encrypted token), is answered
-`UNAUTHENTICATED` with or without a JWKS.
+(`authenticated()`, `role()`, `caller_matches()`, `message_matches()`) raises `ConfigurationError`. A header that is not
+a bearer token, or a token that is not a signed JWS (unreadable, `alg: none`, an empty signature, an encrypted token),
+is answered `UNAUTHENTICATED` with or without a JWKS.
