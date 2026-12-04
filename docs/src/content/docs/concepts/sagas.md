@@ -39,17 +39,41 @@ OrderPlaced ──▶ saga ──▶ ReserveStock (command)
 - Prefer a deadline over a polling loop.
 - End the saga explicitly; ended sagas are kept only for `sagas.ended-retention`.
 
+## Talking to the outside world
+
+A saga only speaks Snodra messages: it never calls an HTTP API or writes to a foreign broker. The edge of the
+service does the translating, once per partner event:
+
+- an **idempotent adapter**, a command handler the relay calls in the saga's own service, performs the external
+  call and records it under the command's idempotency key, so a redelivery does not repeat it;
+- the partner's answer comes back through a **partner topic**, a **webhook** or **long polling**, and becomes an
+  ordinary Snodra event routed to the saga by association.
+
+The dedupe rules, the unknown-outcome case and the call in every library:
+[the integration toolkit](/docs/messaging/#integration-toolkit).
+
+## When an event fails every attempt
+
+An event whose saga handler fails all its attempts is parked in `saga_failures` with its marker, and the consumer moves
+on. Every library ships an admin API to list the parked events, retry one or all of a type once the cause is fixed, or
+discard one (its marker keeps the discard final). The admin API and the calls:
+[failures and the `SagaFailures` API](/docs/messaging/#failures-and-the-sagafailures-api).
+
 ## Where it is implemented
 
 - The saga runtime, store and tests: [the messaging model](/docs/messaging/).
 - Kotlin: [Kotlin API](/docs/messaging/kotlin/api/) and the saga fixture in
-  [Testing](/docs/operations/testing/).
-- Rust: [Sagas](/docs/messaging/rust/sagas/).
+  [testing a saga](/docs/messaging/kotlin/api/#testing-a-saga).
+- Rust: [Sagas](/docs/messaging/rust/sagas/) and
+  [testing a saga](/docs/messaging/rust/sagas/#testing-a-saga).
 - Go: [Go API](/docs/messaging/go/api/#sagas-and-deadlines), [Go quick start](/docs/messaging/go/quickstart/) and the
   saga fixture in [Go testing](/docs/messaging/go/testing/#testing-a-saga).
 - Python: [Python API](/docs/messaging/python/api/#sagas-and-deadlines),
   [Python quick start](/docs/messaging/python/quickstart/) and
   [testing a saga](/docs/messaging/python/testing/#testing-a-saga).
+- The toolkit and the parked-events admin API, with the call in every library:
+  [the integration toolkit](/docs/messaging/#integration-toolkit) and
+  [failures and the `SagaFailures` API](/docs/messaging/#failures-and-the-sagafailures-api).
 - The store that holds saga state: [MongoDB message store](/docs/add-ons/mongodb-message-store/) or
   [SQL message store](/docs/add-ons/sql-message-store/).
 - What survives a failure: [Consistency](/docs/concepts/consistency/).
