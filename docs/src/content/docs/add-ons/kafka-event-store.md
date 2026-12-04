@@ -106,9 +106,11 @@ authorization is given up at once; other failures are retried by the outbox rela
 
 Every library's Kafka add-on reads a partner's own topic as an external source: one consumer per source in a group of its
 own, `<service>.external.<name>` unless configured otherwise, the partition read in order, and an offset committed (the
-next one to read) only after the record was applied, ignored or given up. The translator gets the key, the headers and the
-value as the partner produced them; it returns one of the service's events and, optionally, the partner's own id as the
-dedupe key. Nothing is republished to `snodra.events`, and the source never creates the partner's topic.
+next one to read) only after the record was applied, ignored or given up. The translator gets the key and headers as text
+(the add-on's UTF-8 decoding) and the value as the partner's raw bytes; it returns one of the service's events and,
+optionally, the partner's own id as the dedupe key. Nothing is republished to `snodra.events`, and
+the source does not create a missing topic (Python's one known exception, a broker recreating a topic on leader loss, is
+below).
 
 Kotlin, with a `snodra.messaging.external.kafka.sources.<name>` entry and a bean named like the source that implements
 `ExternalRecordTranslator`
@@ -116,7 +118,7 @@ Kotlin, with a `snodra.messaging.external.kafka.sources.<name>` entry and a bean
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `topic` | required | The partner's topic; the source never creates it |
+| `topic` | required | The partner's topic; create it before the source starts |
 | `bootstrap-servers` | `snodra.messaging.kafka.bootstrap-servers` | The partner's cluster |
 | `group-id` | `<service-name>.external.<name>` | The consumer group the source reads in |
 | `properties` | none | Extra consumer properties (for example `security.protocol`); bootstrap servers, group id, deserializers and auto-commit are fixed by the library, and an entry for one fails the startup naming it |
@@ -128,7 +130,7 @@ Rust, with the add-on's `ExternalSource` passed to
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `ExternalSource.topic` | required | The partner's topic; the source never creates it |
+| `ExternalSource.topic` | required | The partner's topic; create it before the source starts |
 | `ExternalSource.bootstrap_servers` | the service's own Kafka | The partner's cluster |
 | `ExternalSource.group_id` | `<service>.external.<name>` | The consumer group the source reads in |
 | `ExternalSource.properties` | none | Extra librdkafka consumer properties; a key the library fixes is refused, naming it |
@@ -140,7 +142,7 @@ Go, with `kafka.NewExternalSource(name, service, kafka.ExternalSourceConfig{...}
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `ExternalSourceConfig.Topic` | required | The partner's topic; the source never creates it |
+| `ExternalSourceConfig.Topic` | required | The partner's topic; create it before the source starts |
 | `ExternalSourceConfig.GroupID` | `<service>.external.<name>` | The consumer group the source reads in |
 | `ExternalSourceConfig.BootstrapServers` | `SNODRA_KAFKA_BOOTSTRAP` (`kafka:19092`) | The partner's cluster, `host:port` entries separated by commas |
 | `ExternalSourceConfig.StartAt` | `kafka.StartEarliest` | Where a new group starts: `kafka.StartEarliest` reads everything the topic holds, `kafka.StartLatest` only what is produced after the group joined. A group with a committed offset goes on from it |
@@ -160,7 +162,7 @@ source made with another one.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `ExternalSourceConfig.topic` | required | The partner's topic; the source never creates it |
+| `ExternalSourceConfig.topic` | required | The partner's topic; create it before the source starts |
 | `ExternalSourceConfig.group_id` | `<service>.external.<name>` | The consumer group the source reads in |
 | `ExternalSourceConfig.bootstrap_servers` | the `kafka=` configuration's (`SNODRA_KAFKA_BOOTSTRAP`, `kafka:19092`) | The partner's cluster, `host:port` entries separated by commas |
 | `ExternalSourceConfig.auto_offset_reset` | `earliest` | Where a new group starts: `earliest` reads everything the topic holds, `latest` only what is produced after the group joined. A group with a committed offset goes on from it |

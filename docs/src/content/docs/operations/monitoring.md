@@ -46,13 +46,14 @@ Prometheus pipeline the dots become underscores, a unit `s` adds `_seconds`, and
 | Outbox | `snodra.outbox.published`, `snodra.outbox.pending`, `snodra.outbox.oldest.age` | `outcome` (`ok`, `failed`) on published |
 | Events | `snodra.events.consumed`, `snodra.event.handler.duration` | `processor`, `type`, `outcome`; `processor`, `type` on the duration |
 | Processors | `snodra.processor.state`, `snodra.processor.lag`, `snodra.dead.letters` | `processor`, `state`; `processor`, `segment`; `processor` |
-| Sagas | `snodra.sagas.started`, `snodra.sagas.ended`, `snodra.sagas.active`, `snodra.saga.events`, `snodra.saga.dispatch.pending`, `snodra.saga.command.failures` | `type`, plus `outcome` on saga events and `reason` on command failures |
+| Sagas | `snodra.sagas.started`, `snodra.sagas.ended`, `snodra.sagas.active`, `snodra.saga.events`, `snodra.saga.command.failures` | `type`, plus `outcome` on saga events and `reason` on command failures |
+| Saga dispatch | `snodra.saga.dispatch.pending` | none: a service-wide count |
 | Deadlines | `snodra.deadlines.fired`, `snodra.deadlines.due` | `name` |
 | Idempotent calls | `snodra.external.calls` | `handler`, `outcome` |
 
-Each library's pages carry the exact instruments, label values and units: Kotlin
-([modules](/docs/messaging/kotlin/modules/#known-limitations), [sagas](/docs/messaging/kotlin/api/#sagas)),
-Rust ([API](/docs/messaging/rust/api/), [sagas](/docs/messaging/rust/sagas/)),
+The table above is the shared reference for the names and attributes. Each library's pages add language-specific
+notes and the values it uses: Kotlin ([modules](/docs/messaging/kotlin/modules/#known-limitations),
+[sagas](/docs/messaging/kotlin/api/#sagas)), Rust ([API](/docs/messaging/rust/api/), [sagas](/docs/messaging/rust/sagas/)),
 [Go API](/docs/messaging/go/api/#telemetry) and [Python API](/docs/messaging/python/api/#telemetry).
 
 ## The four signals to alert on
