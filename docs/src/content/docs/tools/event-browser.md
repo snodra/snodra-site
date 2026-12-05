@@ -3,15 +3,15 @@ title: "Event browser"
 ---
 
 The event browser searches events, shows one record, tails new ones and lists subscription lag
-without a Kafka client. It is what the dashboard's **Events** page and the `/api/v1/events*` routes
+without a Kafka or RabbitMQ client. It is what the dashboard's **Events** page and the `/api/v1/events*` routes
 answer.
 
 ## Running it
 
 The server reads no event store. The event browser is a service of its own, `snodra-event-browser`:
-it connects to the server like any service, registers the reserved `snodra.events.*` query types and
-answers them from the event store it reads. The server's routes, the payload rules and what the server
-does with each answer are on [the server's event browser page](/docs/server/event-browser/). Without a
+it connects to the server like any service, registers the reserved `snodra.events.Search`, `Get`, `Sources`, `Lag`
+and `Tail` query types and answers them from the event store it reads. The server's routes, the payload rules and
+what the server does with each answer are on [the server's event browser page](/docs/server/event-browser/). Without a
 connected browser the server's events routes answer 404 `event browser not installed` and the
 dashboard hides the Events page. With several servers, the browser connects to each one like any
 service (`SNODRA_SERVER_ADDRESS` takes a list).
@@ -19,7 +19,7 @@ service (`SNODRA_SERVER_ADDRESS` takes a list).
 ```yaml
 services:
   snodra-event-browser:
-    image: snodra/snodra-event-browser:0.3.4
+    image: snodra/snodra-event-browser:0.4.0
     environment:
       SNODRA_SERVER_ADDRESS: static://snodra-server:7000
       SNODRA_KAFKA_BOOTSTRAP: kafka:19092
@@ -35,14 +35,18 @@ From 0.3.4 the browser declares the contracts of its query types, so it register
 [schema catalogue](/docs/server/catalog/) on, which is the default. Version 0.3.3 and earlier declare none and need the
 hub's `SNODRA_SERVER_CATALOG=off`.
 
+From 0.4.0 it also reads `rabbitmq-streams` beside `kafka` (the default), chosen by `SNODRA_EVENT_STORE`:
+a source is a Kafka topic or a RabbitMQ Streams super stream.
+
 ## What it shows
 
 | View | Question |
 |---|---|
 | Search | Which events match a type, key, source, time range, correlation id or payload text? |
-| Record | What exactly does this source/segment/position (topic/partition/offset) contain, headers and payload? |
+| Record | What exactly does this source/segment/position (a topic/partition/offset, or a super stream/partition stream/offset) contain, headers and payload? |
+| Sources | Which sources and segments does the event store hold, and where does each start and end? |
 | Tail | What is arriving now? |
-| Lag | How far behind is each subscription (on Kafka, each consumer group) on this source? |
+| Lag | How far behind is each subscription (on Kafka a consumer group; on RabbitMQ Streams a single active consumer subscription) on this source? |
 | Lag metric | `snodra_event_browser_subscription_lag{subscription, source}` |
 
 Search reads every segment backwards within a scan budget and a time budget; a page carries a cursor,
@@ -57,7 +61,7 @@ The browser's own settings; the server's side of the event browser is two settin
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SNODRA_EVENT_STORE` | `kafka` | The store to read: `kafka` is the only one; any other value (`rabbitmq-streams` included) stops the browser at startup, so a RabbitMQ Streams deployment has no event browser |
+| `SNODRA_EVENT_STORE` | `kafka` | The store to read: `kafka` (the default) or `rabbitmq-streams` (a super stream per source); any other value stops the browser at startup |
 | `SNODRA_EVENT_BROWSER_SOURCES` | `snodra.events` | Comma-separated sources; the first is the default |
 | `SNODRA_EVENT_BROWSER_MAX_SCANNED` | `50000` | Records one search reads at most |
 | `SNODRA_EVENT_BROWSER_MAX_RESULTS` | `100` | Results one page returns at most |
@@ -71,7 +75,8 @@ The browser's own settings; the server's side of the event browser is two settin
 | `SNODRA_EVENT_BROWSER_HEALTH_LISTEN` | `0.0.0.0:7010` | Where the gRPC health service listens (`snodra-event-browser --health-check` probes it); `off` turns it off |
 | `SNODRA_SERVICE_NAME` | `snodra-event-browser` | The service name it registers as |
 | `SNODRA_KAFKA_BOOTSTRAP` | `kafka:19092` | The brokers |
-| `SNODRA_KAFKA_PROPERTY_<NAME>` | none | One librdkafka property for every client, the name in capitals with `_` for `.` and `__` for `_` (`SNODRA_KAFKA_PROPERTY_SECURITY_PROTOCOL=SASL_SSL`); the properties the add-on fixes itself (`group.id`, ...) are refused |
+| `SNODRA_KAFKA_PROPERTY_<NAME>` | none | One librdkafka property for every client, the name in capitals with `_` for `.` and `__` for `_` (`SNODRA_KAFKA_PROPERTY_SECURITY_PROTOCOL=SASL_PLAINTEXT`); the properties the add-on fixes itself (`group.id`, ...) are refused, and this browser's build has no Kafka TLS (`SSL` and `SASL_SSL` are refused) |
+| `SNODRA_RABBITMQ_*` | the add-on's defaults | The RabbitMQ Streams add-on's settings, read with `SNODRA_EVENT_STORE=rabbitmq-streams`: `_HOSTS` (`rabbitmq`), `_PORT` (`5552`; `5551` with TLS), `_VIRTUAL_HOST` (`/`), `_USERNAME`/`_PASSWORD` (`_PASSWORD_FILE`; `guest`/`guest`), `_TLS` with the required `_TLS_CA_FILE`, `_LOAD_BALANCER`, `_MANAGEMENT_URL` with its credentials (needed to list live readers), and `_KNOWN_SUBSCRIPTIONS`. The lag view lists the subscriptions the management API shows reading and those named in `_KNOWN_SUBSCRIPTIONS`; without either it lists none. See [the add-on's settings](/docs/add-ons/rabbitmq-streams-event-store/#configuration). |
 
 Under access control, the ACL entry needs the event-browser right, for example
 `event-browser = true` on the service's `[[service]]` table. Without it the browser cannot register

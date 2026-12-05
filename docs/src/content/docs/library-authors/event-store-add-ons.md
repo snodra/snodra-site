@@ -291,8 +291,8 @@ follow-up).
 
 The hub's dashboard and its `/api/v1/events*` routes read events through an **event browser**: a service connected to
 the hub like any other, which handles five reserved query types. The official one is `snodra-event-browser`, built on
-the Rust library's add-ons, so it can read every event store that has a Rust add-on declaring `browse` (today the
-binary reads `kafka`: it does not offer the RabbitMQ Streams add-on's browser yet). An event browser written in
+the Rust library's add-ons, so it can read every event store that has a Rust add-on declaring `browse` (today `kafka`
+and `rabbitmq-streams`, chosen by `SNODRA_EVENT_STORE`). An event browser written in
 another language is allowed: any service whose credential holds the `event-browser` right and that answers the five
 queries with the shapes below and within the hub's limits ([The hub's limits](#the-hubs-limits)). The hub turns each
 HTTP call into one of these queries to a live instance that registered `snodra.events.Search`, and answers 404

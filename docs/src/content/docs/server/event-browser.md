@@ -51,10 +51,11 @@ hub's side.
 | `GET /api/v1/events/sources` | `snodra.events.Sources` | the sources the browser reads, its default first, with each segment's bounds |
 | `GET /api/v1/events/lag` | `snodra.events.Lag` | every subscription with a committed position on a source, with its lag |
 
-A **source** is what the event store keeps events in (a Kafka topic), a **segment** a part of it (a partition)
-and a **position** a place in a segment (an offset); segments and positions are the store's opaque strings, at
-most 128 bytes. `source` (search, tail, lag) defaults to the browser's first source; one the browser does not
-read is 400. A source the browser reads that does not exist is `"missing": true` with nothing in it.
+A **source** is what the event store keeps events in (a Kafka topic or a RabbitMQ Streams super stream), a
+**segment** a part of it (a Kafka partition or a RabbitMQ Streams partition stream) and a **position** a place in
+a segment (an offset); segments and positions are the store's opaque strings, at most 128 bytes. `source` (search,
+tail, lag) defaults to the browser's first source; one the browser does not read is 400. A source the browser reads
+that does not exist is `"missing": true` with nothing in it.
 
 How a refused call answers:
 
@@ -204,11 +205,15 @@ broke the stream). A reader that leaves cancels the browser's tail.
 }
 ```
 
-Every subscription (on Kafka, a consumer group) with a committed position on the source, whether an instance reads
-it now or not (that is the point), by lag (descending), then name. `state` is the event store's; `committed` and
+Every subscription (on Kafka a consumer group; on RabbitMQ Streams a single active consumer subscription) with a
+committed position on the source, whether an instance reads it now or not (that is the point), by lag (descending),
+then name. `state` is the event store's; `committed` and
 `lag` are `null` on a segment without a commit; a subscription's `lag` is the sum of the known ones. `truncated: true`
 when the browser stopped at its bound before listing every subscription. Reading the lag never joins a subscription
 or moves its position.
+
+On RabbitMQ Streams the browser lists the subscriptions the management API shows reading and those named in
+`SNODRA_RABBITMQ_KNOWN_SUBSCRIPTIONS`; without either there are none to list.
 
 ### Payloads
 

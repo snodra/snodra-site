@@ -44,11 +44,13 @@ What the hub deliberately does not do, and what is planned next.
   of it only when the last target leaves. The libraries do not resubscribe (a caller that needs
   every instance subscribes again).
 - **Processor status is what the instances report** ([Event processors](/docs/server/event-processors/)): a
-  consumer group without a live member does not appear there; the [event browser](/docs/server/event-browser/)'s consumer groups
-  show its lag from Kafka.
-- **The event browser scans** ([Event browser](/docs/server/event-browser/)): a search reads partitions backwards within its budgets,
-  so a rare record far back may take several pages; it reads plaintext Kafka only. With the payload switch on, a leaked
-  dashboard or write token reads every payload on the configured topics.
+  consumer group or subscription without a live member does not appear there; the
+  [event browser](/docs/server/event-browser/)'s Kafka consumer groups or RabbitMQ Streams subscriptions show their
+  lag.
+- **The event browser scans** ([Event browser](/docs/server/event-browser/)): a search reads segments backwards
+  within its budgets, so a rare record far back may take several pages; it reads Kafka in plaintext (its build has
+  no Kafka TLS) and RabbitMQ Streams over plaintext or TLS. With the payload switch on, a leaked dashboard or write
+  token reads every payload on the configured sources.
 - **Processor control reaches only the instances that reported the processor**
   ([Processor control](/docs/server/processor-control/)). An instance that has not reported its status yet is not prepared; its consumer makes the execute fail
   with `GROUP_NOT_EMPTY` (nothing changed when the members check catches it; when it joins after the reset handlers ran,

@@ -58,6 +58,9 @@ Kotlin, under `snodra.messaging.rabbitmq.*`; the Rust crate reads the same setti
 | `management.url` | none | The management API; declares `replay` and shows live subscriptions |
 | `management.username` / `password` / `password-file` / `ca-file` | the stream user's | The management API's own login and CA |
 
+The Rust crate also reads `SNODRA_RABBITMQ_KNOWN_SUBSCRIPTIONS`: subscription names the browser's lag view always
+lists, even without the management API.
+
 Select it with `snodra.messaging.event-store=rabbitmq-streams` when Kafka is on the classpath too.
 The source and dead-letter source are core settings.
 
@@ -125,6 +128,10 @@ unsupported. The package is `snodra-messaging-rabbitmq`; the full Python setting
 - **Dead letters.** `browse`, `lag` and `native-dead-letter` are always available in the Kotlin and
   Rust stores. The Go and Python add-ons declare `lag` and `native-dead-letter`; they have no event browser, so they
   declare no `browse`.
+- **Event browser.** The official `snodra-event-browser` is Rust-based and reads a `rabbitmq-streams`
+  store from 0.4.0: set `SNODRA_EVENT_STORE=rabbitmq-streams` and the add-on's `SNODRA_RABBITMQ_*` settings.
+  Its lag view lists the subscriptions the management API shows reading and those named in
+  `SNODRA_RABBITMQ_KNOWN_SUBSCRIPTIONS`.
 - **Replay only with the management API.** Without `management.url`, a reset is answered
   `UNSUPPORTED`. The Go and Python add-ons declare `replay` only when the management API is configured and its
   metrics collection is on.

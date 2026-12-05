@@ -18,7 +18,7 @@ them to an event store (Kafka or RabbitMQ Streams).
 - **The control plane is included.** Pause, resume, reset and replay event processors, and retry or
   discard dead letters, from the dashboard or the HTTP API.
 - **You can see what is happening.** Topology, per-instance queue depth, processor status, consumer
-  lag, the [schema catalogue](/docs/server/catalog/) and an event browser are part of the binary.
+  lag, the [schema catalogue](/docs/server/catalog/) and the dashboard's event views are part of the binary.
 - **Versioned message contracts.** Services declare the JSON Schema and version of each command, query and
   consumed event; the hub keeps the live list and routes a request only to instances that serve the version it
   names ([Schema catalogue](/docs/server/catalog/)).

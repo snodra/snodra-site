@@ -11,8 +11,9 @@ event handlers run in **event processors**: `default` for the handlers without a
 processing group (`@ProcessingGroup("orders")` in Kotlin, `builder.event_in("orders", …)` in Rust); each has its own
 consumer group, `<service group>.<name>` (`<service group>.default` for `default`). Each instance reports its
 processors every 5 s in `InstanceStatus.processors` on each of its streams. The hub shows what the libraries measured
-(it reads no Kafka for this), and keeps nothing but the latest report of each live session. The lag of every consumer
-group, live members or not, as Kafka reports it: [Event browser](/docs/server/event-browser/), consumer groups.
+(it reads no Kafka for this), and keeps nothing but the latest report of each live session. The lag of every
+subscription, live or not, as the event store reports it: [Event browser](/docs/server/event-browser/), Kafka
+consumer groups and RabbitMQ Streams subscriptions.
 
 - **Kept** per session; replaced by each report, dropped with the session.
 - **Bounded:** at most 32 processors per report, 1024 segments, 16 capabilities and 256 event types each; a name is
