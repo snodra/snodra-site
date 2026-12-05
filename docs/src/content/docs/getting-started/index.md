@@ -6,7 +6,7 @@ Five entry points, one stack. Pick the one that matches what you are building.
 
 | Entry point | What you get | Start here |
 |---|---|---|
-| **Server image** | The gRPC router, the dashboard, processor control and the event browser | [Installation: server](/docs/getting-started/installation/#server) |
+| **Server image** | The gRPC router, the dashboard, processor control and the dashboard's event views (the Events page needs the separate `snodra/snodra-event-browser` service) | [Installation: server](/docs/getting-started/installation/#server) |
 | **Kotlin library** | A Spring Boot starter: buses, handlers, outbox, sagas, testing kits | [Installation: Kotlin](/docs/getting-started/installation/#kotlin) |
 | **Rust library** | A crate: one builder for the hub client, event store, outbox and handlers | [Installation: Rust](/docs/getting-started/installation/#rust) |
 | **Go library** | A module: typed handlers, every query mode, outbox, processors, sagas, add-on kits | [Installation: Go](/docs/getting-started/installation/#go) |

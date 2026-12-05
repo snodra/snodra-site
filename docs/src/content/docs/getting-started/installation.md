@@ -7,7 +7,8 @@ library. A service uses one library; the server runs separately and every servic
 
 ## Server
 
-The published image contains the gRPC listener, the dashboard, the HTTP API and the event browser.
+The published image contains the gRPC listener, the dashboard, the HTTP API and the dashboard's event views.
+The Events page appears only while a separate `snodra/snodra-event-browser` service is registered.
 
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
