@@ -148,9 +148,10 @@ func TestAPlacedOrderIsShipped(t *testing.T) {
 
 The `Await…` methods look again every 20 ms and fail the test with what they saw when the time runs out. The service
 is named `service` unless an option names it; an option that replaces the stores fails the test. The app runs without
-a hub (`snodra.HubDisabled`): a command or query of a type the service handles itself is answered in-process, any
-other fails as never sent, and `App.Ready`, which waits for every hub, never reports ready (it returns when its context
-ends or the app stops). The consumer's
+a hub (`snodra.HubDisabled`): a command or point query of a type the service handles itself is answered in-process,
+any other fails at once as `NO_HANDLER`, a `Gather`, `Stream` or `Subscribe` fails at once with `ErrNeverSent` (no hub
+can take it), and `App.Ready`, which waits for every hub, never reports ready (it returns when its context ends or the
+app stops). The consumer's
 attempts come from `SNODRA_CONSUMER_MAX_ATTEMPTS` (`snodra.FromEnv()` in the options): a test of a dead letter sets it to 1.
 
 ## Services against an in-process hub

@@ -192,8 +192,10 @@ affinity across the instances of the service. `Gather`, `Stream` and `Subscribe`
 
 `snodra.HubDisabled()` (`SNODRA_SERVER_ENABLED=false`) runs the service without a hub: it needs no hub address, opens
 no stream and registers nowhere. A `Send` or a `Query` of a type it handles itself, a shared query type too, is
-answered in-process as above; any other request fails with `ErrNeverSent`, and so do `Gather`, `Stream` and
-`Subscribe`. Its events, processors, sagas and external sources run on its stores as with a hub, and a saga command
+answered in-process as above; a command or point query of any other type fails at once with `NO_HANDLER` (`no handler
+for type <type>`, never retried: no hub will bring an owner), and `Gather`, `Stream` and `Subscribe` fail at once with
+`ErrNeverSent` (no hub can take them, never retried). Its events, processors, sagas and external sources run on its
+stores as with a hub, and a saga command
 that none of its handlers takes fails at once with the permanent reason `NO_HANDLER`. `App.Ready` never reports ready
 (there is no hub to acknowledge the registration). `snodra.New` refuses `HubDisabled` together with
 `AlwaysRouteThroughHub(true)` (`SNODRA_SERVER_ENABLED=false` with `SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB=true`, from
@@ -291,7 +293,7 @@ A failed `Send`, `Query`, `Gather`, `Stream` or `Subscribe` is one of:
 
 | Error | Test with | Meaning |
 |---|---|---|
-| `*snodra.Error` | `errors.As` | the hub's or the handler's answer, by `Code` (`CodeNoHandler`, `CodeTimeout`, `CodeHandlerDisconnected`, `CodeHandlerError`, `CodeUnauthenticated`, `CodeInvalidRequest`, `CodePermissionDenied`, `CodeResourceExhausted`, `CodeCancelled`), with `Message` and, for `CodeHandlerError`, `Details`; a `CodeNoHandler` whose hub message names the live contracts (`; live: (payload 2, response 2)`) keeps it in `Detail`, which `Error()` appends after the fixed text |
+| `*snodra.Error` | `errors.As` | the hub's, the handler's or, in a service without a hub, the library's own answer, by `Code` (`CodeNoHandler`, `CodeTimeout`, `CodeHandlerDisconnected`, `CodeHandlerError`, `CodeUnauthenticated`, `CodeInvalidRequest`, `CodePermissionDenied`, `CodeResourceExhausted`, `CodeCancelled`), with `Message` and, for `CodeHandlerError`, `Details`; a `CodeNoHandler` whose hub message names the live contracts (`; live: (payload 2, response 2)`) keeps it in `Detail`, which `Error()` appends after the fixed text |
 | `ErrNeverSent` | `errors.Is` | the request was written to no hub within the call's timeout (5 s without one): sending it again is safe |
 | `ErrOutcomeUnknown` | `errors.Is` | the request was written and no answer arrived: the handler may or may not have run |
 | `ErrLostParts` | `errors.Is` | a stream or gather lost parts that were already announced |
@@ -300,7 +302,9 @@ A failed `Send`, `Query`, `Gather`, `Stream` or `Subscribe` is one of:
 
 A request for a contract nobody serves, with the schema catalogue on, fails with `CodeNoHandler` and a `Detail` such as
 `no handler for orders.PlaceOrder (payload 1, response 1); live: (payload 2, response 2)`: the versions an instance
-serves now, to set against the `MessageVersion` of the request type and of the reply type.
+serves now, to set against the `MessageVersion` of the request type and of the reply type. In a service without a hub
+(`HubDisabled`), a command or point query of a type none of its handlers takes fails at once with `CodeNoHandler` and
+the message `no handler for type <type>`, never retried.
 
 A context deadline is the caller's timeout; a cancelled context returns at once with `context.Canceled`, together with
 `ErrOutcomeUnknown` once the request was written (or, for a request answered in-process, once its handler failed after
