@@ -23,11 +23,11 @@ silent, its behaviour decides.
 
 ## Settings
 
-Every setting has exactly one `SNODRA_*` environment name, and that name is the one the documentation leads with. A
-platform's own name is an alias, never the documented primary: `SNODRA_SAGAS_MAX_ATTEMPTS` is the setting's name;
-Kotlin's Spring key `snodra.messaging.sagas.max-attempts` (whose environment form is
-`SNODRA_MESSAGING_SAGAS_MAX_ATTEMPTS`) is its alias. A library without a framework's own binding reads the `SNODRA_*`
-name unchanged, so the libraries that read the environment directly agree on every setting's name.
+Every setting has one canonical `SNODRA_*` name, and that name is the one the documentation leads with. A platform's
+own name — and its environment form, such as Kotlin's `SNODRA_MESSAGING_*` — is an alias, never the documented
+primary: `SNODRA_SAGAS_MAX_ATTEMPTS` is the setting's name; Kotlin's Spring key `snodra.messaging.sagas.max-attempts`
+(environment `SNODRA_MESSAGING_SAGAS_MAX_ATTEMPTS`) is its alias. A library without a framework's own binding reads
+the `SNODRA_*` name unchanged, so the libraries that read the environment directly agree on every setting's name.
 
 ## Build order
 
@@ -360,8 +360,9 @@ with one message store, share the same records. The records themselves are the m
   saga instance the event reaches, and writes each instance's state, its dispatch entries and its deadline changes. A
   redelivered event finds the marker and is skipped (`L4-SAGA-ONCE`).
 - An instance's state is written with an optimistic version (0 when created, plus 1 per write): a conflicting write
-  aborts the transaction and the event is tried again, so one instance never applies two events at once. An event that
-  fails all its attempts is parked as a saga failure together with its marker, so the consumer moves on.
+  aborts the transaction and the event is tried again, so one instance never applies two events at once. The conflict
+  gets five attempts in all; a handler that throws gets two attempts, 50 ms apart. An event that fails all its
+  attempts is parked as a saga failure together with its marker, so the consumer moves on.
 
 ### Dispatching what a saga sends
 

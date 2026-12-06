@@ -27,7 +27,8 @@ module brings the in-memory harness.
 - Opens the hub stream, registers every handled type and reconnects with backoff.
 - Creates the outbox relay, the event processors, the dead-letter handling and the saga runtime.
 - Binds `snodra.messaging.*`; each key's environment name is its `SNODRA_MESSAGING_*` form (`SNODRA_MESSAGING_HUB_ADDRESS`
-  for `snodra.messaging.hub.address`).
+  for `snodra.messaging.hub.address`; dashes are removed, and a mixed-case map key has no environment form — see
+  [Kotlin configuration](/docs/messaging/kotlin/configuration/#configuration)).
 - Masks tokens and secrets in Actuator's `configprops` and `env`.
 
 A handler is a Spring bean. `@Transactional` handlers are plain (non-suspend) functions so the
