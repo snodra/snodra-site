@@ -12,7 +12,7 @@ whose checks it passes together with every lower level's.
 | **1 Core** | register handlers and send commands and queries through the hub, in every query mode (point, scatter-gather, streaming, subscription), declare the [message contract](/docs/library-authors/contracts/) of every type they handle and send its version headers, authenticate (token, JWT, client certificate), and connect to several hubs | [protocol.md](/docs/library-authors/protocol/), [messages.md](/docs/library-authors/messages/) |
 | **2 Events** | publish events through a message store's outbox to an event store, and handle them at least once with duplicates skipped | an event-store add-on and a message-store add-on: [event-store-add-ons.md](/docs/library-authors/event-store-add-ons/), [message-store-add-ons.md](/docs/library-authors/message-store-add-ons/) |
 | **3 Processors** | run named event processors, report their status, answer the hub's processor controls (pause, resume, reset and replay), and park and work dead letters | level 2 |
-| **4 Sagas** | run sagas and deadlines, with their commands relayed after the saga's transaction commits, and idempotent external calls with the retryable and unknown-outcome markers | level 3 |
+| **4 Sagas** | run sagas and deadlines, with their commands relayed after the saga's transaction commits; take partner events in through a webhook or a source; make idempotent external calls with the retryable and unknown-outcome markers; and test a saga with the library's fixture | level 3 |
 
 Commands and queries alone need neither an event store nor a message store: a level 1 library is complete without
 them.
@@ -55,6 +55,7 @@ check that proves them. The **Proved by** column says what runs a check today:
   `EVENT_STORE_CHECKS`/`EVENT_STORE_L3_CHECKS` and `MESSAGE_STORE_CHECKS`/`MESSAGE_STORE_L3_CHECKS`/
   `MESSAGE_STORE_L4_CHECKS` hold them. Their event-store kits omit the four positive `browse` checks, a kit
   difference: neither library has an event browser, so their add-ons declare no `browse` capability.
+- **library's own tests**: no language-neutral check runs it yet; each official library's test suite asserts it.
 
 ## Level 1: Core
 
@@ -132,13 +133,18 @@ check that proves them. The **Proved by** column says what runs a check today:
 | `L4-STORE-KIT` | The message-store add-on passes the kit's saga checks: `external_call_idempotency_returns_first_result`, `saga_ports_round_trip`, `saga_dispatch_store_refuses_an_event_the_outbox_would_refuse`, `due_deadline_is_claimed_once_until_its_lease_passes`, `two_schedulers_claim_each_due_deadline_once`, `an_empty_deadline_correlation_id_reads_as_absent`, `dispatch_hands_out_each_saga_in_seq_order`, `two_relays_never_hold_one_saga_lease`, `concurrent_notice_claims_return_each_notice_once`, and the two concurrent writes of one saga (Rust `two_transactions_starting_one_saga_key_leave_one_live_saga` and `two_transactions_updating_one_saga_version_commit_once`; Kotlin `concurrentStartsOfOneSagaKeyLetOneWin` and `concurrentUpdatesOfOneSagaLetOneWin`). | kit |
 | `L4-SAGA-DISPATCH` | A saga's commands and events are recorded in its transaction and sent only after it commits, in order per saga, at least once; a command carries `idempotency-key` (`<sagaId>:<seq>`) and `saga-id`, and no `authorization`. | runner, not checked yet |
 | `L4-SAGA-ONCE` | A redelivered event is applied to a saga once (marker `saga:<type>:<eventId>`), one event at a time per saga instance. | runner, not checked yet |
+| `L4-SAGA-RETRIES` | A lost optimistic lock (a version or start-key conflict) gets five attempts in all (`sagas.max-attempts`), with the library's jittered backoff between them; a handler that throws gets two attempts, 50 ms apart; an event that fails every attempt is parked in `saga_failures` with its marker, and the consumer moves on. | library's own tests |
 | `L4-COMMAND-FAILED` | A saga command that fails for good comes back to the saga as the local event SagaCommandFailed, never published to the event store. | runner, not checked yet |
 | `L4-DEADLINES` | A deadline fires once at its due time over every instance, and a cancelled one never fires. | runner, not checked yet |
 | `L4-ADAPTER-MARKERS` | `Error.details` of `{"snodra":"retryable"}` and `{"snodra":"unknown-outcome"}` are written by an adapter's failure and read by the saga relay, also across the hub. | runner, not checked yet |
+| `L4-INGRESS` | An event taken in from outside is applied once by its source and dedupe key: its id is `<source>:<dedupeKey>`, it reaches this service's ordinary event handlers and then its sagas (never the event store), an `ingress:<id>` marker is recorded after the dispatch succeeds, and a repeat answers duplicate without dispatching. A blank source or key, and the reserved names `processor`, `saga`, `ingress` and `failed`, are refused before anything runs. | library's own tests |
+| `L4-WEBHOOK` | A partner's webhook verifies with the shared secret in `X-Snodra-Webhook-Secret` or the HMAC-SHA256 of the raw body in `X-Snodra-Signature` (hex in either case, optional `sha256=` prefix), against the current secret or the previous one during a rotation; header names are case-insensitive, comparisons are constant time, and an empty secret verifies nothing. | library's own tests |
+| `L4-SOURCES` | A partner source is read as its own subscription; each record becomes an event through the source's translator or is ignored, and the event is dispatched locally to the service's handlers and sagas, never republished. Its dedupe id is `<source>:<dedupeKey>` when the translator gives one, else `<source>:<segment>:<position>` (`<partition>:<offset>` on Kafka); a translator or handler failure retries the record for the consumer's attempts and then skips it, never parking a dead letter. | library's own tests |
+| `L4-SAGA-FIXTURE` | The test kit drives one saga in memory, with no broker, store or framework: given events and a current time, it applies an event or a command failure, moves time to fire a deadline, and asserts the live instances and associations, the commands and events dispatched, the scheduled deadlines and the end. | library's own tests |
 
 Go's `snodratest.MessageStore` and Python's `run_store_conformance(..., level=4)` (or `run_store_l4_conformance`) run
-all eleven level-4 store checks together with the nine level-2 and eight level-3 checks, 28 in all; both libraries'
-own saga and adapter suites prove the runtime rules the runner does not check yet.
+all eleven level-4 store checks together with the nine level-2 and eight level-3 checks, 28 in all; every library's
+own saga, adapter, ingress, source and fixture suites prove the runtime rules the runner does not check yet.
 
 The kits and the runner check behaviour a library can show from outside. The full contract of levels 3 and 4 (the
 reset steps, the dead-letter document, the saga dispatch, retries and failure notice, the saga storage) is written in

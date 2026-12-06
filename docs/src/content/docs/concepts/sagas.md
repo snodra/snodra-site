@@ -54,9 +54,11 @@ The dedupe rules, the unknown-outcome case and the call in every library:
 
 ## When an event fails every attempt
 
-An event whose saga handler fails all its attempts is parked in `saga_failures` with its marker, and the consumer moves
-on. Every library ships an admin API to list the parked events, retry one or all of a type once the cause is fixed, or
-discard one (its marker keeps the discard final). The admin API and the calls:
+A saga stage applies one event to one saga type in one transaction. A lost optimistic lock (another event wrote the
+instance first, or two start events claim one key) gets five attempts in all; a handler that throws gets two, 50 ms
+apart, because waiting does not cure it. An event that fails every attempt is parked in `saga_failures` with its
+marker, and the consumer moves on. Every library ships an admin API to list the parked events, retry one or all of a
+type once the cause is fixed, or discard one (its marker keeps the discard final). The admin API and the calls:
 [failures and the `SagaFailures` API](/docs/messaging/#failures-and-the-sagafailures-api).
 
 ## Where it is implemented

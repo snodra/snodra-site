@@ -925,7 +925,7 @@ Per (event, saga type), one message-store transaction:
 
 The marker is committed even when no instance matched. The state uses optimistic version 0 at creation and `+1` per
 write; a version or start-key conflict retries the event up to 5 attempts (200 ms doubling to 5 s, jittered), and a
-handler failure gets 2 quick attempts. An event that fails every attempt is parked in `saga_failures` with its marker
+handler failure gets 2 attempts, 50 ms apart. An event that fails every attempt is parked in `saga_failures` with its marker
 and the consumer moves on. A stage that cannot even park (the message store fails) fails the record's attempt, which
 is tried again with the consumer's attempts and wait (`SNODRA_CONSUMER_MAX_ATTEMPTS`, 5, one second apart; the stage
 gets the attempts stage 1 left). After the last one, stage 1's failure decides when it failed too (the record is

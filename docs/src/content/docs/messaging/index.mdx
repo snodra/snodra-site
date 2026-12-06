@@ -719,9 +719,9 @@ In plain words, for a service with a saga:
 - **Never two events at once for one instance.** The state is written with an optimistic version check. A conflict (another
   event changed the instance first, two start events for one key, a Mongo write conflict) aborts the transaction and retries
   the event.
-- **A saga that cannot handle an event does not stop the others, and does not stop the consumer.** After `sagas.max-attempts`
-  attempts (5) for conflicts, or two quick attempts for a handler that throws, the event is parked in `saga_failures` together
-  with its marker, so the consumer moves on. See
+- **A saga that cannot handle an event does not stop the others, and does not stop the consumer.** After five attempts
+  in all for a conflict (`sagas.max-attempts`), or two attempts 50 ms apart for a handler that throws, the event is
+  parked in `saga_failures` together with its marker, so the consumer moves on. See
   [Failures](#failures-and-the-sagafailures-api).
 - **Commands and events a saga sends leave after the commit.** `SagaCommands.send` and `publish` write entries to the
   `saga_dispatch` collection (a saga-side outbox) in the saga's transaction. A relay in every service instance sends them

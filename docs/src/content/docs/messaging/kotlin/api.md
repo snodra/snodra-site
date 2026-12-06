@@ -570,7 +570,8 @@ class PaymentSaga {
 - `commands.send` and `commands.publish` only record the message; it leaves **after** the transaction committed, in call order,
   at least once, with the header `idempotency-key = <sagaId>:<seq>`. A saga does not wait for a reply.
 - State, associations, scheduled deadlines and recorded messages are written together, once, after the handlers returned. An
-  exception rolls all of it back and the event is retried (5 attempts), then parked (see [Operating sagas](#operating-sagas)).
+  exception rolls all of it back and the event is retried (five attempts in all for a conflict; a handler exception gets two,
+  50 ms apart), then parked (see [Operating sagas](#operating-sagas)).
 - The startup fails, naming the class and method, for a suspend handler, a saga without a `@StartSaga` handler, an association
   property that does not exist on the event, a handler parameter nothing can fill, and a state the library's codec cannot write
   and read back.

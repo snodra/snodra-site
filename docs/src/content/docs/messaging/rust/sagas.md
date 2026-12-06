@@ -90,7 +90,7 @@ above `i64::MAX`): anything else fails the handler with `InvalidMessage` naming 
 saga's transaction, for a state that may roll back, with no order, retry or idempotency key.
 
 **Handlers block.** A saga handler runs on the consumer's task and holds a tokio worker and the partition while it runs:
-keep it to recording. A panic is a handler error: two attempts, then the event is parked in `saga_failures`
+keep it to recording. A panic is a handler error: two attempts, 50 ms apart, then the event is parked in `saga_failures`
 (`app.saga_failures()`: `list(type)`, `retry(id)`, `retry_all(type)`, `discard(id)`).
 
 **Adapters.** `idempotent_command::<C>(key, external_idempotent, handler)` (and `idempotent_event::<E>`, whose body runs inside
@@ -108,7 +108,7 @@ service without sagas):
 | Variable | Default | Meaning |
 |---|---|---|
 | `SNODRA_SAGAS_ENABLED` | true | `false` with sagas registered: a warning, and no runtime, relay or scheduler |
-| `SNODRA_SAGAS_MAX_ATTEMPTS` | 5 | attempts of one (event, saga type) on conflicts before it is parked (200 ms doubling to 5 s); a handler error gets two |
+| `SNODRA_SAGAS_MAX_ATTEMPTS` | 5 | attempts of one (event, saga type) on conflicts before it is parked (200 ms doubling to 5 s); a handler error gets two attempts, 50 ms apart |
 | `SNODRA_SAGAS_ENDED_RETENTION_MS` | 30 d | TTL of ended sagas |
 | `SNODRA_SAGAS_DISPATCH_RETENTION_MS` | 7 d | TTL of dispatched `saga_dispatch` entries |
 | `SNODRA_SAGAS_FAILED_RETENTION_MS` | 30 d | TTL of what failed for good: `saga_dispatch` entries given up on (by `failedAt`) and parked events in `saga_failures` (by `lastFailedAt`) |
