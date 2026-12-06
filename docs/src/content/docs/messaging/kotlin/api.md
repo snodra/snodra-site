@@ -663,8 +663,8 @@ snodra:
 ```kotlin
 @Component("printer")                    // the bean carries the source's name
 class PrinterTranslator(private val codec: JsonCodec) : ExternalRecordTranslator {
-    override fun translate(record: ConsumerRecord<String, ByteArray>): TranslatedEvent? {
-        val n = codec.decode(record.value(), PrinterNotification::class)
+    override fun translate(record: ExternalRecord): TranslatedEvent? {
+        val n = codec.decode(record.payload, PrinterNotification::class)
         return TranslatedEvent(PostcardPrinted(n.jobId, n.name), dedupeKey = n.deliveryId)    // null ignores the record
     }
 }
@@ -674,8 +674,8 @@ The library runs one consumer per source (group `<service-name>.external.<name>`
 record and dispatches the event **locally**: the service's `@EventHandler`s and sagas, never `snodra.events`. The `dedupeKey` (the
 partner's own id) makes two records for one event apply once; without it the key is `<name>:<partition>:<offset>`. A translator
 exception retries the record up to `events.consumer.max-attempts` times, then logs and skips it. `properties` cannot set the
-servers, the group id, the deserializers or auto-commit: such an entry fails the startup, naming it. `kafka-clients` is an `api` dependency of the starter, so the
-translator's `ConsumerRecord` compiles without declaring it.
+servers, the group id, the deserializers or auto-commit: such an entry fails the startup, naming it. The translator sees the
+add-on's `ExternalRecord` (`source`, `key`, `headers`, `payload`, `segment`, `position`), so it compiles without a Kafka class.
 
 ## Hearing from the partner: a webhook
 
