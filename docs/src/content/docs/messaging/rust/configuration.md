@@ -4,6 +4,8 @@ title: "Configuration"
 
 ## Configuration (`Config::from_env`)
 
+Every setting is one `SNODRA_*` variable, the primary name; a builder method named in the table is its code-level alias.
+
 | Variable | Default | Meaning |
 |---|---|---|
 | `SNODRA_SERVICE_NAME` | required | hub `service_name`, event `source`, and the prefix of every processor's subscription (`<service>.<processor>`, `default` included; on Kafka the consumer group) unless `SNODRA_EVENTS_SUBSCRIPTION_PREFIX` is set |

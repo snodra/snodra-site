@@ -27,7 +27,9 @@ The `issuer-uri` is only needed when the service also serves HTTP, verifies forw
 `@RequiresAuthentication`, which cannot start without a `JwtDecoder` (see [Security](#security)); Kafka-only tools and
 services behind the hub without such a handler start without any security configuration.
 
-All keys (`snodra.messaging.*`; durations accept `200ms`, `5s`, `7d`; relaxed binding, e.g. `SNODRA_MESSAGING_HUB_ADDRESS`):
+Every setting has one `SNODRA_*` environment name, its primary name; the `snodra.messaging.*` key in the table is that
+setting's Spring alias (relaxed binding, e.g. `SNODRA_MESSAGING_HUB_ADDRESS` for `hub.address`; durations accept
+`200ms`, `5s`, `7d`):
 
 | Key | Default | Meaning |
 |---|---|---|

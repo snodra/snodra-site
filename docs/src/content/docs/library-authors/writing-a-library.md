@@ -21,6 +21,14 @@ silent, its behaviour decides.
 - **A name.** `snodra-messaging-<language>` is the suggested name for a community library
   ([index.md, Add your library](/docs/library-authors/#add-your-library)).
 
+## Settings
+
+Every setting has exactly one `SNODRA_*` environment name, and that name is the one the documentation leads with. A
+platform's own name is an alias, never the documented primary: `SNODRA_SAGAS_MAX_ATTEMPTS` is the setting's name;
+Kotlin's Spring key `snodra.messaging.sagas.max-attempts` (whose environment form is
+`SNODRA_MESSAGING_SAGAS_MAX_ATTEMPTS`) is its alias. A library without a framework's own binding reads the `SNODRA_*`
+name unchanged, so the libraries that read the environment directly agree on every setting's name.
+
 ## Build order
 
 Each step ends with something to try against a real hub; levels are in [feature-levels.md](/docs/library-authors/feature-levels/).

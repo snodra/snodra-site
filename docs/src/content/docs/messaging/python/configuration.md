@@ -3,7 +3,8 @@ title: "Configuration"
 ---
 
 Every setting is a field of `snodra.Settings` (`service`, `hubs`, `max_concurrent`, ...). `snodra.Settings.from_env()`
-reads the `SNODRA_*` variables. The add-ons read their own variables through a `from_env()` of their own
+reads the `SNODRA_*` variables, one environment name per setting and the primary name; the `Settings` field in the
+table is its code-level alias. The add-ons read their own variables through a `from_env()` of their own
 ([Add-ons](#add-ons)). Keyword arguments passed to `from_env()` override what the environment set.
 
 A variable that is unset, or blank, changes nothing. Numbers are non-negative integers; flags are `true`, `1`, `yes`,

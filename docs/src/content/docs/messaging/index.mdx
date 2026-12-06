@@ -1185,7 +1185,8 @@ else the startup fails naming the key, also in a service with no saga):
 | `external.kafka.sources.<name>.group-id` | `<service-name>.external.<name>` | Consumer group of the source |
 | `external.kafka.sources.<name>.properties.*` | none | Extra consumer properties (for example `security.protocol`); bootstrap servers, group id, deserializers and auto-commit are fixed by the library (an entry for one fails the startup). `auto.offset.reset` is `earliest` unless set here |
 
-The table is Kotlin's properties. Rust, Go and Python read the saga, deadline, relay, retention and external-call
+The table is Kotlin's properties: its Spring keys are the platform aliases of the settings, whose primary names are
+the `SNODRA_*` variables. Rust, Go and Python read the saga, deadline, relay, retention and external-call
 timings as `SNODRA_*` variables; each page lists its own names and defaults
 ([Rust sagas](/docs/messaging/rust/sagas/), [Go](/docs/messaging/go/configuration/#sagas-deadlines-and-external-calls),
 [Python](/docs/messaging/python/configuration/#sagas-deadlines-and-external-calls)). They do not read the table's

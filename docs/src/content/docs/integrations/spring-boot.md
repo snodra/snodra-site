@@ -26,7 +26,8 @@ module brings the in-memory harness.
 - Finds `@CommandHandler`, `@QueryHandler` and `@EventHandler` methods in the application's packages.
 - Opens the hub stream, registers every handled type and reconnects with backoff.
 - Creates the outbox relay, the event processors, the dead-letter handling and the saga runtime.
-- Binds `snodra.messaging.*` and falls back to `SNODRA_*` environment variables.
+- Binds `snodra.messaging.*`; each key's environment name is its `SNODRA_MESSAGING_*` form (`SNODRA_MESSAGING_HUB_ADDRESS`
+  for `snodra.messaging.hub.address`).
 - Masks tokens and secrets in Actuator's `configprops` and `env`.
 
 A handler is a Spring bean. `@Transactional` handlers are plain (non-suspend) functions so the
