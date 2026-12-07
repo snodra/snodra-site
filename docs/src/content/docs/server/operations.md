@@ -33,7 +33,8 @@ route any request while at least one is up.
 by `hub_id`), identical registration on each, unkeyed requests round-robin over acknowledged hubs,
 keyed commands rendezvous-hashed over `(routing key, hub_id)` to one hub, replies on the arrival
 stream, permits split `ceil(max-concurrent-handlers / N)`, unsent requests retried on another hub,
-sent ones failed with `HubConnectionLost`, `InstanceStatus` every 5 s and whenever the live hubs change. Streaming
+sent ones failed as an unknown outcome (`HubConnectionLost` in Kotlin and Rust; Go, Python and TypeScript
+report their own outcome-unknown error), `InstanceStatus` every 5 s and whenever the live hubs change. Streaming
 queries and subscriptions, once written, are bound to one hub. Rules shared by every official library:
 
 - **Permit top-up.** N counts the hubs that are live or still on their first connect attempt (a
