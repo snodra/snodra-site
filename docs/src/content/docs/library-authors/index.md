@@ -106,5 +106,4 @@ The suggested name is `snodra-messaging-<language>` (`snodra-messaging-go`, `sno
 | [message-store-add-ons.md](/docs/library-authors/message-store-add-ons/) | writing a message-store add-on, its conformance kit, the SQL layout |
 | [mongodb-layout.md](/docs/library-authors/mongodb-layout/) | the MongoDB layout of a message store: collections, document fields and BSON types, indexes, the atomic operations, and where the two official add-ons differ |
 | [conformance.md](/docs/library-authors/conformance/) | what proves each level, the conformance runner (level 1) and its report |
-| [Kotlin](/docs/messaging/kotlin/), [Rust](/docs/messaging/rust/), [Go](/docs/messaging/go/), [Python](/docs/messaging/python/) | the official libraries: install, configure, modules (in the reference section of this site) |
-| [TypeScript](https://github.com/snodra/snodra-messaging-ts) | the fifth official library, at level 1 and source only until its first release: the App, its handlers and its settings live in its README |
+| [Kotlin](/docs/messaging/kotlin/), [Rust](/docs/messaging/rust/), [Go](/docs/messaging/go/), [Python](/docs/messaging/python/), [TypeScript](/docs/messaging/typescript/) | the official libraries: install, configure and use (in the reference section of this site) |

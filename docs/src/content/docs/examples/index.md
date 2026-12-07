@@ -29,7 +29,7 @@ Dashboard: [http://localhost:7001/ui/](http://localhost:7001/ui/) · version: `c
 Any gRPC client opens `Hub.Connect`, sends `Register` with the types it handles and keeps the stream
 open. The [Kotlin starter](/docs/messaging/kotlin/quickstart/) and the
 [Rust crate](/docs/messaging/rust/quickstart/) do it for you; so do the Go module, the Python package and the
-[TypeScript package](https://github.com/snodra/snodra-messaging-ts) at level 1.
+[TypeScript package](/docs/messaging/typescript/) at level 1.
 
 ```text
 Register{ service_name: "orders", instance_id: "orders-1", initial_permits: 16,

@@ -7,7 +7,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 This document specifies the messaging layer in Snodra: the wire format, the Kafka layout, the outbox and the hub
 protocol, as the libraries implement them ([Kotlin](/docs/messaging/kotlin/), [Rust](/docs/messaging/rust/),
 [Go](/docs/messaging/go/), [Python](/docs/messaging/python/) at level 4, and
-[TypeScript](https://github.com/snodra/snodra-messaging-ts) at level 1). The four level-4 libraries cover commands,
+[TypeScript](/docs/messaging/typescript/) at level 1). The four level-4 libraries cover commands,
 queries, events and processors, sagas, deadlines and idempotent external calls, and run the same saga model on the same
 store records. TypeScript covers the hub client: commands and queries in every mode, credentials, several hubs and
 message contracts.
@@ -1753,7 +1753,8 @@ modes between services over gRPC.
 
 The TypeScript library (level 1) has no saga or store fixture yet: a test builds an `App` with `hubEnabled: false` and
 its command and query handlers answer in-process, through the same mode table, decoding, guards and error mapping a
-forwarded request goes through. Events, processors and sagas are outside level 1.
+forwarded request goes through ([TypeScript testing](/docs/messaging/typescript/testing/)). Events, processors and
+sagas are outside level 1.
 
 > `hub()` uses the image `snodra-server:dev` locally (override with
 > `SNODRA_SERVER_IMAGE`), not the registry name. The end-to-end test is skipped when the image is
