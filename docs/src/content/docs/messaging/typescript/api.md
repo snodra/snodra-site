@@ -182,7 +182,7 @@ for (const contract of contracts.messages) {
     contract.schemaOverride,
   );
 }
-contracts.events; // empty: the library declares no event contract
+contracts.events; // one contract per event type the app consumes
 ```
 
 The entries are sorted by type. A streaming query's response is its item type; a subscription's response is the pair
