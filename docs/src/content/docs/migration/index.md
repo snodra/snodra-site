@@ -7,7 +7,7 @@ compatibility rules that make the move predictable.
 
 ## Versions
 
-The server and both client libraries ship as one release train. The server reports its version on
+The server and every client library ship as one release train. The server reports its version on
 `GET /api/v1/version` and the dashboard footer; a client announces its own in `Register.client_version`
 for diagnostics only. Every component in a deployment should be on the same release.
 

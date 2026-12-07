@@ -2,8 +2,9 @@
 title: "Installation"
 ---
 
-Snodra has five installable pieces: the server, the Kotlin library, the Rust library, the Go library and the Python
-library. A service uses one library; the server runs separately and every service connects to it.
+Snodra has six pieces to install: the server and five client libraries — Kotlin, Rust, Go, Python and TypeScript. A
+service uses one library; the server runs separately and every service connects to it. The first four libraries are
+published at feature level 4; TypeScript is at level 1 and is built from source until its first release.
 
 ## Server
 
@@ -12,7 +13,7 @@ The Events page appears only while a separate `snodra/snodra-event-browser` serv
 
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
-  snodra/snodra-server:0.8.0
+  snodra/snodra-server:0.8.1
 ```
 
 | Port | Purpose |
@@ -24,9 +25,10 @@ Nothing else is needed: telemetry is off unless `SNODRA_SERVER_OTLP_ENDPOINT` na
 Pin the tag you deploy.
 
 The hub keeps a [schema catalogue](/docs/server/catalog/) by default and refuses a `Register` that declares no
-contracts. Every official library declares them (Kotlin from 0.8.0, Rust and Python from 0.10.0, Go from 0.9.0), so the
-latest release of each runs on it with nothing to switch off. A service on an earlier release, the event browser up to
-0.3.3 or the conformance runner up to v0.4.x needs `-e SNODRA_SERVER_CATALOG=off` until you upgrade it
+contracts. Every official library declares them (Kotlin from 0.8.0, Rust and Python from 0.10.0, Go from 0.9.0, and
+TypeScript from its level-1 source), so the latest release of each runs on it with nothing to switch off. A service on
+an earlier release, the event browser up to 0.3.3 or the conformance runner up to v0.4.x needs
+`-e SNODRA_SERVER_CATALOG=off` until you upgrade it
 ([Schema catalogue](/docs/server/catalog/#switching-it-off)).
 
 No Docker? Every [release](https://github.com/snodra/snodra-server/releases) ships the binary for
@@ -34,11 +36,11 @@ Linux (static musl, and gnu), macOS and Windows, on amd64 and arm64:
 
 ```sh
 curl -fsSL -o snodra-server.tar.gz \
-  https://github.com/snodra/snodra-server/releases/download/v0.8.0/snodra-server-v0.8.0-x86_64-unknown-linux-musl.tar.gz
+  https://github.com/snodra/snodra-server/releases/download/v0.8.1/snodra-server-v0.8.1-x86_64-unknown-linux-musl.tar.gz
 tar xzf snodra-server.tar.gz && ./snodra-server
 ```
 
-Replace `0.8.0` with another release when you upgrade; `latest` exists, but a fixed tag keeps a restart reproducible.
+Replace `0.8.1` with another release when you upgrade; `latest` exists, but a fixed tag keeps a restart reproducible.
 
 Check it:
 
@@ -165,6 +167,28 @@ separate package with its own client.
 
 Next: [the Python quick start](/docs/messaging/python/quickstart/), then
 [configuration](/docs/messaging/python/configuration/) and [add-ons](/docs/add-ons/).
+
+## TypeScript
+
+The TypeScript library is at feature level 1 and is **not published to npm** yet: clone the workspace and build it.
+
+```sh
+git clone https://github.com/snodra/snodra-messaging-ts
+cd snodra-messaging-ts
+npm ci
+npm run build
+```
+
+It needs Node 24 or later. The library is the workspace package `packages/snodra-messaging`, with the OpenTelemetry
+add-on beside it in `packages/snodra-messaging-observability`; `npm run build` emits JavaScript under
+`packages/snodra-messaging/dist`. There is no `npm install` line until the first release.
+
+Level 1 covers the hub client: commands and queries in every query mode, credentials, several hubs and the message
+contracts of every handled type. Events, processors and sagas are not in it yet, and it ships no event- or
+message-store add-on.
+
+Next: [the repository README](https://github.com/snodra/snodra-messaging-ts) for the `App`, its handlers and its
+settings, then [the messaging model](/docs/messaging/) for the rules every library follows.
 
 ## After installation
 

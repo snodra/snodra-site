@@ -9,7 +9,7 @@ The hub running in five minutes. You need Docker; a routed command needs a servi
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
   -e SNODRA_SERVER_OTLP_ENDPOINT= \
-  snodra/snodra-server:0.8.0
+  snodra/snodra-server:0.8.1
 ```
 
 - `7000` — gRPC, where services connect.
@@ -23,7 +23,7 @@ curl -s localhost:7001/api/v1/version
 ```
 
 ```json
-{"hubId": "hub-1", "version": "0.8.0", "startedAtMs": 1762250000000, ...}
+{"hubId": "hub-1", "version": "0.8.1", "startedAtMs": 1762250000000, ...}
 ```
 
 The answer is abridged here: it also carries the dashboard's build id, the peers and whether an event browser is

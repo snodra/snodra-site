@@ -17,7 +17,9 @@ whose checks it passes together with every lower level's.
 Commands and queries alone need neither an event store nor a message store: a level 1 library is complete without
 them.
 
-The official libraries claim: **Kotlin 4**, **Rust 4**, **Go 4** and **Python 4**. The Go and
+The official libraries claim: **Kotlin 4**, **Rust 4**, **Go 4**, **Python 4** and **TypeScript 1**. TypeScript claims
+level 1 only: the hub client, commands and queries, credentials, several hubs and message contracts, with no events,
+processors, sagas or add-on kits. The Go and
 Python libraries have no event browser, so their event-store add-ons declare no `browse` capability. Their
 event-store kits omit the four positive `browse` checks and run `no_browser_without_capability`: a store that does
 not declare `browse` proves the absence, and one that does is a kit difference — Go skips the check, Python reports it
@@ -42,7 +44,8 @@ check that proves them. The **Proved by** column says what runs a check today:
 - **runner, not checked yet**: a later runner version will run it; until then nothing checks it but each library's own
   tests.
 - **kit**: the event-store and message-store conformance kits that ship with the Kotlin, Rust, Go and Python libraries.
-  Every add-on runs them today; a library in another language ports them. The kits' checks are listed by name, with
+  Every add-on runs them today; a library in another language ports them. TypeScript claims level 1 only and ships no
+  kit yet. The kits' checks are listed by name, with
   what each asserts, in [event-store-add-ons.md](/docs/library-authors/event-store-add-ons/#the-conformance-kit) and
   [message-store-add-ons.md](/docs/library-authors/message-store-add-ons/#the-conformance-kit). The names are the Rust kit's; the Kotlin
   kits hold the same checks in camelCase, and the message-store page lists the Kotlin names that differ

@@ -13,6 +13,8 @@ Free, for everyone:
 - **Kotlin, Rust, Go and Python libraries**: commands, queries in every mode, events through the outbox, named
   processors with their status, control, reset and replay, dead letters, sagas, deadlines, idempotent external calls
   and the add-on stores.
+- **TypeScript library**: the hub client at feature level 1 — commands, queries in every mode, credentials, several
+  hubs and message contracts. Source only until its first release.
 - **Snodra Event Browser**: the dashboard's events, records, tails and lag.
 - **Snodra Conformance**: the conformance runner, so anyone can check a new client library.
 - **Documentation, examples and the community issue tracker.**

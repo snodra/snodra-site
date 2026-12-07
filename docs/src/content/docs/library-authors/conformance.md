@@ -11,8 +11,8 @@ use it to get your library listed.
 - **Level 1** is proved by the conformance runner, `snodra-conformance`: a language-neutral binary that drives your
   library through a real hub and through fake hubs of its own, and checks every `L1-*` id of
   [feature-levels.md](/docs/library-authors/feature-levels/#level-1-core).
-- **Levels 2 to 4** are proved by the event-store and message-store conformance kits that ship with the Kotlin and Rust
-  libraries: every add-on runs them in its own tests
+- **Levels 2 to 4** are proved by the event-store and message-store conformance kits that ship with the Kotlin, Rust,
+  Go and Python libraries: every add-on runs them in its own tests
   ([event-store-add-ons.md](/docs/library-authors/event-store-add-ons/#the-conformance-kit),
   [message-store-add-ons.md](/docs/library-authors/message-store-add-ons/#the-conformance-kit)). A library in another language ports them.
   The checks of levels 2 to 4 marked "runner, not checked yet" in [feature-levels.md](/docs/library-authors/feature-levels/) are proved by
@@ -24,11 +24,12 @@ Your library runs a small **conformance service** for the runner: it handles fix
 (echo, fail, sleep, a stream, a subscription, a relay through the hub, and `conformance.Send`, which makes your
 library send a request and report the outcome), written with your library's API as an application would write them.
 The contract, with the JSON Schema of every type and how each check uses them, is
-[the conformance contract](https://github.com/snodra/snodra-conformance/blob/main/docs/contract.md) (contract version 2). Four complete examples of
+[the conformance contract](https://github.com/snodra/snodra-conformance/blob/main/docs/contract.md) (contract version 2). Five complete examples of
 about 800 lines each: the Rust reference service in the snodra-conformance repository (`reference-service/`), and the
-Kotlin, Go and Python ones in `examples/conformance-service` of the snodra-messaging, snodra-messaging-go and
-snodra-messaging-python repositories. The reference service and the Kotlin, Go and Python services pass every level-1
-check of contract version 2 (runner v0.6.0), `conformance.Versioned` included, and declare the conformance types'
+Kotlin, Go, Python and TypeScript ones in `examples/conformance-service` of the snodra-messaging, snodra-messaging-go,
+snodra-messaging-python and snodra-messaging-ts repositories. The reference service and the Kotlin, Go, Python and
+TypeScript services pass every level-1 check of contract version 2 (runner v0.6.0), `conformance.Versioned` included,
+and declare the conformance types'
 [shared schemas](https://github.com/snodra/snodra-conformance/blob/main/docs/contract.md#shared-schemas) as their
 overrides, so services in different languages serve one type on one hub. The runner's own mutation matrix proves that
 each check fails when it should.
@@ -42,7 +43,7 @@ variables (the hubs, the service name and instance id, the capacity, the retry p
 is a program that reads them, maps them onto your library's configuration, registers its handlers and stops on
 SIGTERM within 5 s. A guarded handler needs a JWKS ([messages.md, Forwarded identity](/docs/library-authors/messages/#forwarded-identity)),
 and the runner gives one (`CONFORMANCE_JWKS_URL`) only to the checks that need it, so the service registers
-`conformance.Guarded` only when it is given one, as the four example services do.
+`conformance.Guarded` only when it is given one, as the five example services do.
 
 A conformance service should turn on its library's "always route through the hub" setting
 ([protocol.md, Requests a service answers itself](/docs/library-authors/protocol/#requests-a-service-answers-itself)), or let its

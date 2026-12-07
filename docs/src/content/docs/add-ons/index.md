@@ -12,6 +12,9 @@ add-ons: the core library ships neither, so you choose the infrastructure you al
 | [MongoDB message store](/docs/add-ons/mongodb-message-store/) | message store | `snodra-messaging-mongo` (Kotlin, Rust, Python), `snodra-messaging-go/mongo` (Go) | Outbox, markers, dead letters, external calls, sagas, processor control |
 | [SQL message store](/docs/add-ons/sql-message-store/) | message store | `snodra-messaging-jdbc` (Kotlin), `snodra-messaging-sqlx` (Rust), `snodra-messaging-go/sql` (Go), `snodra-messaging-sql` (Python) | The same, in PostgreSQL or MySQL tables |
 
+The TypeScript library is at feature level 1 and has no event- or message-store add-on yet: it covers commands and
+queries through the hub, so a TypeScript service needs no store.
+
 ## Two choices, one of each
 
 A service needs one event store and one message store. The libraries refuse an ambiguous setup: in

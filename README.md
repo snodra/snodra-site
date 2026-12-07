@@ -84,7 +84,7 @@ Open <http://localhost:4321/> for the landing and <http://localhost:4321/docs/> 
 - `docs/src/sidebar.mjs` is the sidebar. It mirrors the old MkDocs navigation; update it when a page is added,
   removed or moved.
 - `docs/src/styles/theme.css` holds the brand accents and the small layout adjustments on top of Starlight.
-- Use MDX only where a component is needed: `Tabs`/`TabItem` for the Kotlin/Rust/Go alternatives, or
+- Use MDX only where a component is needed: `Tabs`/`TabItem` for the Kotlin/Rust/Go/Python/TypeScript alternatives, or
   `CardGrid`/`LinkCard` for navigation cards.
 - Images and downloadable files live in `docs/public/`; reference them as `/docs/...` so the base path stays
   correct.
@@ -109,7 +109,9 @@ lands on the 404 page, which forwards known documentation sections to `/docs/`.
 - [`snodra-messaging-go`](https://github.com/snodra/snodra-messaging-go) — the Go library.
 - [`snodra-event-browser`](https://github.com/snodra/snodra-event-browser) and
   [`snodra-conformance`](https://github.com/snodra/snodra-conformance).
-- [`snodra-messaging-python`](https://github.com/snodra/snodra-messaging-python) — the next client.
+- [`snodra-messaging-python`](https://github.com/snodra/snodra-messaging-python) — the Python library, on PyPI.
+- [`snodra-messaging-ts`](https://github.com/snodra/snodra-messaging-ts) — the TypeScript library (level 1, source
+  only).
 
 ## License
 

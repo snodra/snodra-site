@@ -2,7 +2,7 @@
 title: "Getting started"
 ---
 
-Five entry points, one stack. Pick the one that matches what you are building.
+Six entry points, one stack. Pick the one that matches what you are building.
 
 | Entry point | What you get | Start here |
 |---|---|---|
@@ -11,6 +11,7 @@ Five entry points, one stack. Pick the one that matches what you are building.
 | **Rust library** | A crate: one builder for the hub client, event store, outbox and handlers | [Installation: Rust](/docs/getting-started/installation/#rust) |
 | **Go library** | A module: typed handlers, every query mode, outbox, processors, sagas, add-on kits | [Installation: Go](/docs/getting-started/installation/#go) |
 | **Python library** | A package for asyncio services: typed handlers, every query mode, outbox, processors, sagas, add-on kits | [Installation: Python](/docs/getting-started/installation/#python) |
+| **TypeScript library** | A source-only package for Node services at feature level 1: commands, queries in every mode, credentials, several hubs and message contracts | [Installation: TypeScript](/docs/getting-started/installation/#typescript) |
 
 A first system needs two things: a server, and at least one service that registers a handler. The
 walkthrough in [Your first service](/docs/getting-started/first-service/) links the existing quickstarts instead of
@@ -19,7 +20,7 @@ repeating them.
 ## The shape of a first setup
 
 ```text
-your service (Kotlin, Rust, Go or Python)
+your service (Kotlin, Rust, Go, Python or TypeScript)
         │  commands and queries over gRPC :7000
         ▼
   Snodra Server  ── dashboard and API :7001
@@ -35,6 +36,7 @@ picture, and [Add-ons](/docs/add-ons/) for the store choices.
 
 ## Next
 
-- [Installation](/docs/getting-started/installation/) — the server image, the Kotlin artifact, the Rust crate, the Go module and the Python package.
+- [Installation](/docs/getting-started/installation/) — the server image, the Kotlin artifact, the Rust crate, the Go
+  module, the Python package and the TypeScript source.
 - [Your first service](/docs/getting-started/first-service/) — from an empty directory to a registered handler.
 - [Core concepts](/docs/concepts/) — if CQRS is new to you, read this before the reference.

@@ -34,7 +34,7 @@ This is the simplest credential for a small deployment without an identity provi
      -e SNODRA_SERVER_AUTH_MODE=permissive \
      -e SNODRA_SERVER_ACL_FILE=/etc/snodra/snodra.acl.toml \
      -v "$PWD/snodra.acl.toml:/etc/snodra/snodra.acl.toml:ro" \
-     snodra/snodra-server:0.8.0
+     snodra/snodra-server:0.8.1
    ```
 
 `permissive` evaluates and logs every rule but refuses nothing except an instance-id takeover.

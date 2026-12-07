@@ -11,7 +11,7 @@ the short operator's map; the server's exhaustive metric tables are in
 | Source | Prefix | What it tells you |
 |---|---|---|
 | Server | `snodra_server_*` | Requests, latency, queues, permits, connected instances, processor status, auth failures, events API calls |
-| Client libraries | `snodra_*` | Every library: hub-client latency, connected hubs, handlers in flight and credential counters (`snodra_hub_client_*`). Kotlin, Rust, Go and Python also: outbox, consumed events, processor lag and state, dead letters and sagas |
+| Client libraries | `snodra_*` | Every library: hub-client latency, connected hubs, handlers in flight and credential counters (`snodra_hub_client_*`). The four level-4 libraries (Kotlin, Rust, Go and Python) also: outbox, consumed events, processor lag and state, dead letters and sagas |
 | Event browser | `snodra_event_browser_*` | Subscription lag and refresh outcomes (when it runs as its own service) |
 
 Every series carries `job` (the service name) and `instance` (the instance id). The server uses
@@ -22,7 +22,7 @@ Every series carries `job` (the service name) and `instance` (the instance id). 
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
   -e SNODRA_SERVER_OTLP_ENDPOINT=http://otel-lgtm:4317 \
-  snodra/snodra-server:0.8.0
+  snodra/snodra-server:0.8.1
 ```
 
 An empty endpoint disables export. The Rust library records through the OpenTelemetry API only: the
@@ -31,13 +31,15 @@ so the service's normal Actuator/OTLP setup applies. The Go library records thro
 `observability` module (`github.com/snodra/snodra-messaging-go/observability`), on the OpenTelemetry API only: the
 application installs the SDK and passes `snodra.Telemetry(observability.New())`. The Python library records through
 its optional `snodra-messaging-observability` package (`snodra_observability.Observability`), on the OpenTelemetry
-API only: the application installs the SDK and passes `telemetry=Observability()`. Set `OTEL_METRIC_EXPORT_INTERVAL`
-(milliseconds) to change the 60-second default.
+API only: the application installs the SDK and passes `telemetry=Observability()`. The TypeScript library's add-on,
+`packages/snodra-messaging-observability` in its workspace, is on the OpenTelemetry API only in the same way. Set
+`OTEL_METRIC_EXPORT_INTERVAL` (milliseconds) to change the 60-second default.
 
 ## What the libraries export
 
-All four client libraries export the same instruments, with the same attribute keys. Kotlin registers them as
-Micrometer meters; Rust, Go and Python record them through their OpenTelemetry telemetry. Through an OTLP to
+The four level-4 client libraries export the same instruments, with the same attribute keys. Kotlin registers them as
+Micrometer meters; Rust, Go and Python record them through their OpenTelemetry telemetry. The TypeScript library at
+level 1 exports the hub-client instruments only. Through an OTLP to
 Prometheus pipeline the dots become underscores, a unit `s` adds `_seconds`, and a counter `_total`.
 
 | Area | Instruments | Attributes |
@@ -65,7 +67,8 @@ notes and the values it uses: Kotlin ([modules](/docs/messaging/kotlin/modules/#
 | Backlog | `snodra_outbox_pending`, `snodra_outbox_oldest_age_seconds` | Events are committed but not reaching the event store |
 | Consumption | `snodra_processor_lag`, `snodra_dead_letters` | A processor is falling behind or parking records |
 
-The backlog and consumption metrics come from every library: Kotlin, Rust, Go and Python.
+The backlog and consumption metrics come from every level-4 library: Kotlin, Rust, Go and Python. TypeScript at level 1
+exports the hub-client instruments only.
 
 Two more are worth a page: `snodra_server_auth_violations_total` during an access-control rollout, and
 `snodra_processor_state` for a processor stuck in `FAILING` or `PAUSED`.

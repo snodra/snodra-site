@@ -10,7 +10,7 @@ and the same series feed the Snodra dashboards and your own.
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
   -e SNODRA_SERVER_OTLP_ENDPOINT=http://otel-collector:4317 \
-  snodra/snodra-server:0.8.0
+  snodra/snodra-server:0.8.1
 ```
 
 - **Traces**: one `hub.route` span per request, parented from the request's `traceparent`. The
@@ -76,16 +76,21 @@ app = snodra.App(
 Like the Go library, it creates a server span for every request a handler serves, a child of the request's `traceparent`;
 its instrumentation scope is `snodra` ([Python API, Telemetry](/docs/messaging/python/api/#telemetry)).
 
+The TypeScript library's OpenTelemetry add-on (`packages/snodra-messaging-observability` in its workspace) also records
+through the OpenTelemetry API only, and exports the six `snodra.hub.client.*` instruments. Level 1 has no outbox,
+processor or saga instruments to export.
+
 Where two libraries export the same signal they use the same instrument name. Every library exports the hub-client
-instruments (`snodra.hub.client.*`); only the Kotlin and Rust libraries also export the outbox, consumed-event,
-processor, dead-letter and saga instruments, so a dashboard built on those shows nothing for a Go or Python service.
+instruments (`snodra.hub.client.*`); the four level-4 libraries (Kotlin, Rust, Go and Python) also export the outbox,
+consumed-event, processor, dead-letter and saga instruments, so a dashboard built on those is populated by a service on
+any of them.
 
 ## Signal names
 
 | Prefix | Owner |
 |---|---|
 | `snodra_server_*` | the server |
-| `snodra_*` | the client library: hub client (every library); outbox, processors, dead letters, sagas (Kotlin, Rust) |
+| `snodra_*` | the client library: hub client (every library); outbox, processors, dead letters, sagas (every level-4 library: Kotlin, Rust, Go, Python) |
 | `snodra_event_browser_*` | the event browser service |
 
 Dots in instrument names become underscores in Prometheus, and counters gain `_total`. Gauges from a

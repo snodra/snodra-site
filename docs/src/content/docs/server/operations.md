@@ -29,8 +29,8 @@ route any request while at least one is up.
   `localhost:7002`, dashboard `http://localhost:7001/`) and `hub-2` (gRPC `localhost:7012`, dashboard
   `http://localhost:7011/`), each listing both dashboards as peers.
 
-**Client side** (every official library: Kotlin, Rust, Go and Python): one connection per hub (deduplicated by
-`hub_id`), identical registration on each, unkeyed requests round-robin over acknowledged hubs,
+**Client side** (every official library: Kotlin, Rust, Go, Python and TypeScript): one connection per hub (deduplicated
+by `hub_id`), identical registration on each, unkeyed requests round-robin over acknowledged hubs,
 keyed commands rendezvous-hashed over `(routing key, hub_id)` to one hub, replies on the arrival
 stream, permits split `ceil(max-concurrent-handlers / N)`, unsent requests retried on another hub,
 sent ones failed with `HubConnectionLost`, `InstanceStatus` every 5 s and whenever the live hubs change. Streaming

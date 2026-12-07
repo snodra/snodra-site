@@ -22,8 +22,8 @@ them to an event store (Kafka or RabbitMQ Streams).
 - **Versioned message contracts.** Services declare the JSON Schema and version of each command, query and
   consumed event; the hub keeps the live list and routes a request only to instances that serve the version it
   names ([Schema catalogue](/docs/server/catalog/)).
-- **One protocol, four clients.** One `.proto`, a Kotlin Spring Boot starter, a Rust crate, a Go
-  module and a Python package; anything that speaks gRPC can talk to it.
+- **One protocol, five clients.** One `.proto`, a Kotlin Spring Boot starter, a Rust crate, a Go
+  module, a Python package and a TypeScript package; anything that speaks gRPC can talk to it.
 
 ## What it is not
 
@@ -36,7 +36,7 @@ answer.
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
   -e SNODRA_SERVER_OTLP_ENDPOINT= \
-  snodra/snodra-server:0.8.0
+  snodra/snodra-server:0.8.1
 ```
 
 > The hub keeps a [schema catalogue](/docs/server/catalog/) by default and refuses a `Register` without contracts.

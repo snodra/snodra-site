@@ -8,7 +8,7 @@ Runnable starting points for the hub and its clients. Full reference: [the serve
 
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
-  snodra/snodra-server:0.8.0
+  snodra/snodra-server:0.8.1
 ```
 
 Or with Compose:
@@ -16,7 +16,7 @@ Or with Compose:
 ```yaml
 services:
   snodra-server:
-    image: snodra/snodra-server:0.8.0
+    image: snodra/snodra-server:0.8.1
     ports: ["7000:7000", "7001:7001"]
     healthcheck:
       test: ["CMD", "/app/snodra-server", "--health-check"]
@@ -28,7 +28,8 @@ Dashboard: [http://localhost:7001/ui/](http://localhost:7001/ui/) · version: `c
 
 Any gRPC client opens `Hub.Connect`, sends `Register` with the types it handles and keeps the stream
 open. The [Kotlin starter](/docs/messaging/kotlin/quickstart/) and the
-[Rust crate](/docs/messaging/rust/quickstart/) do it for you.
+[Rust crate](/docs/messaging/rust/quickstart/) do it for you; so do the Go module, the Python package and the
+[TypeScript package](https://github.com/snodra/snodra-messaging-ts) at level 1.
 
 ```text
 Register{ service_name: "orders", instance_id: "orders-1", initial_permits: 16,
@@ -51,13 +52,13 @@ The hub routes it to a live `orders` instance and relays `Reply` or `Error`.
 ```sh
 openssl rand -hex 32                       # the service's token
 echo '<the token>' | docker run --rm -i --entrypoint /app/snodra-server \
-  snodra/snodra-server:0.8.0 acl hash -  # its SHA-256 for the ACL
+  snodra/snodra-server:0.8.1 acl hash -  # its SHA-256 for the ACL
 
 docker run --rm -p 7000:7000 -p 7001:7001 \
   -e SNODRA_SERVER_AUTH_MODE=permissive \
   -e SNODRA_SERVER_ACL_FILE=/etc/snodra/snodra.acl.toml \
   -v "$PWD/snodra.acl.toml:/etc/snodra/snodra.acl.toml:ro" \
-  snodra/snodra-server:0.8.0
+  snodra/snodra-server:0.8.1
 ```
 
 Then follow [the authentication pages](/docs/server/configuration/).
