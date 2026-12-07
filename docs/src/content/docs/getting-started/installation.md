@@ -187,8 +187,9 @@ Level 1 covers the hub client: commands and queries in every query mode, credent
 contracts of every handled type. Events, processors and sagas are not in it yet, and it ships no event- or
 message-store add-on.
 
-Next: [the repository README](https://github.com/snodra/snodra-messaging-ts) for the `App`, its handlers and its
-settings, then [the messaging model](/docs/messaging/) for the rules every library follows.
+Next: [the TypeScript overview](/docs/messaging/typescript/) and [quick start](/docs/messaging/typescript/quickstart/),
+then [configuration](/docs/messaging/typescript/configuration/), the [API](/docs/messaging/typescript/api/) and
+[testing](/docs/messaging/typescript/testing/).
 
 ## After installation
 

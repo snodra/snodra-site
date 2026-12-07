@@ -91,7 +91,8 @@ export SNODRA_SERVER_ADDRESS=static://localhost:7000
 <TabItem label="TypeScript">
 
 The TypeScript library is source only until its first release;
-[its README](https://github.com/snodra/snodra-messaging-ts) has the workspace setup. An `App` registers handlers with
+[installation](/docs/getting-started/installation/#typescript) builds the workspace, and the
+[quick start](/docs/messaging/typescript/quickstart/) has a complete service. An `App` registers handlers with
 `commandHandler`, `queryHandler`, `streamHandler` and `subscriptionHandler`; `start()` opens the hub streams and
 registers the types. It is at feature level 1: commands and queries only, no events, processors or sagas yet.
 ```sh

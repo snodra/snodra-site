@@ -285,6 +285,31 @@ export const sidebar = [
             "slug": "messaging/python/testing"
           }
         ]
+      },
+      {
+        "label": "TypeScript library",
+        "items": [
+          {
+            "label": "Overview",
+            "slug": "messaging/typescript"
+          },
+          {
+            "label": "Quick start",
+            "slug": "messaging/typescript/quickstart"
+          },
+          {
+            "label": "Configuration",
+            "slug": "messaging/typescript/configuration"
+          },
+          {
+            "label": "API",
+            "slug": "messaging/typescript/api"
+          },
+          {
+            "label": "Testing",
+            "slug": "messaging/typescript/testing"
+          }
+        ]
       }
     ]
   },
