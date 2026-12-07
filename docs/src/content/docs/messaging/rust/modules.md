@@ -34,7 +34,7 @@ job `proto-sync`) check that `proto/hub.proto` is byte-identical to the server's
 `examples/service-c` is a complete service: it handles `Shout` and `Reverse`, publishes
 events, consumes `GreetingDelivered`, runs the banner saga (`src/banner.rs`: an idempotent printer adapter, a partner topic,
 a webhook on axum and a polling deadline, unit-tested with `SagaTestFixture`), and runs in the sandbox compose next to the
-Kotlin examples.
+other example services.
 
 ## CI/CD pipeline
 

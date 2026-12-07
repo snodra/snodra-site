@@ -135,8 +135,8 @@ message_type!(
   letters.
 - **Outbox**: `publish` inserts; the publisher relays in `createdAt, seq` order, stops the batch on a
   retriable failure, marks `failedAt` after 10 attempts, or at once for non-retriable failures (oversized record, invalid or
-  unauthorized topic). Delivery budget per attempt is 30 s, as in the Kotlin producer. `userId` header is `""` when anonymous.
-- **Mongo documents** use the Kotlin field names and BSON types; no `_class` field is written.
+  unauthorized topic). Delivery budget per attempt is 30 s. `userId` header is `""` when anonymous.
+- **Mongo documents** use the contract's field names and BSON types; no `_class` field is written.
 - **Mongo access**: the MongoDB add-on (`snodra_messaging_mongo::MongoStore::new(client, db)`) takes the service's own
   `mongodb::Client` and database; the core exposes no client. A handler's writes join the consumer's transaction through
   `MongoTxExt::session()` on `ctx.tx`, and `events.publish_in` takes that same `Tx`.
@@ -568,8 +568,7 @@ while let Some(update) = updates.next().await { let tick = update?; /* in the hu
   writes in order). A clean end removes the instance silently at the hub; the last instance's
   clean end completes the subscription for the subscriber. An error end from any instance ends
   the whole subscription with that error (`RemoteHandler`) and cancels the others.
-  **There are no transactions to defer to here** (the Kotlin library emits after the commit of
-  the surrounding Spring transaction automatically): a handler that writes in a Mongo
+  **There are no transactions to defer to here**: a handler that writes in a Mongo
   transaction must emit after its commit, or subscribers see an update of a write that may roll
   back.
 - **Credits and the hub's buffer.** The credit is `initial_credit` plus every `Flow`; the
@@ -624,9 +623,8 @@ while let Some(update) = updates.next().await { let tick = update?; /* in the hu
 ## Event processors
 
 Each **event processor** is its own Kafka consumer on the events topic, with its own consumer
-group, position, markers, dead letters and failure domain (processing groups, the
-Kotlin starter's `@ProcessingGroup`). A slow or failing handler in one processor never holds
-another.
+group, position, markers, dead letters and failure domain (processing groups). A slow or failing handler in one
+processor never holds another.
 
 ```rust
 let app = SnodraMessaging::builder(config).await?
@@ -780,13 +778,13 @@ use snodra_messaging::processors::{EventOptions, ResetContext};
 
 SnodraMessaging::builder(config).await?
     .event_in::<OrderPlaced, _, _>("projections", |e, ctx| async move { /* replayed */ Ok(()) })
-    // Never runs again in a replay: an effect outside the service (Kotlin's @DisallowReplay).
+    // Never runs again in a replay: an effect outside the service.
     .event_with::<OrderPlaced, _, _>(
         EventOptions::new().processor("projections").disallow_replay(),
         |e, ctx| async move { send_confirmation(&e).await },
     )
     // Once per reset that replays something, on the executing instance, before markers and
-    // offsets change (Kotlin's @ResetHandler); an error or a panic refuses the reset before any
+    // offsets change; an error or a panic refuses the reset before any
     // marker or offset changes (what the handlers that ran did stays; the refusal says how many).
     .reset_handler("projections", |ctx: ResetContext| async move {
         clear_projection(&ctx.ranges).await

@@ -100,7 +100,7 @@ A service needs one event store and one message store, passed to `snodra.App` wi
   [SQL message store](/docs/add-ons/sql-message-store/): the add-ons.
 
 The library's source, its `SPEC-GAPS.md` (where each specification rule the library had to decide comes from; the
-library follows the reference library) and its releases are in the
+library follows the shared specification) and its releases are in the
 [repository](https://github.com/snodra/snodra-messaging-python).
 
 ## Limitations

@@ -184,7 +184,7 @@ streams, so a token rotation needs no reconnect.
 `http://` token URIs are accepted with one warning unless the
 host is loopback or a single-label name: the secret then crosses the network in the clear.
 
-Differences from the Kotlin starter: the Rust configuration has no relaxed `SNODRA_MESSAGING_*`
+The Rust configuration has no relaxed `SNODRA_MESSAGING_*`
 binding (only `SNODRA_SERVER_OAUTH2_*`), no `/env` redaction layer to extend (`SecretString` prints
 `"***"`).
 
@@ -229,8 +229,8 @@ per problem. Without a good pair to fall back on, a pair for another service or 
 the attempt before a stream opens (a registration rejection: `last_rejection()`, one `error` line per
 distinct message, retried at the backoff cap).
 
-**Rotation.** The pool reads the files every 3 s (`HubSettings::certificate_check_interval`, as the
-Kotlin client does, whatever the heartbeat period). When they hold a valid pair (not expired, and
+**Rotation.** The pool reads the files every 3 s (`HubSettings::certificate_check_interval`, whatever the heartbeat
+period). When they hold a valid pair (not expired, and
 past its `notBefore`: a pair that is not valid yet is waited for, never rolled to) that a live
 connection is not presenting, it first waits a **random delay**, uniform in `[0, min(30 s, 10 % of the
 shortest remaining validity among the connections that still present an older pair)]` (0 once that
@@ -293,7 +293,7 @@ to a client that presents none: set hub_tls client_cert_file and client_key_file
 off as for any outage, at `warn` then `debug`. A hub in `optional` mode takes the same client with a
 token or JWT.
 
-Differences from the Kotlin starter: the settings are `HubTls.client_cert_file` / `client_key_file`
+The settings here are `HubTls.client_cert_file` / `client_key_file`
 (`SNODRA_SERVER_TLS_CLIENT_CERT` / `_KEY`) and there is no relaxed `SNODRA_MESSAGING_*` binding; rotation
 is run by the `HubPool` (a `HubConnection` used on its own re-reads the files on reconnect only); the
 rotation count is in `CertificateStatus` and in `snodra.hub.client.certificate.rotations`.

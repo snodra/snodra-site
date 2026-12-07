@@ -79,7 +79,7 @@ let gone = letters.discard("projections:snodra.events:1:43").await?;       // tr
   version are `skipped`.
 - **`discard`** deletes a letter; discarding a key's head unblocks its next letter.
 
-The document (the same from both libraries, contract fixtures in
+The document (contract fixtures in
 `tests/fixtures/dead_letters_contract`): `_id`, `processor`, `topic`, `partition` (Int32), `offset`
 (Int64), `key` (absent without one), `eventId`, `eventType` (absent when missing), `headers`,
 `payload` (UTF-8 text) or `payloadBinary` (BinData, when not UTF-8; neither when empty), `reason`,

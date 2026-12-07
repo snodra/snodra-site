@@ -4,9 +4,9 @@ title: "Sagas"
 
 ## Sagas
 
-Sagas, deadlines and the integration toolkit: the model of the Kotlin starter, on the same MongoDB
+Sagas, deadlines and the integration toolkit: the shared saga model, on the MongoDB
 collections and document shapes (`sagas`, `saga_dispatch`, `saga_dispatch_leases`, `deadlines`, `saga_failures`,
-`external_calls`, markers in `processed_events`), so a Kotlin and a Rust instance read each other's documents. The
+`external_calls`, markers in `processed_events`), so services of any library read each other's documents. The
 programming model, the delivery guarantees and the command-failure taxonomy are in
 [Sagas and deadlines](/docs/messaging/#sagas-and-deadlines). The sandbox's banner saga
 (`examples/service-c/src/banner.rs`) is a complete example.
@@ -102,7 +102,7 @@ after the request went out); never retry inside the handler. With `external_idem
 the key, so a call that crashed mid-way is made again after the lease instead of reported as `UNKNOWN_OUTCOME`. Every handler
 of a command a saga sends must be idempotent by `idempotency-key`: a crash between sending and marking it sent sends it again.
 
-**Configuration** (`Config::from_env`, Kotlin's defaults; retentions at least 1 s, intervals at least 1 ms, checked also in a
+**Configuration** (`Config::from_env`; retentions at least 1 s, intervals at least 1 ms, checked also in a
 service without sagas):
 
 | Variable | Default | Meaning |
@@ -146,7 +146,7 @@ unknown and the saga gets `SagaCommandFailed` with `UNKNOWN_OUTCOME` (with the d
 run out first reports `EXHAUSTED`). With `external_idempotent` the call is run again after the lease. **Keep an adapter's
 I/O timeouts under 15 s**, so its calls finish (or fail cleanly) within a deploy's shutdown.
 
-**Statistics.** `app.saga_stats()` has the Kotlin meters as counters and gauges with the same names and labels
+**Statistics.** `app.saga_stats()` has the saga meters as counters and gauges, with these names and labels
 (`snodra.sagas.started{type}`, `snodra.sagas.ended{type}`, `snodra.saga.events{type,outcome}`,
 `snodra.deadlines.fired{name}`, `snodra.deadlines.due{name}`, `snodra.external.calls{handler,outcome}`,
 `snodra.saga.command.failures{type,reason}`, `snodra.sagas.active{type}`, `snodra.saga.dispatch.pending`): typed reads
@@ -188,23 +188,19 @@ panic, a state that does not survive its JSON text) and an expectation that does
 failing step leaves nothing behind. The methods are synchronous: call them from a `#[test]` (or from an async test without
 holding the fixture across an `.await`).
 
-### Differences from Kotlin
+### Implementation details
 
-The behaviour is the Kotlin starter's; where Rust differs:
-
-- Sagas are closures registered on the builder (`builder.saga(name, define)`), not scanned `@Saga` classes; the name is
-  required.
-- Handlers of one event type run in registration order (Kotlin: method-name order).
-- Handlers get one `&mut SagaContext`, no bean parameters (closures capture); `send`, `publish` and `schedule_*` return
-  `Result`; capturing a `Sender` is forbidden by documentation, not by a startup check.
+- Sagas are closures registered on the builder (`builder.saga(name, define)`); the name is required.
+- Handlers of one event type run in registration order.
+- Handlers get one `&mut SagaContext`, no injected parameters (closures capture); `send`, `publish` and `schedule_*`
+  return `Result`; capturing a `Sender` is forbidden by documentation, not by a startup check.
 - A handler error is an `Err` or a caught panic; a synchronous handler also holds a tokio worker.
 - Transactions are an explicit `Tx` from a `TxProvider` port; the in-memory ports exist behind the feature `testing`.
-- Idempotency keys are `IdempotencyKey::Header` / `IdempotencyKey::From(fn)` instead of SpEL; a store failure before an
-  adapter's body ran is `RetryableExternal` (Kotlin: a plain failure); a dropped adapter future leaves its record
-  `IN_PROGRESS` until the lease, a panicking one is `FAILED`; an unbound `ExternalCallsHandle` fails at call time (Kotlin
-  checks at startup).
+- Idempotency keys are `IdempotencyKey::Header` / `IdempotencyKey::From(fn)`; a store failure before an
+  adapter's body ran is `RetryableExternal`; a dropped adapter future leaves its record
+  `IN_PROGRESS` until the lease, a panicking one is `FAILED`; an unbound `ExternalCallsHandle` fails at call time.
 - A partner translator is a closure returning `Result<Option<TranslatedEvent>, _>`; `InvalidMessage` skips the record at once.
 - Configuration is `SNODRA_*` environment variables (milliseconds); partner sources and the webhook secret are set in code.
-- Metrics are `SagaStats` counters and gauges (no Micrometer); the logging keys are a `tracing` span's fields.
-- A deadline's `payloadType` is `std::any::type_name` of its payload (Kotlin: the `@MessageType` name or the FQCN).
-- `SagaTestFixture` is in the crate behind a feature (Kotlin: `snodra-messaging-test`) and panics instead of throwing.
+- Metrics are `SagaStats` counters and gauges; the logging keys are a `tracing` span's fields.
+- A deadline's `payloadType` is `std::any::type_name` of its payload.
+- `SagaTestFixture` is in the crate behind a feature and panics instead of throwing.

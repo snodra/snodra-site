@@ -293,8 +293,8 @@ python -m orders_quickstart.service
 `get_order` is guarded, so the service needs the issuer's keys; see
 [Configuration](/docs/messaging/python/configuration/). Drop the `guard=` to try it without an identity provider.
 
-`snodra.Settings.from_env()` reads the `SNODRA_*` variables the Rust and Go libraries read too (the Kotlin library is
-configured with Spring properties instead); keyword arguments passed to `from_env()` win over the environment.
+`snodra.Settings.from_env()` reads the `SNODRA_*` variables; keyword arguments passed to `from_env()` win over the
+environment.
 [Configuration](/docs/messaging/python/configuration/) lists them all.
 
 A service that publishes or handles events also needs its event store and its message store: Kafka or RabbitMQ

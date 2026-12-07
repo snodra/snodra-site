@@ -121,11 +121,11 @@ snodra.messaging.hub.address: static://hub-1:7000,static://hub-2:7000   # or: dn
   (port required, not combinable with other entries) resolved at start and every 30 s: a new address gets a connection,
   a vanished one first announces an empty registration, then is closed once idle (at most 30 s later); an address that
   comes back before its connection is closed revives that connection instead of dialing a second one. Only one address
-  family is used (rule shared with the Rust library): the IPv4 addresses when the answer has any, else the IPv6 ones,
+  family is used: the IPv4 addresses when the answer has any, else the IPv6 ones,
   repeats dropped; a dual-stack name lists every hub under both families, and two streams to one hub with the same
   instance id would replace each other. A failed or empty resolution keeps the current connections.
-- **Hub identity.** A hub is its `RegisterAck.hub_id`; an ack with an empty id is its target id: the bare `host:port` without `static://` (a resolved IPv6 address as `[ip]:port`, without zone; rule shared with
-  the Rust library). When
+- **Hub identity.** A hub is its `RegisterAck.hub_id`; an ack with an empty id is its target id: the bare `host:port`
+  without `static://` (a resolved IPv6 address as `[ip]:port`, without zone). When
   two targets answer the same id, the one that acknowledged first owns it for as long as it is kept, live or
   reconnecting, and the other is closed and parked (logged once). The hub keeps one session per instance id, so the
   second target's `Register` ends the first one's stream before its own ack arrives; the owner reconnects and the
@@ -138,7 +138,7 @@ snodra.messaging.hub.address: static://hub-1:7000,static://hub-2:7000   # or: dn
   for (routing key, hub id), so a key keeps its hub while the hubs are stable and only the keys of a hub that leaves
   move; the hub's own consistent-hash ring then keeps it on one instance. Replies always go back on the stream the
   request arrived on.
-- **Rendezvous score** (identical in the Rust library): `fmix64(fnv1a64(utf8(hub_id + "\u0000" + routing_key)))`, compared
+- **Rendezvous score**: `fmix64(fnv1a64(utf8(hub_id + "\u0000" + routing_key)))`, compared
   as unsigned 64-bit; equal scores go to the smaller hub id. `fnv1a64` is 64-bit FNV-1a (offset basis
   `0xcbf29ce484222325`, prime `0x100000001b3`); `fmix64` is MurmurHash3's 64-bit finalizer (`k ^= k >>> 33;
   k *= 0xff51afd7ed558ccd; k ^= k >>> 33; k *= 0xc4ceb9fe1a85ec53; k ^= k >>> 33`). Vectors: `score("hub-a",
@@ -165,12 +165,11 @@ snodra.messaging.hub.address: static://hub-1:7000,static://hub-2:7000   # or: dn
   plus its earlier top-ups; the grant raises the hub's permit cap on the session (otherwise its `initial_permits`) so
   the hub keeps the top-up. So with two hubs the
   survivor of an outage (or of a hub that failed its first attempt) serves at full capacity, flaps never add up, a hub
-  that joins or returns gets `ceil(max / N)` on its new stream, and nothing is ever revoked (rule shared with the Rust
-  library). Locally at most `hub.max-concurrent-handlers` handlers run in total, whichever hub sent the requests. Permits are paid back per stream.
+  that joins or returns gets `ceil(max / N)` on its new stream, and nothing is ever revoked. Locally at most
+  `hub.max-concurrent-handlers` handlers run in total, whichever hub sent the requests. Permits are paid back per stream.
 - **Readiness.** `HubConnections.awaitRegistered(timeout)` is true only once **every** kept hub confirmed the latest
   registration; while one configured hub is down it returns false at the timeout, although the instance is already
-  served by the others (`connected` / `liveHubIds()` tell that). The Rust library's equivalent may differ; see its
-  README.
+  served by the others (`connected` / `liveHubIds()` tell that).
 - **Status.** Every `hub.status-interval`, and whenever the live set changes, each live hub gets an `InstanceStatus`:
   `connected_hub_ids` (the ids of the live hubs), `handlers_in_flight` (over all hubs) and the event processors. The hub shows
   the report in its topology (`connectedHubIds`, `statusAgeMs`) and the dashboard flags instances missing a hub.
@@ -956,7 +955,7 @@ mode.
 broker did. Nothing is sequenced and there is no admin API: the dead-letter source belongs to your tooling. **On Kafka the DLT
 must exist, or broker auto-creation must be on.** **Mode `log`** logs (never the payload) and skips: nothing is parked.
 
-The document (the same from the Rust library; no `_class`, an absent field is absent):
+The document (no `_class`, an absent field is absent):
 
 | Field | Type | |
 |---|---|---|
@@ -1040,7 +1039,7 @@ class OrderMails(private val mail: Mail) {
 reset that replays nothing runs no reset handler). A `@ResetHandler` belongs to its class's processor (`@ProcessingGroup`, else
 `default`) and may suspend.
 
-The `processor_control` document (the same from the Rust library; every field is always written):
+The `processor_control` document (every field is always written):
 
 | Field | Type | |
 |---|---|---|
@@ -1103,7 +1102,7 @@ data class SendOptions(                      // every field null = the configure
   with an `IllegalArgumentException`.
 - **Retry** is opt-in (`snodra.messaging.hub.retry.enabled=false`; per call `SendOptions.retry`). One
   classification decides what may be retried, used by the buses
-  (`RetryClassification.isRetryable(kind, error)` in Kotlin, `retry::is_retryable(kind, &err)` in Rust; the saga relay has its own
+  (`RetryClassification.isRetryable(kind, error)`; the saga relay has its own
   table, because its commands carry an idempotency key, see [Command failures](/docs/messaging/#command-failures)):
 
   | Error | Command | Query |
@@ -1123,16 +1122,6 @@ data class SendOptions(                      // every field null = the configure
   its wait is over (`RetryPolicy.MIN_ATTEMPT_BUDGET`); otherwise the last error is thrown at once,
   so no attempt goes out with a deadline too short to succeed. Any `RetryPolicy` object is in force as written (`maxAttempts = 1`,
   `RetryPolicy.NONE`, means no retry); zero attempts is rejected. Local handlers are never retried.
-- **Rust:** the same rules. `SendOptions { routing_key, timeout, authorization, priority, retry }`, all
-  `Option` (`SendOptions::default()` keeps the configured defaults; a zero `timeout` counts as unset);
-  a `RetryPolicy` is in force as written (`RetryPolicy::default()` is 3 attempts, 100 ms, ×2, 2 s;
-  `RetryPolicy::NONE`, one attempt, switches a configured policy off for one call); a per-call policy
-  with zero attempts fails the send with `InvalidMessage` before anything is written. The 250 ms
-  floor is `hub::RETRY_MIN_REMAINING`. The table's rows are `MessagingError::HubUnavailable`, `NoHandler`,
-  `HandlerBusy` (both kinds) and `HandlerDisconnected`, `Timeout`, `HubConnectionLost` (queries only);
-  `RemoteHandler` "handler busy" is not retried either. The crate answers its own types in-process too
-  (unless `hub_always_route_through_hub` is set), and a local handler is never retried.
-
 
 `EventBus.publish` does not talk to Kafka directly. Inside a Mongo transaction it writes an
 `outbox` document; outside a transaction it writes the `outbox` document in its own transaction. The
@@ -1228,7 +1217,7 @@ Adding a handler after startup (for example in tests) re-sends `Register`.
 ## Several hubs
 
 With more than one hub
-([Snodra Server](/docs/server/)) both libraries open one stream per hub with the
+([Snodra Server](/docs/server/)) the library opens one stream per hub with the
 identical `Register` (two targets answering the same `hub_id` are one hub). A request without a
 routing key goes round-robin over the live hubs; a keyed one goes to the live hub with the highest
 rendezvous score `fmix64(fnv1a64(utf8(hub_id) ++ 0x00 ++ utf8(key)))`, compared unsigned (64-bit
@@ -1282,9 +1271,3 @@ connection attempt to each hub) instead of a `() -> ManagedChannel`, and the exp
 All extend `MessagingException`. Handlers signal application errors by throwing; the library maps
 the exception to `HANDLER_ERROR` with the exception message and, for validation failures, `details`
 as a JSON array of `"<propertyPath>: <message>"` strings.
-
-Rust: the same causes are `MessagingError` variants of the same names without `Exception`
-(`AccessDenied`, `Timeout` for `MessageTimeoutException`, `RemoteHandler { type_name, message, details }`,
-`Cancelled` for `StreamCancelledException`);
-`RESOURCE_EXHAUSTED` is `MessagingError::HandlerBusy(type)` ("Handler for '<type>' is busy"; the reason a hub gives for
-a subscription's `RESOURCE_EXHAUSTED` is not kept, only logged at debug).

@@ -830,7 +830,7 @@ await app.dead_letters.discard(letter_id)  # False when it was gone
 ## Sagas and deadlines
 
 A saga is a long-running process that reacts to events, keeps its own state, sends commands and events, waits, and
-ends. It is the saga model of the Kotlin and Rust libraries, for integrations with external systems: the saga records
+ends. It is the shared saga model, for integrations with external systems: the saga records
 what it wants done, a relay sends it after the transaction commits, and the external system's answer comes back as an
 event or as the local `SagaCommandFailed` notice. A saga runs inside the service, against its message store and its
 event-store consumer; the hub only carries the commands it sends to another service. Sagas run in the `default`

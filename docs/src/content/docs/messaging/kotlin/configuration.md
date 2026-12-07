@@ -289,8 +289,8 @@ without a token URI: a stray client id or secret would otherwise leave the servi
 - **One token per process**, shared by every hub connection (N hubs, one fetch), fetched single-flight: connections that start
   together wait for the same request. Each new stream (connect, reconnect) gets a token before it sends `Register`.
 - A cached token is used while more than its refresh margin is left; the provider **renews it in the background** at that
-  point: margin = 20 % of the lifetime, at least 5 s, and at most half of it (a 6 s token is renewed after 3 s; the Rust library
-  uses the same rule). A lifetime over 10 years (a huge `expires_in`) is cut to 10 years. The renewer looks at the wall clock at
+  point: margin = 20 % of the lifetime, at least 5 s, and at most half of it (a 6 s token is renewed after 3 s). A lifetime
+  over 10 years (a huge `expires_in`) is cut to 10 years. The renewer looks at the wall clock at
   least every 5 s, so a clock that jumped ahead while the machine slept does not postpone the renewal. The renewal goes to every live
   stream (one that has its ack) as `ClientMessage.credentials`. The hub closes a JWT session at `exp` plus
   `SNODRA_SERVER_JWT_EXPIRY_GRACE` (30 s) without one.
@@ -315,9 +315,9 @@ without a token URI: a stray client id or secret would otherwise leave the servi
 health indicator. With Micrometer on the classpath the starter binds `snodra_hub_client_token_fetches_total{result}`
 (`ok`, `http_error`, `oauth_error`, `io_error`, `bad_response`) and `snodra_hub_client_credentials_refreshes_sent_total`.
 
-**Divergences from the Rust library** (same design, ecosystem differences): the Kotlin starter reports through
-`HubConnections.authStatus()` and Micrometer counters where Rust has an accessor. A token URI host with an underscore in
-its name is refused by the JDK's URI parser (the host would be null), so it fails the startup here; the Rust library accepts it.
+**Starter notes.** The Kotlin starter reports through `HubConnections.authStatus()` and Micrometer counters. A token
+URI host with an underscore in its name is refused by the JDK's URI parser (the host would be null), so it fails the
+startup.
 
 ## Authenticating with a client certificate (mTLS)
 
@@ -339,8 +339,7 @@ snodra:
 Environment names (relaxed binding): `SNODRA_MESSAGING_HUB_TLS_CLIENT_CERT_FILE`, `SNODRA_MESSAGING_HUB_TLS_CLIENT_KEY_FILE`.
 
 - **Both files or neither.** One alone fails the startup naming the missing one. A client certificate **implies TLS**: `hub.tls.enabled`
-  need not be set, and an explicit `hub.tls.enabled=false` next to the certificate settings fails the startup (the Rust library does the
-  same with `SNODRA_SERVER_TLS_CLIENT_CERT`/`_KEY`).
+  need not be set, and an explicit `hub.tls.enabled=false` next to the certificate settings fails the startup.
 - **One credential kind per service.** A client certificate together with a static token (`hub.token`, `hub.token-file`,
   `SNODRA_SERVER_TOKEN`, `SNODRA_SERVER_TOKEN_FILE`) or OAuth2 (`hub.oauth2.*`, `SNODRA_SERVER_OAUTH2_*`) fails the startup naming both: a stale
   token next to a good certificate would be refused by the hub. With a certificate the library sends no credentials at all.
@@ -405,9 +404,9 @@ the leaf's SHA-256, the only form of the certificate that is logged or shown; th
 `snodra_hub_client_certificate_rotations_total`. Logs name a certificate only by that fingerprint and the service; no key material
 is ever logged, and `toString()` of the certificate objects shows neither key nor certificate.
 
-**Divergences from the Rust library** (same design, ecosystem differences): the Kotlin starter reports through `authStatus()` and a
-Micrometer counter where Rust has `hub_auth()`; the status fields are `certificate*` next to the existing `tokenExpiresAt`; the JDK's
-PKIX validation rules apply to the hub's certificate (the Rust library uses rustls).
+**Starter notes.** The Kotlin starter reports through `authStatus()` and a
+Micrometer counter; the status fields are `certificate*` next to the existing `tokenExpiresAt`; the JDK's
+PKIX validation rules apply to the hub's certificate.
 
 ## Configuration keys
 

@@ -459,7 +459,7 @@ cancels, a call its options refuse and a call answered in-process record no metr
 The instrumentation scope is the
 module's import path, `github.com/snodra/snodra-messaging-go/observability`. A request a handler serves gets a server span named after the message type, a child of the
 request's `traceparent`, and the requests the handler sends and the events it publishes carry its trace context. That span is the Go library's
-own: the Kotlin and Rust libraries create none for the requests they serve.
+own.
 
 ## Events
 
@@ -821,7 +821,7 @@ and the control state, for tests.
 ## Sagas and deadlines
 
 A saga is a long-running process that reacts to events, keeps its own state, sends commands and events, waits, and
-ends. It is the saga model of the Kotlin and Rust libraries, for integrations with external systems: the saga records
+ends. It is the shared saga model, for integrations with external systems: the saga records
 what it wants done, a relay sends it after the transaction commits, and the external system's answer comes back as an
 event or as the local `SagaCommandFailed` notice. A saga runs inside the service, against its message store and its
 event-store consumer; the hub only carries the commands it sends to another service. Sagas run in the `default`
@@ -1081,13 +1081,13 @@ err := snodra.HandleIdempotentCommand(app, func(ctx context.Context, cmd ChargeC
   `HANDLER_ERROR`. A settlement that cannot be written is an unrecorded success (below), and the record is then marked
   `UNKNOWN` under a short bound of its own.
 - **A panic** in the body is recovered: the record is settled `UNKNOWN` (the external call may have happened) and the
-  caller gets the unknown-outcome marker, not a plain failure. This is a deliberate divergence from Kotlin, which
-  settles `FAILED`; the safe answer is that the outcome is unknown.
+  caller gets the unknown-outcome marker, not a plain failure. This is deliberate: the outcome is unknown,
+  which is the safe answer.
 - **An unrecorded success** (the body returned but its reply could not be encoded, or the `SUCCEEDED` write failed) is
   never reported as success: with a de-duplicating partner it is the retryable marker and the record stays
   `IN_PROGRESS`; otherwise the record is marked `UNKNOWN` and the caller gets the unknown-outcome marker.
-- **Store failures before the body** (`Insert`, `Find`, `TakeOver`, `Expire`) are a plain permanent `HANDLER_ERROR`,
-  as in Kotlin; the body never runs and a saga records `FAILED`.
+- **Store failures before the body** (`Insert`, `Find`, `TakeOver`, `Expire`) are a plain permanent `HANDLER_ERROR`;
+  the body never runs and a saga records `FAILED`.
 - **The records are their own short writes**, outside the caller's transaction: a rolled-back caller never forgets a
   call that happened. The adapter never retries a call itself; the saga relay (or, for an event, the consumer) owns
   the retry.

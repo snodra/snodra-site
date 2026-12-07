@@ -287,8 +287,8 @@ the service:
 SNODRA_SERVER_ADDRESS=localhost:7000 go run ./examples/quickstart
 ```
 
-`snodra.FromEnv()` reads the `SNODRA_*` variables the Rust library reads too (the Kotlin library is configured with
-Spring properties instead); options given after it win. [Configuration](/docs/messaging/go/configuration/) lists them all.
+`snodra.FromEnv()` reads the `SNODRA_*` variables; options given after it win.
+[Configuration](/docs/messaging/go/configuration/) lists them all.
 
 A service that publishes or handles events also needs its event store and its message store: Kafka or RabbitMQ
 Streams, and MongoDB or SQL. Their variables (`SNODRA_KAFKA_BOOTSTRAP`, `SNODRA_STORE_MONGO_URI`, ...) are read by the
