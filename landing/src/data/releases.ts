@@ -8,86 +8,77 @@ export type Release = {
   accent: "emerald" | "pink" | "teal" | "slate" | "lime" | "sky" | "amber";
 };
 
+// Newest first: the changelog renders the array in order and the teaser takes the first four.
 export const releases: Release[] = [
   {
-    project: "Snodra Server",
-    version: "0.6.0",
-    date: "23 Nov 2026",
-    iso: "2026-11-23",
-    summary:
-      "The 0.6 line of the stateless router: the public protocol spec settles the hub walk, heartbeats and lock keys, and the CLI probes follow the listen address.",
-    href: "https://github.com/snodra/snodra-server/releases/tag/v0.6.0",
-    accent: "emerald",
-  },
-  {
-    project: "Snodra Messaging",
-    version: "0.6.1",
-    date: "24 Nov 2026",
-    iso: "2026-11-24",
-    summary:
-      "The Kotlin starter and its store add-ons at 0.6.1, with the OAuth2 identity provider documented and the released coordinates updated.",
-    href: "https://github.com/snodra/snodra-messaging/releases/tag/v0.6.1",
-    accent: "pink",
-  },
-  {
-    project: "Snodra Messaging for Rust",
-    version: "0.8.0",
-    date: "24 Nov 2026",
-    iso: "2026-11-24",
-    summary:
-      "The Rust crate is now snodra-messaging at 0.8, with its Kafka, RabbitMQ, MongoDB and SQL add-ons on the same wire contract.",
-    href: "https://github.com/snodra/snodra-messaging-rs/releases/tag/v0.8.0",
-    accent: "teal",
-  },
-  {
-    project: "Snodra Event Browser",
-    version: "0.3.3",
-    date: "24 Nov 2026",
-    iso: "2026-11-24",
-    summary:
-      "The read-only event browser add-on at 0.3.3, aligned with the 0.6 server and shipped as an image and per-platform binaries.",
-    href: "https://github.com/snodra/snodra-event-browser/releases/tag/v0.3.3",
-    accent: "slate",
-  },
-  {
-    project: "Snodra Conformance",
-    version: "0.3.0",
-    date: "24 Nov 2026",
-    iso: "2026-11-24",
-    summary:
-      "The conformance runner and reference service at 0.3.0, tracking the current protocol contract with the same check ids.",
-    href: "https://github.com/snodra/snodra-conformance/releases/tag/v0.3.0",
-    accent: "lime",
-  },
-  {
     project: "Snodra Messaging for Go",
-    version: "0.7.0",
-    date: "28 Nov 2026",
-    iso: "2026-11-28",
+    version: "0.22.1",
+    date: "5 Dec 2026",
+    iso: "2026-12-05",
     summary:
-      "The Go client and its five modules at 0.7.0: feature level 4, with sagas, deadlines, idempotent external calls and the level-4 store ports.",
-    href: "https://github.com/snodra/snodra-messaging-go/releases/tag/v0.7.0",
+      "The Go modules at v0.22.1: a service without a hub answers NO_HANDLER at once, and the hub modes are refused at once instead of waiting on a stream that will never open.",
+    href: "https://github.com/snodra/snodra-messaging-go/releases/tag/v0.22.1",
     accent: "sky",
   },
   {
     project: "Snodra Messaging for Python",
-    version: "0.8.0",
-    date: "28 Nov 2026",
-    iso: "2026-11-28",
+    version: "0.21.0",
+    date: "4 Dec 2026",
+    iso: "2026-12-04",
     summary:
-      "The Python client and its five packages at 0.8.0: feature level 4, with sagas, deadlines, idempotent external calls and the level-4 store ports.",
-    href: "https://github.com/snodra/snodra-messaging-python/releases/tag/v0.8.0",
+      "The Python client and its packages at 0.21.0: an in-process hub for tests, which ends a replaced stream and names the kind an instance owns.",
+    href: "https://github.com/snodra/snodra-messaging-python/releases/tag/v0.21.0",
     accent: "amber",
   },
   {
-    project: "Snodra Server",
-    version: "0.7.0",
-    date: "28 Nov 2026",
-    iso: "2026-11-28",
+    project: "Snodra Event Browser",
+    version: "0.4.0",
+    date: "4 Dec 2026",
+    iso: "2026-12-04",
     summary:
-      "The live schema catalogue: services declare versioned message contracts, requests route by contract version, and the dashboard, JSON API and a gRPC Catalog service show them. The catalogue is on by default; every official library declares its contracts.",
-    href: "https://github.com/snodra/snodra-server/releases/tag/v0.7.0",
+      "The read-only browser now reads RabbitMQ Streams as well as Kafka: sources, records, lag and live tails on either event store.",
+    href: "https://github.com/snodra/snodra-event-browser/releases/tag/v0.4.0",
+    accent: "slate",
+  },
+  {
+    project: "Snodra Messaging for Rust",
+    version: "0.16.0",
+    date: "3 Dec 2026",
+    iso: "2026-12-03",
+    summary:
+      "The Rust crate at 0.16.0: an in-process hub for tests, and routing that validates a request's kind and ownership against one snapshot.",
+    href: "https://github.com/snodra/snodra-messaging-rs/releases/tag/v0.16.0",
+    accent: "teal",
+  },
+  {
+    project: "Snodra Messaging",
+    version: "0.11.1",
+    date: "2 Dec 2026",
+    iso: "2026-12-02",
+    summary:
+      "The Kotlin starter and its add-ons at 0.11.1: live saga instances run oldest first in every message store.",
+    href: "https://github.com/snodra/snodra-messaging/releases/tag/v0.11.1",
+    accent: "pink",
+  },
+  {
+    project: "Snodra Server",
+    version: "0.8.1",
+    date: "1 Dec 2026",
+    iso: "2026-12-01",
+    summary:
+      "A patch on the 0.8 line of the stateless router: the help text names off as the auth-mode default, and the README lists the library releases that declare contracts.",
+    href: "https://github.com/snodra/snodra-server/releases/tag/v0.8.1",
     accent: "emerald",
+  },
+  {
+    project: "Snodra Conformance",
+    version: "0.6.1",
+    date: "30 Nov 2026",
+    iso: "2026-11-30",
+    summary:
+      "The conformance runner at v0.6.1: L1-CONTRACTS names the shared file it compared, and the interop runs use a catalogue-on hub.",
+    href: "https://github.com/snodra/snodra-conformance/releases/tag/v0.6.1",
+    accent: "lime",
   },
 ];
 

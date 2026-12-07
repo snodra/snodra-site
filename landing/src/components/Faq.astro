@@ -12,7 +12,7 @@ const questions = [
   },
   {
     q: "Is it production-ready?",
-    a: "The server and both client libraries are shipping releases and are exercised end to end by the conformance suite. The project is pre-1.0, so the public API can still move between minor versions. The protocol and the conformance checks are the stable contract; pin versions and read the upgrade notes.",
+    a: "The server and the four published client libraries are shipping releases and are exercised end to end by the conformance suite; the TypeScript library is at level 1 from source until its first release. The project is pre-1.0, so the public API can still move between minor versions. The protocol and the conformance checks are the stable contract; pin versions and read the upgrade notes.",
   },
   {
     q: "Can we adopt it one service at a time?",
@@ -24,11 +24,11 @@ const questions = [
   },
   {
     q: "What does it cost?",
-    a: "Nothing in licence fees. The server, both libraries, the add-ons and the conformance suite are Apache-2.0. You pay for the infrastructure you already run — your Kafka, your database, your cluster.",
+    a: "Nothing in licence fees. The server, every library, the add-ons and the conformance suite are Apache-2.0. You pay for the infrastructure you already run — your Kafka, your database, your cluster.",
   },
   {
     q: "Which languages can join?",
-    a: "Kotlin, Rust, Go and Python are released clients at feature level 4: commands, queries, events, processors, sagas and external calls. The conformance runner is the gate: a client that passes feature level 1 is a first-class member of the suite, whatever language it is written in.",
+    a: "Kotlin, Rust, Go and Python are released clients at feature level 4: commands, queries, events, processors, sagas and external calls. TypeScript is a fifth official library at level 1 — commands, queries, credentials, several hubs and message contracts — source only until its first release. The conformance runner is the gate: a client that passes feature level 1 is a first-class member of the suite, whatever language it is written in.",
   },
 ];
 ---

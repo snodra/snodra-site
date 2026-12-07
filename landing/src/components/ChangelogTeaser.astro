@@ -2,7 +2,7 @@
 import Icon from "./Icon.astro";
 import { releases, accentClasses } from "../data/releases";
 
-const latest = releases.slice(0, 4);
+const latest = [...releases].sort((a, b) => b.iso.localeCompare(a.iso)).slice(0, 4);
 ---
 
 <section class="relative py-20 sm:py-28">
