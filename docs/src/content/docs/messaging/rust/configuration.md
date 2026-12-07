@@ -111,7 +111,7 @@ that returns `AccessDenied` replies `PERMISSION_DENIED`.
 are trusted; with it, that PEM file's CA is (re-read on every connect, so a CA rotation needs no
 restart). `SNODRA_SERVER_TLS_SERVER_NAME` sets the name the certificate must carry and the SNI, for a
 hub reached by an address that is not in its certificate. With `dns:///name:port` the certificate is
-checked against **`name`** (the DNS host, not the `ip:port` it resolves to; as snodra-messaging does)
+checked against **`name`** (the DNS host, not the `ip:port` it resolves to)
 unless `SNODRA_SERVER_TLS_SERVER_NAME` is set, which wins; a static `host:port` is checked against its
 host. If the application installs its own
 process-wide rustls provider, tonic uses that one. For a client certificate (mutual TLS) see
@@ -185,7 +185,7 @@ streams, so a token rotation needs no reconnect.
 host is loopback or a single-label name: the secret then crosses the network in the clear.
 
 The Rust configuration has no relaxed `SNODRA_MESSAGING_*`
-binding (only `SNODRA_SERVER_OAUTH2_*`), no `/env` redaction layer to extend (`SecretString` prints
+binding (only `SNODRA_SERVER_OAUTH2_*`), no `/env` redaction layer (`SecretString` prints
 `"***"`).
 
 ### Authenticating with a client certificate (mTLS)
@@ -293,7 +293,7 @@ to a client that presents none: set hub_tls client_cert_file and client_key_file
 off as for any outage, at `warn` then `debug`. A hub in `optional` mode takes the same client with a
 token or JWT.
 
-The settings here are `HubTls.client_cert_file` / `client_key_file`
+The certificate settings are `HubTls.client_cert_file` / `client_key_file`
 (`SNODRA_SERVER_TLS_CLIENT_CERT` / `_KEY`) and there is no relaxed `SNODRA_MESSAGING_*` binding; rotation
 is run by the `HubPool` (a `HubConnection` used on its own re-reads the files on reconnect only); the
 rotation count is in `CertificateStatus` and in `snodra.hub.client.certificate.rotations`.

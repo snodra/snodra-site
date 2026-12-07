@@ -2,7 +2,7 @@
 title: "snodra-messaging (Rust)"
 ---
 
-The Rust counterpart of `snodra-messaging`: one builder that opens the hub stream, consumes Kafka,
+The Rust client library: one builder that opens the hub stream, consumes Kafka,
 runs idempotent handlers, publishes through an outbox, and runs sagas with deadlines.
 
 ```toml

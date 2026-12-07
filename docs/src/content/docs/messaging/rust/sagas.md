@@ -6,7 +6,7 @@ title: "Sagas"
 
 Sagas, deadlines and the integration toolkit: the shared saga model, on the MongoDB
 collections and document shapes (`sagas`, `saga_dispatch`, `saga_dispatch_leases`, `deadlines`, `saga_failures`,
-`external_calls`, markers in `processed_events`), so services of any library read each other's documents. The
+`external_calls`, markers in `processed_events`), so services of any level-4 library read each other's documents. The
 programming model, the delivery guarantees and the command-failure taxonomy are in
 [Sagas and deadlines](/docs/messaging/#sagas-and-deadlines). The sandbox's banner saga
 (`examples/service-c/src/banner.rs`) is a complete example.
@@ -192,7 +192,7 @@ holding the fixture across an `.await`).
 
 - Sagas are closures registered on the builder (`builder.saga(name, define)`); the name is required.
 - Handlers of one event type run in registration order.
-- Handlers get one `&mut SagaContext`, no injected parameters (closures capture); `send`, `publish` and `schedule_*`
+- Handlers get one `&mut SagaContext`, no injected dependencies (closures capture); `send`, `publish` and `schedule_*`
   return `Result`; capturing a `Sender` is forbidden by documentation, not by a startup check.
 - A handler error is an `Err` or a caught panic; a synchronous handler also holds a tokio worker.
 - Transactions are an explicit `Tx` from a `TxProvider` port; the in-memory ports exist behind the feature `testing`.

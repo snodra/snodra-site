@@ -136,7 +136,8 @@ message_type!(
 - **Outbox**: `publish` inserts; the publisher relays in `createdAt, seq` order, stops the batch on a
   retriable failure, marks `failedAt` after 10 attempts, or at once for non-retriable failures (oversized record, invalid or
   unauthorized topic). Delivery budget per attempt is 30 s. `userId` header is `""` when anonymous.
-- **Mongo documents** use the contract's field names and BSON types; no `_class` field is written.
+- **Mongo documents** use the [MongoDB layout's](/docs/library-authors/mongodb-layout/) field names and BSON
+  types; no `_class` field is written.
 - **Mongo access**: the MongoDB add-on (`snodra_messaging_mongo::MongoStore::new(client, db)`) takes the service's own
   `mongodb::Client` and database; the core exposes no client. A handler's writes join the consumer's transaction through
   `MongoTxExt::session()` on `ctx.tx`, and `events.publish_in` takes that same `Tx`.
@@ -230,7 +231,7 @@ every instance registers on every hub, and the client picks a hub per request.
   kept connection reconnects once, and the hub drops the instance until it is back (well under a
   second with the default backoff). A hub whose ack carries an empty `hub_id` (a real hub always
   names itself) is known by its target as `host:port`, the `static://` or `http(s)://` prefix stripped
-  (`hub::target_id`, the same rule as snodra-messaging); a resolved address is `ip:port`.
+  (`hub::target_id`); a resolved address is `ip:port`.
 - **Routing.** An unkeyed request goes round-robin over the hubs whose stream is acknowledged
   (reconnecting hubs are skipped). A request with a `routing_key` goes to the live hub with the
   highest rendezvous score, so a key keeps its hub while the hubs are stable and only the keys of a
@@ -249,8 +250,8 @@ every instance registers on every hub, and the client picks a hub per request.
 - **Failover.** A request that could not be written to its hub's stream (the stream dropped
   before the client noticed) goes to the next hub in the same order with the same request id: it
   was never sent. So does one still waiting in the stream's outbound buffer (up to 256 messages)
-  when the stream drops: the transport never took it, so it was never written (as in
-  snodra-messaging). With no live hub, a call (of any kind) waits for one until its deadline;
+  when the stream drops: the transport never took it, so it was never written. With no live hub, a call
+  (of any kind) waits for one until its deadline;
   `HubUnavailable` means no hub took it. A request the transport had already
   taken fails with `HubConnectionLost` when its stream drops (outcome unknown: it may be on the
   wire); the retry policy then decides (queries are retried, commands are not). Replies go on the stream the request arrived on.
@@ -283,7 +284,7 @@ every instance registers on every hub, and the client picks a hub per request.
   so flapping hubs never inflate the permits. A joining or returning hub offers `ceil(max / N)`
   afresh. Permits are never revoked when N grows; the local concurrency limit stays
   `max_concurrent_handlers` over all hubs, so a hub may briefly hold more permits than this
-  instance runs at once, and the extra requests wait locally (same rule as snodra-messaging).
+  instance runs at once, and the extra requests wait locally.
 - **Status.** Every `SNODRA_SERVER_STATUS_INTERVAL_MS`, and at once whenever the set of live hubs
   changes, the instance sends `InstanceStatus` to every hub: `connected_hub_ids` (the acknowledged hubs), `handlers_in_flight` (handlers running over all
   hubs) and the [event processors](#event-processors)' status. Each hub shows the report in its topology
@@ -294,8 +295,8 @@ every instance registers on every hub, and the client picks a hub per request.
 
 ## Scatter-gather
 
-Shared query types and scatter-gather queries,
-the counterpart of snodra-messaging's `scatterGather` and `@QueryHandler(shared = true)`.
+Shared query types and scatter-gather queries: any number of services may own a query type, and a
+caller gathers one answer from every owner instance.
 
 ```rust
 use snodra_messaging::hub::{ScatterOptions, ScatterPart, ScatterResult};
@@ -362,8 +363,7 @@ while let Some(part) = parts.next().await { let part = part?; /* ... */ }
 ## Streaming queries
 
 A query whose result is a flow of items from one instance of one owner, under the caller's
-back-pressure,
-the counterpart of snodra-messaging's streaming query API.
+back-pressure.
 
 ```rust
 use futures::StreamExt;
@@ -477,8 +477,7 @@ tokio::spawn(async move { rows.try_for_each(|row| async { Ok(()) }).await });
 ## Subscription queries
 
 A query whose result is an initial value followed by the updates every owner instance pushes,
-until the subscriber cancels or the owners complete,
-the counterpart of snodra-messaging's subscription query API.
+until the subscriber cancels or the owners complete.
 
 ```rust
 use futures::StreamExt;

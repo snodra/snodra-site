@@ -1081,8 +1081,8 @@ err := snodra.HandleIdempotentCommand(app, func(ctx context.Context, cmd ChargeC
   `HANDLER_ERROR`. A settlement that cannot be written is an unrecorded success (below), and the record is then marked
   `UNKNOWN` under a short bound of its own.
 - **A panic** in the body is recovered: the record is settled `UNKNOWN` (the external call may have happened) and the
-  caller gets the unknown-outcome marker, not a plain failure. This is deliberate: the outcome is unknown,
-  which is the safe answer.
+  caller gets the unknown-outcome marker, not a plain failure. This is deliberate: an unknown outcome is the
+  safe answer.
 - **An unrecorded success** (the body returned but its reply could not be encoded, or the `SUCCEEDED` write failed) is
   never reported as success: with a de-duplicating partner it is the retryable marker and the record stays
   `IN_PROGRESS`; otherwise the record is marked `UNKNOWN` and the caller gets the unknown-outcome marker.

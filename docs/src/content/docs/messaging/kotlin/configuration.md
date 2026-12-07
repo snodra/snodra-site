@@ -315,9 +315,8 @@ without a token URI: a stray client id or secret would otherwise leave the servi
 health indicator. With Micrometer on the classpath the starter binds `snodra_hub_client_token_fetches_total{result}`
 (`ok`, `http_error`, `oauth_error`, `io_error`, `bad_response`) and `snodra_hub_client_credentials_refreshes_sent_total`.
 
-**Starter notes.** The Kotlin starter reports through `HubConnections.authStatus()` and Micrometer counters. A token
-URI host with an underscore in its name is refused by the JDK's URI parser (the host would be null), so it fails the
-startup.
+A token URI host with an underscore in its name is refused by the JDK's URI parser (the host would be null), so it
+fails the startup.
 
 ## Authenticating with a client certificate (mTLS)
 
@@ -404,9 +403,7 @@ the leaf's SHA-256, the only form of the certificate that is logged or shown; th
 `snodra_hub_client_certificate_rotations_total`. Logs name a certificate only by that fingerprint and the service; no key material
 is ever logged, and `toString()` of the certificate objects shows neither key nor certificate.
 
-**Starter notes.** The Kotlin starter reports through `authStatus()` and a
-Micrometer counter; the status fields are `certificate*` next to the existing `tokenExpiresAt`; the JDK's
-PKIX validation rules apply to the hub's certificate.
+The JDK's PKIX validation rules apply to the hub's certificate.
 
 ## Configuration keys
 
