@@ -5,8 +5,30 @@ title: "API"
 The package is `snodra-messaging`, imported by its npm name. Its entry point exports `message`, `t`, `App`,
 `settingsFromEnv`, `RetryPolicy`, the guards (`authenticated`, `role`, `callerMatches`, `messageMatches`), the
 `Telemetry` interface with `NoTelemetry`, the stable errors and the types their signatures need. Everything else is
-internal. This page is the tour; the snippets are checked against the built package's declarations, and a fragment
-assumes the definitions shown before it.
+internal. This page is the tour; the snippets are checked against the built package's declarations, and the fragments
+below share this preamble:
+
+```ts
+import {
+  App,
+  HandlerError,
+  NoHandlerError,
+  NeverSentError,
+  RemoteHandlerError,
+  RetryPolicy,
+  authenticated,
+  callerMatches,
+  message,
+  messageMatches,
+  role,
+  settingsFromEnv,
+  t,
+} from 'snodra-messaging';
+import { observability } from 'snodra-messaging-observability';
+
+// The app the snippets use: build it once, register handlers, then start it.
+const app = new App(settingsFromEnv());
+```
 
 ## Messages
 
@@ -15,8 +37,6 @@ callable definition: calling the definition builds and validates a value, and th
 the version and the generated JSON Schema.
 
 ```ts
-import { message, t } from 'snodra-messaging';
-
 // The types this page's examples use.
 export const PlaceOrder = message('orders.PlaceOrder', {
   version: 2,
@@ -417,10 +437,10 @@ for await (const line of lines) {
 `app.stream` sends `RequestMode.STREAMING` on the first `next()`, numbers the parts from 1, and yields the decoded
 items under the credit it grants: `initialCredit` (64 when absent) before the first `Flow`, then half the window
 after that many parts were consumed. A `break`, `return()`, an abort or a lost reader sends the hub a `Cancel`. The
-local guard waits the hub's bound plus 1 s between parts (twice that for the first), then answers `TIMEOUT` and
-cancels. A gap in the parts' numbers is `LOST_PARTS` and cancels the stream; a clean `ReplyEnd` that counts more
-parts than arrived is `LOST_PARTS` too, but it writes no `Cancel`, because the hub already ended the stream. A
-`ReplyEnd` with an error answers its code; a lost hub stream is `OUTCOME_UNKNOWN`.
+local guard waits the hub's bound plus 1 s between parts, and twice the hub's bound plus that margin for the first,
+then answers `TIMEOUT` and cancels. A gap in the parts' numbers is `LOST_PARTS` and cancels the stream; a clean
+`ReplyEnd` that counts more parts than arrived is `LOST_PARTS` too, but it writes no `Cancel`, because the hub already
+ended the stream. A `ReplyEnd` with an error answers its code; a lost hub stream is `OUTCOME_UNKNOWN`.
 
 ### Subscription
 
@@ -484,8 +504,10 @@ refused or the hub cancels it. `SNODRA_SERVER_MAX_SUBSCRIPTIONS` (1024) bounds t
 
 The subscription type is declared in `Register.subscription_query_types` on every `Register`, so the hub serves it in
 mode `SUBSCRIPTION` only. A unary request of a streaming or subscription type answers `INVALID_REQUEST` naming the
-mode to use, and a streaming or subscription request to a unary handler answers `INVALID_REQUEST` in a `ReplyEnd`; a
-command type answers `NO_HANDLER`.
+mode to use. A streaming request to a handler that is not a streaming handler answers `INVALID_REQUEST` naming the
+mode the handler answers, except that a command handler answers `NO_HANDLER`, because no instance serves the type as a
+streaming query. A subscription request to a handler that is not a subscription handler answers `INVALID_REQUEST`; for
+a command handler the message is `no subscription handler for <type> on this instance`.
 
 ### `maxResults`
 
@@ -663,10 +685,7 @@ W3C `traceparent` and its `tracestate`, and the library takes back only those.
 OpenTelemetry implementation is the separate package `snodra-messaging-observability`:
 
 ```ts
-import { App, settingsFromEnv } from 'snodra-messaging';
-import { observability } from 'snodra-messaging-observability';
-
-const app = new App(settingsFromEnv(), { telemetry: observability() });
+const traced = new App(settingsFromEnv(), { telemetry: observability() });
 ```
 
 `observability()` reads the global meter and tracer providers and the globally installed propagator, and writes the

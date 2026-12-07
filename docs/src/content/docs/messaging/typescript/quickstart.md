@@ -11,7 +11,7 @@ Node.js 24 programs in the library's workspace, built from source ([Overview](/d
   `npm ci`, `npm run build`.
 - A hub: `docker run --rm -p 7000:7000 -p 7001:7001 snodra/snodra-server:0.8.1` ([Hub quick start](/docs/server/quickstart/)).
 
-The example lives beside the packages, in `examples/orders-service`:
+Create these files yourself, beside the packages, in `examples/orders-service`:
 
 ```text
 snodra-messaging-ts/
@@ -24,8 +24,9 @@ snodra-messaging-ts/
       gateway.ts
 ```
 
-`examples/conformance-service` is the same shape: a directory with its own `package.json` and `tsconfig.json`,
-importing `snodra-messaging`, which Node resolves from the workspace's `node_modules`.
+The workspace ships only `examples/conformance-service`, which is the same shape: a directory with its own
+`package.json` and `tsconfig.json`, importing `snodra-messaging`, which Node resolves from the workspace's
+`node_modules`. The directory you create is resolved the same way.
 
 ```json
 {
@@ -93,7 +94,7 @@ export type Order = t.Infer<typeof Order>;
 
 ```ts
 // examples/orders-service/src/orders-service.ts
-import { App, HandlerError, InvalidRequestError, settingsFromEnv } from 'snodra-messaging';
+import { App, HandlerError, settingsFromEnv } from 'snodra-messaging';
 import { GetOrder, Order, OrderReceipt, PlaceOrder } from './messages.js';
 
 // The orders this service has accepted; a real service keeps them in its database.
@@ -113,7 +114,7 @@ app.commandHandler(PlaceOrder, OrderReceipt, (cmd) => {
 app.queryHandler(GetOrder, Order, (query) => {
   const order = orders.get(query.orderId);
   if (order === undefined) {
-    throw new InvalidRequestError('no such order');
+    throw new HandlerError('no such order', { code: 'INVALID_REQUEST' });
   }
   return Order({ orderId: order.orderId, total: order.total });
 });
@@ -163,7 +164,7 @@ try {
 
 ## Run it
 
-Build the example with the workspace's TypeScript:
+Build the files you created with the workspace's TypeScript:
 
 ```sh
 ./node_modules/.bin/tsc -p examples/orders-service
