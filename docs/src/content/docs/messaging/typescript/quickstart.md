@@ -3,36 +3,41 @@ title: "TypeScript quick start"
 ---
 
 Two services against one local hub: `orders-service` owns a command and a query, and `gateway` sends them. Both are
-Node.js 24 programs in the library's workspace, built from source ([Overview](/docs/messaging/typescript/)).
+Node.js 24 programs in one npm project that depends on the published library ([Overview](/docs/messaging/typescript/)).
 
 ## What you need
 
-- Node.js 24 or later, and the workspace built once: `git clone https://github.com/snodra/snodra-messaging-ts`,
-  `npm ci`, `npm run build`.
+- Node.js 24 or later, and the library installed in the project: `npm install snodra-messaging@0.1.1`, with
+  `typescript` and `@types/node` as dev dependencies for the build.
 - A hub: `docker run --rm -p 7000:7000 -p 7001:7001 snodra/snodra-server:0.8.1` ([Hub quick start](/docs/server/quickstart/)).
 
-Create these files yourself, beside the packages, in `examples/orders-service`:
+Create these files yourself, in a new directory `orders-service`:
 
 ```text
-snodra-messaging-ts/
-  examples/orders-service/
-    package.json
-    tsconfig.json
-    src/
-      messages.ts
-      orders-service.ts
-      gateway.ts
+orders-service/
+  package.json
+  tsconfig.json
+  src/
+    messages.ts
+    orders-service.ts
+    gateway.ts
 ```
 
-The workspace ships only `examples/conformance-service`, which is the same shape: a directory with its own
-`package.json` and `tsconfig.json`, importing `snodra-messaging`, which Node resolves from the workspace's
-`node_modules`. The directory you create is resolved the same way.
+The `package.json` declares the library and the compiler; `npm install` resolves `snodra-messaging@0.1.1` from npm
+into `node_modules`:
 
 ```json
 {
   "name": "orders-service",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "snodra-messaging": "0.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^7.0.2"
+  }
 }
 ```
 
@@ -53,13 +58,19 @@ The workspace ships only `examples/conformance-service`, which is the same shape
 }
 ```
 
+Then install the dependencies, from `orders-service`:
+
+```sh
+npm install
+```
+
 ## The messages
 
 Both services import the same two definitions; in a real deployment each service keeps its own copy, or a package
 both depend on.
 
 ```ts
-// examples/orders-service/src/messages.ts
+// src/messages.ts
 import { message, t } from 'snodra-messaging';
 
 export const PlaceOrder = message('orders.PlaceOrder', {
@@ -93,7 +104,7 @@ export type Order = t.Infer<typeof Order>;
 ## The service
 
 ```ts
-// examples/orders-service/src/orders-service.ts
+// src/orders-service.ts
 import { App, HandlerError, settingsFromEnv } from 'snodra-messaging';
 import { GetOrder, Order, OrderReceipt, PlaceOrder } from './messages.js';
 
@@ -130,7 +141,7 @@ every value. The handler returns a value its own definition built: the library r
 ## The caller
 
 ```ts
-// examples/orders-service/src/gateway.ts
+// src/gateway.ts
 import { App, MessageTimeoutError, NoHandlerError, settingsFromEnv } from 'snodra-messaging';
 import { GetOrder, Order, OrderReceipt, PlaceOrder } from './messages.js';
 
@@ -164,11 +175,13 @@ try {
 
 ## Run it
 
-Build the files you created with the workspace's TypeScript:
+Build the project:
 
 ```sh
-./node_modules/.bin/tsc -p examples/orders-service
+npx tsc -p .
 ```
+
+`npx tsc` runs the TypeScript compiler from the project's own `node_modules` and writes the JavaScript to `dist/`.
 
 Start the hub, then the service, then the gateway, each in its own terminal:
 
@@ -178,12 +191,12 @@ docker run --rm -p 7000:7000 -p 7001:7001 snodra/snodra-server:0.8.1
 
 ```sh
 SNODRA_SERVICE_NAME=orders-service SNODRA_SERVER_ADDRESS=localhost:7000 \
-  node examples/orders-service/dist/orders-service.js
+  node dist/orders-service.js
 ```
 
 ```sh
 SNODRA_SERVICE_NAME=gateway SNODRA_SERVER_ADDRESS=localhost:7000 \
-  node examples/orders-service/dist/gateway.js
+  node dist/gateway.js
 ```
 
 The gateway prints:

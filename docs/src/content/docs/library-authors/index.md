@@ -36,7 +36,7 @@ declare the same checked-in schema for it ([Services in different languages](/do
 | [snodra-messaging](/docs/messaging/rust/) ([releases](https://github.com/snodra/snodra-messaging-rs/releases)) | Rust | Apache-2.0 | 4, implemented; level 1 proved by the runner | level 1 passes every check of the runner through the runner's own reference service; the event-store and message-store kits pass |
 | [snodra-messaging-go](/docs/messaging/go/) ([releases](https://github.com/snodra/snodra-messaging-go/releases)) | Go | Apache-2.0 | 4, implemented; level 1 proved by the runner, levels 2 to 4 by the add-on kits and the library's own tests | level 1 passes every check of the runner through `examples/conformance-service`; the level-2 and level-3 event-store kit and the level-2 to level-4 message-store kit pass (the event-store kit omits the four positive `browse` checks and runs the no-browser check: no event browser) |
 | [snodra-messaging-python](/docs/messaging/python/) ([PyPI](https://pypi.org/project/snodra-messaging/)) | Python | Apache-2.0 | 4, implemented; level 1 proved by the runner, levels 2 to 4 by the add-on kits and the library's own tests | level 1 passes every check of the runner through `examples/conformance-service`; the level-2 and level-3 event-store kit and the level-2 to level-4 message-store kit pass (the event-store kit omits the four positive `browse` checks and runs the no-browser check: no event browser) |
-| [snodra-messaging-ts](https://github.com/snodra/snodra-messaging-ts) (source only, not on npm yet) | TypeScript | Apache-2.0 | 1, implemented; level 1 proved by the runner | level 1 passes every check of the runner through `examples/conformance-service`; no add-on kits, so levels 2 to 4 are not claimed |
+| [snodra-messaging](/docs/messaging/typescript/) ([npm](https://www.npmjs.com/package/snodra-messaging)) | TypeScript | Apache-2.0 | 1, implemented; level 1 proved by the runner | level 1 passes every check of the runner through `examples/conformance-service`; no add-on kits, so levels 2 to 4 are not claimed |
 
 The Kotlin and Rust libraries are reference implementations of the same contract: a service on one is indistinguishable
 from a service on the other in front of the hub and the event store. The Go and Python libraries are pre-1.0 and
@@ -44,8 +44,8 @@ implement level 4: commands and queries through the hub, events through the outb
 processors with their status, control, leased reset and replay and dead letters, and sagas, deadlines and idempotent
 external calls. They have no event browser yet. The TypeScript library is the fifth official library, at feature level
 1: the hub client, commands and queries in every query mode, credentials, several hubs and the message contracts of
-every handled type. It has no events, processors, sagas or add-on kits yet, and it is source only until its first
-release. The
+every handled type. It has no events, processors, sagas or add-on kits yet; `snodra-messaging@0.1.1` and
+`snodra-messaging-observability@0.1.1` are on npm. The
 [conformance runner](/docs/library-authors/conformance/) ([releases](https://github.com/snodra/snodra-conformance/releases)) proves level 1
 for all five (contract version 2, runner v0.6.0 or later); levels 2 to 4 are proved by the add-on kits and, for the rules the runner does not check yet, each
 library's own tests.

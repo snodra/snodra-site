@@ -718,4 +718,5 @@ specification yet (`SPEC-GAPS.md`, SG-17).
 - **A drained `dns:///` address is closed before its in-flight work ends**: calls already written to it fail
   `OUTCOME_UNKNOWN` rather than being awaited (`SPEC-GAPS.md`, SG-15).
 - **No `SNODRA_*` variable configures the shutdown.** `stop()` uses the protocol's own bounds.
-- **The packages are not published**, and there is no release workflow.
+- **The packages are published; the level-2 features are not.** `snodra-messaging@0.1.1` and
+  `snodra-messaging-observability@0.1.1` are on npm with level 1 only.

@@ -76,7 +76,7 @@ app = snodra.App(
 Like the Go library, it creates a server span for every request a handler serves, a child of the request's `traceparent`;
 its instrumentation scope is `snodra` ([Python API, Telemetry](/docs/messaging/python/api/#telemetry)).
 
-The TypeScript library's OpenTelemetry add-on (`packages/snodra-messaging-observability` in its workspace) also records
+The TypeScript library's OpenTelemetry add-on (the npm package `snodra-messaging-observability`) also records
 through the OpenTelemetry API only, and exports the six `snodra.hub.client.*` instruments. Level 1 has no outbox,
 processor or saga instruments to export.
 

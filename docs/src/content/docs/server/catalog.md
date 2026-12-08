@@ -15,7 +15,7 @@ requests, and the dashboard page, JSON API and gRPC service that show it.
 > | [Rust](/docs/messaging/rust/api/#contracts-and-versions) (`snodra-messaging`) | 0.10.0 | 0.12.0 |
 > | [Python](/docs/messaging/python/api/#messages) (`snodra-messaging`) | 0.10.0 | 0.12.1 |
 > | [Go](/docs/messaging/go/api/#contracts-and-versions) (`snodra-messaging-go`) | 0.9.0 | 0.12.1 |
-> | TypeScript ([source](https://github.com/snodra/snodra-messaging-ts), unpublished) | level 1 (source) | level 1 (source) |
+> | [TypeScript](/docs/messaging/typescript/api/#contracts-and-versions) (`snodra-messaging`) | 0.1.1 | 0.1.1 |
 >
 > A release between the two declares contracts and is accepted by the hub, but has gaps: the earliest ones send no
 > version headers, and a request for a version nobody serves is answered without the hub's list of live versions. Use

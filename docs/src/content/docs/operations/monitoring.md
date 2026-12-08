@@ -32,7 +32,7 @@ so the service's normal Actuator/OTLP setup applies. The Go library records thro
 application installs the SDK and passes `snodra.Telemetry(observability.New())`. The Python library records through
 its optional `snodra-messaging-observability` package (`snodra_observability.Observability`), on the OpenTelemetry
 API only: the application installs the SDK and passes `telemetry=Observability()`. The TypeScript library's add-on,
-`packages/snodra-messaging-observability` in its workspace, is on the OpenTelemetry API only in the same way. Set
+the npm package `snodra-messaging-observability`, is on the OpenTelemetry API only in the same way. Set
 `OTEL_METRIC_EXPORT_INTERVAL` (milliseconds) to change the 60-second default.
 
 ## What the libraries export

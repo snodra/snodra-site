@@ -32,11 +32,11 @@ in the same window, then confirm registration.
 ## Server 0.7 and later: the schema catalogue
 
 Server 0.7.0 keeps a [schema catalogue](/docs/server/catalog/) by default and then refuses a `Register` that declares
-no contracts. Every official library declares them: Kotlin from 0.8.0, Rust and Python from 0.10.0 and Go from 0.9.0.
-Each also runs cleanly on a catalogue-on hub from Kotlin 0.10.0, Rust 0.12.0, Python 0.12.1 and Go 0.12.1 (earlier ones
-that declare contracts work, but a request for a version nobody serves loses the list of live versions in its error); the
-latest library releases are Kotlin 0.11.1, Rust 0.16.0, Python 0.21.0 and Go v0.22.1, the server is 0.8.1, and the event
-browser is 0.4.0. TypeScript is at level 1 from source and is unpublished, so it has no release yet. The
+no contracts. Every official library declares them: Kotlin from 0.8.0, Rust and Python from 0.10.0, Go from 0.9.0 and
+TypeScript from 0.1.1. Each also runs cleanly on a catalogue-on hub from Kotlin 0.10.0, Rust 0.12.0, Python 0.12.1,
+Go 0.12.1 and TypeScript 0.1.1 (earlier ones that declare contracts work, but a request for a version nobody serves
+loses the list of live versions in its error); the latest library releases are Kotlin 0.11.1, Rust 0.16.0,
+Python 0.21.0, Go v0.22.1 and TypeScript 0.1.1, the server is 0.8.1, and the event browser is 0.4.0. The
 event browser declares contracts from 0.3.4 and reads Kafka and RabbitMQ Streams from 0.4.0; the conformance runner
 declares contracts from v0.5.0.
 

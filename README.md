@@ -110,8 +110,7 @@ lands on the 404 page, which forwards known documentation sections to `/docs/`.
 - [`snodra-event-browser`](https://github.com/snodra/snodra-event-browser) and
   [`snodra-conformance`](https://github.com/snodra/snodra-conformance).
 - [`snodra-messaging-python`](https://github.com/snodra/snodra-messaging-python) — the Python library, on PyPI.
-- [`snodra-messaging-ts`](https://github.com/snodra/snodra-messaging-ts) — the TypeScript library (level 1, source
-  only).
+- [`snodra-messaging-ts`](https://github.com/snodra/snodra-messaging-ts) — the TypeScript library (level 1, on npm).
 
 ## License
 

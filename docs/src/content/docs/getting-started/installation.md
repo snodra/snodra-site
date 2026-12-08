@@ -4,7 +4,7 @@ title: "Installation"
 
 Snodra has six pieces to install: the server and five client libraries — Kotlin, Rust, Go, Python and TypeScript. A
 service uses one library; the server runs separately and every service connects to it. The first four libraries are
-published at feature level 4; TypeScript is at level 1 and is built from source until its first release.
+published at feature level 4; TypeScript is published at feature level 1.
 
 ## Server
 
@@ -26,7 +26,7 @@ Pin the tag you deploy.
 
 The hub keeps a [schema catalogue](/docs/server/catalog/) by default and refuses a `Register` that declares no
 contracts. Every official library declares them (Kotlin from 0.8.0, Rust and Python from 0.10.0, Go from 0.9.0, and
-TypeScript from its level-1 source), so the latest release of each runs on it with nothing to switch off. A service on
+TypeScript from 0.1.1), so the latest release of each runs on it with nothing to switch off. A service on
 an earlier release, the event browser up to 0.3.3 or the conformance runner up to v0.4.x needs
 `-e SNODRA_SERVER_CATALOG=off` until you upgrade it
 ([Schema catalogue](/docs/server/catalog/#switching-it-off)).
@@ -170,18 +170,16 @@ Next: [the Python quick start](/docs/messaging/python/quickstart/), then
 
 ## TypeScript
 
-The TypeScript library is at feature level 1 and is **not published to npm** yet: clone the workspace and build it.
+The TypeScript library is at feature level 1, pre-1.0, and comes from npm:
 
 ```sh
-git clone https://github.com/snodra/snodra-messaging-ts
-cd snodra-messaging-ts
-npm ci
-npm run build
+npm install snodra-messaging@0.1.1
+npm install snodra-messaging-observability@0.1.1   # optional: OpenTelemetry metrics and traces
 ```
 
-It needs Node 24 or later. The library is the workspace package `packages/snodra-messaging`, with the OpenTelemetry
-add-on beside it in `packages/snodra-messaging-observability`; `npm run build` emits JavaScript under
-`packages/snodra-messaging/dist`. There is no `npm install` line until the first release.
+It needs Node 24 or later. `snodra-messaging-observability@0.1.1` depends on `snodra-messaging@0.1.1`, and both ship
+JavaScript and declarations under `dist/`. The library's own repository is a workspace, and building it from source is
+only for working on it ([overview](/docs/messaging/typescript/#from-source)).
 
 Level 1 covers the hub client: commands and queries in every query mode, credentials, several hubs and the message
 contracts of every handled type. Events, processors and sagas are not in it yet, and it ships no event- or

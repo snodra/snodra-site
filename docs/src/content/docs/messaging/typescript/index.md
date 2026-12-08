@@ -7,11 +7,32 @@ commands, queries, streaming queries and subscription queries, and sends message
 hub: the library keeps the hub streams, permits, reconnects, credentials, timeouts, the opt-in retry policy and the
 telemetry, and you write async functions.
 
-The library implements **level 1 (core)** of the Snodra library specification and claims no higher level. It is **not
-published to npm**, its packages are marked private and its API is not fixed: you build it from the repository
-workspace. [Feature levels](/docs/library-authors/feature-levels/) defines what level 1 covers.
+The library implements **level 1 (core)** of the Snodra library specification and claims no higher level. It is
+published on npm as `snodra-messaging@0.1.1` and `snodra-messaging-observability@0.1.1`; it is pre-1.0, so its API is
+not fixed. [Feature levels](/docs/library-authors/feature-levels/) defines what level 1 covers.
 
-## Build it from source
+## Install
+
+```sh
+npm install snodra-messaging@0.1.1
+npm install snodra-messaging-observability@0.1.1   # optional: the OpenTelemetry telemetry
+```
+
+It needs Node.js 24 or later. Both packages ship JavaScript and declarations under `dist/`, which their `exports`
+map points at, and the add-on's `0.1.1` depends on `snodra-messaging@0.1.1`. There are two packages:
+
+| npm name | What it is |
+|---|---|
+| `snodra-messaging` | the library: messages, the `App`, its handlers and settings |
+| `snodra-messaging-observability` | the OpenTelemetry implementation of the library's `Telemetry` |
+
+A service of your own is an ordinary npm project that depends on `snodra-messaging`: a directory with its own
+`package.json` (`"type": "module"`) and `tsconfig.json`, where `npm install` puts the package in `node_modules`. The
+[quick start](/docs/messaging/typescript/quickstart/) shows both files and the build command.
+
+### From source
+
+To work on the library itself, clone the repository and build the workspace:
 
 ```sh
 git clone https://github.com/snodra/snodra-messaging-ts
@@ -20,20 +41,9 @@ npm ci
 npm run build
 ```
 
-It needs Node.js 24 or later. The workspace holds two packages:
-
-| Path | npm name | What it is |
-|---|---|---|
-| `packages/snodra-messaging` | `snodra-messaging` | the library: messages, the `App`, its handlers and settings |
-| `packages/snodra-messaging-observability` | `snodra-messaging-observability` | the OpenTelemetry implementation of the library's `Telemetry` |
-
-`npm run build` emits JavaScript and declarations under each package's `dist/`, which its `exports` map points at.
-`npm test` runs the tests, `npm run typecheck` adds the type-level ones, and `npm run check` runs Biome.
-
-A service of your own lives in the workspace, as `examples/conformance-service` does: a directory with its own
-`package.json` (`"type": "module"`) and `tsconfig.json`, importing `snodra-messaging`, which Node resolves from the
-workspace's `node_modules`. The [quick start](/docs/messaging/typescript/quickstart/) shows both files and the build
-command.
+`npm run build` emits JavaScript and declarations under each package's `dist/`. `npm test` runs the tests,
+`npm run typecheck` adds the type-level ones, and `npm run check` runs Biome. `examples/conformance-service` is a
+service inside the workspace, resolving `snodra-messaging` from the workspace's `node_modules`.
 
 ## What level 1 gives you
 
@@ -123,7 +133,7 @@ caller receives as an error class with a matching `code` ([Errors](/docs/messagi
 
 ## The OpenTelemetry add-on
 
-`packages/snodra-messaging-observability` implements the library's `Telemetry` interface on `@opentelemetry/api`: the
+`snodra-messaging-observability` implements the library's `Telemetry` interface on `@opentelemetry/api`: the
 six `snodra.hub.client.*` instruments on the meter scope `snodra`, and a server span per handled request, named after
 the message type and parented from the request's valid `traceparent`.
 
