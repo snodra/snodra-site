@@ -7,13 +7,14 @@ add-ons: the core library ships neither, so you choose the infrastructure you al
 
 | Add-on | Kind | Artifact, crate, module or package | What it holds |
 |---|---|---|---|
-| [Kafka event store](/docs/add-ons/kafka-event-store/) | event store | `snodra-messaging-kafka` (Kotlin, Rust, Python), `snodra-messaging-go/kafka` (Go) | Events, in ordered partitions |
-| [RabbitMQ Streams event store](/docs/add-ons/rabbitmq-streams-event-store/) | event store | `snodra-messaging-rabbitmq` (Kotlin, Rust, Python), `snodra-messaging-go/rabbitmq` (Go) | Events, in partitioned streams |
-| [MongoDB message store](/docs/add-ons/mongodb-message-store/) | message store | `snodra-messaging-mongo` (Kotlin, Rust, Python), `snodra-messaging-go/mongo` (Go) | Outbox, markers, dead letters, external calls, sagas, processor control |
-| [SQL message store](/docs/add-ons/sql-message-store/) | message store | `snodra-messaging-jdbc` (Kotlin), `snodra-messaging-sqlx` (Rust), `snodra-messaging-go/sql` (Go), `snodra-messaging-sql` (Python) | The same, in PostgreSQL or MySQL tables |
+| [Kafka event store](/docs/add-ons/kafka-event-store/) | event store | `snodra-messaging-kafka` (Kotlin, Rust, Python, TypeScript), `snodra-messaging-go/kafka` (Go) | Events, in ordered partitions |
+| [RabbitMQ Streams event store](/docs/add-ons/rabbitmq-streams-event-store/) | event store | `snodra-messaging-rabbitmq` (Kotlin, Rust, Python, TypeScript), `snodra-messaging-go/rabbitmq` (Go) | Events, in partitioned streams |
+| [MongoDB message store](/docs/add-ons/mongodb-message-store/) | message store | `snodra-messaging-mongo` (Kotlin, Rust, Python, TypeScript), `snodra-messaging-go/mongo` (Go) | Outbox, markers, dead letters, external calls, sagas, processor control |
+| [SQL message store](/docs/add-ons/sql-message-store/) | message store | `snodra-messaging-jdbc` (Kotlin), `snodra-messaging-sqlx` (Rust), `snodra-messaging-go/sql` (Go), `snodra-messaging-sql` (Python, TypeScript) | The same, in PostgreSQL or MySQL tables |
 
-The TypeScript library is at feature level 1 and has no event- or message-store add-on yet: it covers commands and
-queries through the hub, so a TypeScript service needs no store.
+The TypeScript library implements level 2 (events) and has all four add-ons, as workspace packages that are not
+published yet: a TypeScript service uses them from source until their release, and the outbox, markers and two kits
+are the level-2 surface ([TypeScript](/docs/messaging/typescript/)).
 
 ## Two choices, one of each
 
@@ -34,7 +35,8 @@ The Rust library has no classpath: you pass the store to the builder (`.event_st
 `.store(...)`), so the choice is in code. The Go library has no classpath either: each add-on is a
 module, and you pass the store to `snodra.New` with `WithEventStore(...)` or `WithStore(...)`.
 The Python library has no classpath either: each add-on is a package, and you pass the store to
-`snodra.App` with `event_store=` or `store=`.
+`snodra.App` with `event_store=` or `store=`. The TypeScript library passes both as `AppOptions`:
+`new App(settings, { eventStore, store })`.
 
 ## In-memory stores
 

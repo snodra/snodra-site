@@ -18,12 +18,15 @@ Commands and queries alone need neither an event store nor a message store: a le
 them.
 
 The official libraries claim: **Kotlin 4**, **Rust 4**, **Go 4**, **Python 4** and **TypeScript 1**. TypeScript claims
-level 1 only: the hub client, commands and queries, credentials, several hubs and message contracts, with no events,
-processors, sagas or add-on kits. The Go and
-Python libraries have no event browser, so their event-store add-ons declare no `browse` capability. Their
-event-store kits omit the four positive `browse` checks and run `no_browser_without_capability`: a store that does
-not declare `browse` proves the absence, and one that does is a kit difference — Go skips the check, Python reports it
-with a note — because neither library can run the positive checks.
+level 1 and implements level 2: the hub client, commands and queries, credentials, several hubs and message contracts,
+plus events through the outbox and the relay, the consumer, the two store ports with their in-memory implementations,
+the four store add-ons (unpublished) and the two kits. Its level 2 is not claimed yet — the conformance runner checks
+level 1 only, and the claim follows the level-2 gate — so the level-2 rules the runner will check stay with its own
+tests, while the two kit checks pass on every add-on. Levels 3 and 4 are not implemented. The Go and
+Python libraries have no event browser, so their event-store add-ons declare no `browse` capability; the TypeScript
+add-ons declare none either. Their event-store kits omit the four positive `browse` checks and run
+`no_browser_without_capability`: a store that does not declare `browse` proves the absence, and one that does is a kit
+difference — Go skips the check, Python reports it with a note — because neither library can run the positive checks.
 
 Message contracts are part of level 1: a library declares the contract of every type it handles, sends the version
 headers and refuses a version it does not serve, as [Message contracts](/docs/library-authors/contracts/) specifies. The
@@ -43,9 +46,8 @@ check that proves them. The **Proved by** column says what runs a check today:
   ([the conformance contract](https://github.com/snodra/snodra-conformance/blob/main/docs/contract.md#how-each-check-is-proved) says how, check by check).
 - **runner, not checked yet**: a later runner version will run it; until then nothing checks it but each library's own
   tests.
-- **kit**: the event-store and message-store conformance kits that ship with the Kotlin, Rust, Go and Python libraries.
-  Every add-on runs them today; a library in another language ports them. TypeScript claims level 1 only and ships no
-  kit yet. The kits' checks are listed by name, with
+- **kit**: the event-store and message-store conformance kits that ship with the Kotlin, Rust, Go, Python and
+  TypeScript libraries. Every add-on runs them today. The kits' checks are listed by name, with
   what each asserts, in [event-store-add-ons.md](/docs/library-authors/event-store-add-ons/#the-conformance-kit) and
   [message-store-add-ons.md](/docs/library-authors/message-store-add-ons/#the-conformance-kit). The names are the Rust kit's; the Kotlin
   kits hold the same checks in camelCase, and the message-store page lists the Kotlin names that differ
@@ -56,8 +58,10 @@ check that proves them. The **Proved by** column says what runs a check today:
   adds `dead_letter_source_receives` when the store declares `native-dead-letter`, and always runs
   `no_browser_without_capability`. Go's `snodratest.CheckIDs()` and `StoreCheckIDs()` list them; Python's
   `EVENT_STORE_CHECKS`/`EVENT_STORE_L3_CHECKS` and `MESSAGE_STORE_CHECKS`/`MESSAGE_STORE_L3_CHECKS`/
-  `MESSAGE_STORE_L4_CHECKS` hold them. Their event-store kits omit the four positive `browse` checks, a kit
-  difference: neither library has an event browser, so their add-ons declare no `browse` capability.
+  `MESSAGE_STORE_L4_CHECKS` hold them. The TypeScript kit is level 2 only, with the nine event-store and the nine
+  message-store ids (`EVENT_STORE_CHECKS` and `MESSAGE_STORE_CHECKS` from `snodra-messaging/testing`); it has none of
+  the level-3 ids, the no-browser check included. The Go and Python event-store kits omit the four positive `browse`
+  checks, a kit difference: neither library has an event browser, so their add-ons declare no `browse` capability.
 - **library's own tests**: no language-neutral check runs it yet; each official library's test suite asserts it.
 
 ## Level 1: Core

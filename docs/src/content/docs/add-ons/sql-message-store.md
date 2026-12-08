@@ -14,6 +14,7 @@ already owns a relational database and wants the outbox in the same transaction 
 | Rust | `snodra-messaging-sqlx = "0.16"`, with feature `postgres` or `mysql` |
 | Go | `github.com/snodra/snodra-messaging-go/sql` (`go get github.com/snodra/snodra-messaging-go/sql@v0.22`) |
 | Python | `snodra-messaging-sql` (`pip install snodra-messaging-sql~=0.21.0`) |
+| TypeScript | `snodra-messaging-sql` (source only: not published yet) |
 
 The Kotlin module runs on the application's `DataSource` through Spring's `JdbcClient`; it needs at
 least two connections in the pool. The Rust crate runs on `sqlx` and takes your pool. The Go module
@@ -22,7 +23,9 @@ least two), and the store is passed to `snodra.New` with `WithStore`
 ([Go events](/docs/messaging/go/api/#events)). The Python package is `snodra-messaging-sql`:
 `SqlStore(SqlConfig.from_env())` owns its connection pool on `asyncpg` (PostgreSQL) or `asyncmy`
 (MySQL), and the store is passed to `snodra.App` with `store=`
-([Python events](/docs/messaging/python/api/#events)).
+([Python events](/docs/messaging/python/api/#events)). The TypeScript package is a workspace package of
+`snodra-messaging-ts`: `sql(sqlConfigFromEnv())` owns its `pg` or `mysql2` pool, and it is passed to
+`new App(settings, { store })` ([TypeScript events](/docs/messaging/typescript/api/#events)).
 
 ## Configuration
 
@@ -83,6 +86,23 @@ printed `SqlConfig` shows of the URL only its scheme.
 The package is `snodra-messaging-sql`; the full Python settings are in
 [Python configuration](/docs/messaging/python/configuration/#sql-sqlconfigfrom_env).
 
+TypeScript, through `sqlConfigFromEnv()` and `sql()`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `url` | `SNODRA_STORE_SQL_URL`, required | `postgres://...`, `postgresql://...` or `mysql://...` |
+| `driver` | the URL's scheme (`SNODRA_STORE_SQL_DRIVER`) | `postgres` or `mysql`; set it only when the scheme does not say |
+| `notify` | `true` (`SNODRA_STORE_SQL_NOTIFY`) | PostgreSQL: an append's transaction sends `NOTIFY snodra_outbox` and the store listens, so the relay claims at once; turn it off behind PgBouncer in transaction mode. MySQL always polls |
+| `maxConnections` | `10`, at least 2 | The pool: a write that commits on its own inside the service's transaction takes a second connection |
+
+`sql()` refuses a blank URL, a driver that is neither `postgres` nor `mysql`, a URL whose scheme names neither, and a
+pool below two, with `ConfigurationError` naming the field — never a part of the URL, which can hold a password. A
+MySQL 8.4 server authenticates with `caching_sha2_password`; over a plaintext connection `mysql2` needs the server's
+public key, which it fetches only with `?allowPublicKeyRetrieval=true` in the URL (or with TLS). The level-2 surface
+implements the outbox and the processed-event markers, and `App.start` applies the schema (`SNODRA_STORE_INIT_SCHEMA`)
+or checks it; the tests run against PostgreSQL 17.7 and MySQL 8.4.7, on Node 24 and 26
+([TypeScript events](/docs/messaging/typescript/api/#events)).
+
 The schema is the published layout: [`V1__snodra.sql` for PostgreSQL](/docs/library-authors/sql/v1/postgresql/V1__snodra.sql)
 and [`V1__snodra.sql` for MySQL](/docs/library-authors/sql/v1/mysql/V1__snodra.sql), byte-identical in
 every add-on and checked against its published SHA-256.
@@ -110,6 +130,8 @@ every add-on and checked against its published SHA-256.
   fails the startup with a message naming what is supported.
 - **Every port in Go and Python.** The Go library (from 0.7.0) and the Python library (from 0.8.0) implement the outbox, the processed-event
   markers, the dead letters, the processor control, the external-call records and the saga records, on the shared tables listed above.
+- **Level 2 in TypeScript.** The TypeScript store implements the outbox and the processed-event markers on the same V1
+  tables, with the shared lock at `initSchema`; the later ports throw `MessageStoreUnsupportedError` until their level.
 
 The schema files are versioned (`V1__snodra.sql`) and the schema is applied once at startup unless
 the service runs its own migration. The Go store embeds the published files and checks their SHA-256
@@ -118,14 +140,14 @@ apply V1 once.
 
 ## Capabilities
 
-| Port | Kotlin | Rust | Go | Python |
-|---|---|---|---|---|
-| Outbox | yes | yes | yes | yes |
-| Processed events | yes | yes | yes | yes |
-| Dead letters | yes | yes | yes (0.6.0) | yes (0.7.0) |
-| Processor control | yes | yes | yes (0.6.0) | yes (0.7.0) |
-| External calls | yes | yes | yes (0.7.0) | yes (0.8.0) |
-| Sagas | yes | yes | yes (0.7.0) | yes (0.8.0) |
+| Port | Kotlin | Rust | Go | Python | TypeScript |
+|---|---|---|---|---|---|
+| Outbox | yes | yes | yes | yes | yes |
+| Processed events | yes | yes | yes | yes | yes |
+| Dead letters | yes | yes | yes (0.6.0) | yes (0.7.0) | no: level 3 |
+| Processor control | yes | yes | yes (0.6.0) | yes (0.7.0) | no: level 3 |
+| External calls | yes | yes | yes (0.7.0) | yes (0.8.0) | no: level 4 |
+| Sagas | yes | yes | yes (0.7.0) | yes (0.8.0) | no: level 4 |
 
 ## Read next
 
@@ -135,5 +157,7 @@ apply V1 once.
   [Go events](/docs/messaging/go/api/#events).
 - The Python settings and API: [Python configuration](/docs/messaging/python/configuration/#sql-sqlconfigfrom_env) and
   [Python events](/docs/messaging/python/api/#events).
+- The TypeScript add-on's settings and API: [TypeScript configuration](/docs/messaging/typescript/configuration/) and
+  [TypeScript events](/docs/messaging/typescript/api/#events).
 - The other message store: [MongoDB](/docs/add-ons/mongodb-message-store/).
 - The transaction guarantee: [Consistency](/docs/concepts/consistency/).

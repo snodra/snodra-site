@@ -4,9 +4,10 @@ title: "API"
 
 The package is `snodra-messaging`, imported by its npm name. Its entry point exports `message`, `t`, `App`,
 `settingsFromEnv`, `RetryPolicy`, the guards (`authenticated`, `role`, `callerMatches`, `messageMatches`), the
-`Telemetry` interface with `NoTelemetry`, the stable errors and the types their signatures need. Everything else is
-internal. This page is the tour; the snippets are checked against the built package's declarations, and the fragments
-below share this preamble:
+event-store and message-store ports with their errors, `MemoryEventStore` and `MemoryStore`, the `Telemetry` interface
+with `NoTelemetry`, the stable errors and the types their signatures need; the `snodra-messaging/testing` subpath
+exports the two conformance kits. Everything else is internal. This page is the tour; the snippets are checked against
+the built package's declarations, and the fragments below share this preamble:
 
 ```ts
 import {
@@ -162,8 +163,8 @@ a subscription's initial-and-update pair. A reply type that carries its own chec
 
 A message type has a version, a positive integer that is 1 by default. A changed schema needs a new version. The
 library declares one contract per handled command, query, streaming query or subscription type in every `Register`,
-and the hub's schema catalogue holds it, so a request reaches only an instance that serves exactly the contract it
-names.
+and one event contract per consumed event type in `Register.event_contracts`; the hub's schema catalogue holds them,
+so a request reaches only an instance that serves exactly the contract it names.
 
 `app.contracts()` returns what the app declares, before or after `start()`:
 
@@ -516,6 +517,160 @@ stream after that many items, or a subscription after that many updates, the ini
 ends the request and cancels the targets or the handler still working; `Gathered.targets` counts the parts it ended
 with.
 
+## Events
+
+An event is a message a service publishes to the event store, and any number of services handle it asynchronously.
+Publishing needs a message store (the outbox) and an event store, both `AppOptions` fields; the in-memory ones run in
+the process ([Stores](#stores)).
+
+```ts
+export const OrderPlaced = message('orders.OrderPlaced', {
+  shape: t.object({ orderId: t.string(), total: t.integer() }),
+});
+export type OrderPlaced = t.Infer<typeof OrderPlaced>;
+
+// The handler of one event type, in the `projections` processor.
+app.eventHandler(OrderPlaced, async (event, ctx) => {
+  // ctx is a HandlerContext: the event's correlationId and headers, no caller, a signal aborted at shutdown.
+  await projections.apply(event);
+}, { processor: 'projections' });
+
+// Appends the event to the outbox in the transaction bound to the current context.
+await app.publish(OrderPlaced({ orderId: 'o-1', total: 2500 }), { key: 'o-1' });
+```
+
+### Registering an event handler
+
+`app.eventHandler(definition, handler, options?)` registers the handler of one event type. `options.processor` names
+the processor (`[a-z0-9][a-z0-9-]{0,47}`; `default` when absent): a processor has its own subscription
+`<prefix>.<processor>` and its own processed-event markers, so one event type handled in two processors reaches both,
+and a failure in one does not affect the other. Registration is closed once `start()` is called, and a second handler
+of one type in one processor throws a `TypeError`. A handler receives the decoded event and a `HandlerContext`:
+
+- `signal` aborts at shutdown;
+- `correlationId` is the event's `correlationId` header, or its id when the header is absent or empty;
+- `caller` is always `undefined`: an event carries a `userId` header, never a token;
+- `headers` holds every header of the record, the seven standard ones and `snodra-schema-version` included.
+
+An event handler's contract is declared too: `app.contracts().events` holds one `EventContract` per event type the app
+consumes, sorted by type, and the `Register` carries the same entries in `Register.event_contracts`. One event type
+carries one contract whatever processors consume it: a handler whose version differs from another handler's of the same
+type is refused, naming both (`SPEC-GAPS.md`, SG-21).
+
+### Publishing
+
+`app.publish(value, { key, signal })` builds the event from the definition that built `value` and appends it to the
+service's outbox. A hand-built object is refused (`ConfigurationError`), because the event type cannot be recovered
+from it, and so is a publish without a store or an event store (the message names the missing add-on). `key` is the
+event's order key, typically the aggregate id: events of one key reach a processor in publish order, and an absent key
+spreads them over the event store's segments. An aborted `signal` refuses with `NeverSentError` before anything is
+appended.
+
+**The transaction is the point.** The append happens in the transaction bound to the current context — a handler's, or
+`store.transaction(body)`'s — so the event and the handler's own writes commit together or not at all; outside any
+transaction it appends at once. The library builds the headers of the specification: `type` (the definition's), `id` (a
+fresh UUID), `correlationId` (the handled message's, a fresh UUID outside any handling, and never empty),
+`timestamp` (its creation time), `source` (`SNODRA_EVENTS_SOURCE`, `snodra.events`), `userId` (the verified caller's
+subject, empty when anonymous) and `traceparent` when the work that publishes carries one, plus
+`snodra-schema-version`. The payload is checked when it is appended: a JSON object of at most 100 levels, and an
+integer outside `±(2^53 - 1)` is refused with `MessageStoreInvalidMessageError` (`checkOutboxPayload` is the same
+check, exported).
+
+### The outbox relay
+
+Every instance runs a relay unless `SNODRA_OUTBOX_ENABLED` is false. It claims pending entries under a lease in
+`(createdAt, seq)` order, publishes them to the event store, and marks each sent or failed; a store that wakes the
+relay when an append commits (`MemoryStore` and the SQL and MongoDB add-ons do) is published at once, and the others at
+`SNODRA_OUTBOX_POLL_INTERVAL_MS`. One send may take at most 45 s; an entry the store rejects
+(`EventStoreRejectedError`) is given up at once, and any other failure is one attempt, retried at the next claim up to
+`SNODRA_OUTBOX_MAX_ATTEMPTS` (`SPEC-GAPS.md`, SG-19 and SG-20). The lease must be longer than one send, or `new App`
+refuses the settings.
+
+### The consumer
+
+Every processor reads its own subscription `<prefix>.<processor>` (`SNODRA_EVENTS_SUBSCRIPTION_PREFIX`, the service
+name when absent) unless `SNODRA_CONSUMER_ENABLED` is false. For every record it delivers:
+
+- **Stage 1 in one transaction.** The consumer records the processed-event marker
+  `processor:<processor>:<eventId>` and runs the processor's handlers in one transaction, so the marker and the
+  handler's writes — an event it publishes included — commit together, and it acknowledges the record only after the
+  commit. A crash in between leaves the record to the next subscription of the same name.
+- **A duplicate is skipped.** An existing marker means the handlers are not run and the record is acknowledged.
+- **Another version is skipped.** A record whose `snodra-schema-version` is not the version this processor consumes is
+  counted `skipped`, logged once per type and version, and acknowledged: a newer publisher and an older consumer
+  coexist. An absent header reads as version 1.
+- **A failing handler is retried.** `SNODRA_CONSUMER_MAX_ATTEMPTS` attempts in all (5), one fixed second apart, then
+  the record is logged, counted `failed` and acknowledged — level 2 has no dead letters (`SPEC-GAPS.md`, SG-23).
+- **A record that cannot be read is not retried.** No `type` header, a payload that is not a JSON object, or a value
+  the handler's message cannot hold (a shape mismatch, an integer above `2^53 - 1`) is logged, counted `failed` and
+  acknowledged at once; no retry can change it (`SPEC-GAPS.md`, SG-1). The decode attempt is timed once, so the
+  handler-duration histogram sees it.
+- **A failing subscription is joined again.** A subscription whose read fails is closed and joined again on 1 s
+  doubling to 30 s, starting over after a record or 30 s of life.
+
+`stop()` drains the record in hand (at most 5 s) before it closes the subscriptions, so a record is never abandoned
+mid-handling; one that is left unacknowledged comes again to the next subscription of the name.
+
+## Stores
+
+`new App(settings, { eventStore, store })` takes the two stores a service's events go through. Both ports are declared
+in full, so a third-party add-on compiles once against the level-2 surface, and the library ships an in-memory
+implementation of each for tests and local runs.
+
+### The event store
+
+`EventStore` (`snodra-messaging`'s `eventstore.ts`) is the event log: `name`, `capabilities` (`replay`, `lag`,
+`native-dead-letter`, `browse`), `publish(event)`, `subscribe(spec)` and `compare(a, b)`. A subscription hands out
+`Assigned`, `Revoked` and `Delivery` events through `next()`, and offers `ack`, `redeliver`, `pause`, `resume`,
+`segments` and `close`. `admin(spec)` is the reset side and throws `EventStoreUnsupportedError('replay')` until level 3,
+so a store declares no capability it does not honour. A publish the store will never take is `EventStoreRejectedError`
+(the relay gives it up at once), any other failure is `EventStoreFailedError`, and a subscription or position the store
+cannot read is `EventStoreInvalidError`.
+
+`MemoryEventStore` runs the whole contract in one process: one log per source in a fixed number of segments (four by
+default, `new MemoryEventStore({ segments })`), a key placed on one segment so its events keep their order, positions
+as the decimal indexes of a segment, one subscription per name shared by every `subscribe` of that name in the process
+(competing instances), and `lag` as its only capability. It is not durable — it warns once at construction — and is for
+tests and local runs.
+
+### The message store
+
+`MessageStore` (`store.ts`) is the service's own database: `name`, `transaction(body)` (a nested call joins the bound
+transaction; `begin`/`commit`/`rollback`/`plain` are the manual forms, and `Tx.inner` is the add-on's own session type),
+and the ports `outbox`, `processed`, `deadLetters`, `control`, `external` and `sagas`. The last four belong to levels
+3–4 and throw `MessageStoreUnsupportedError` here. A store may also implement `StoreLifecycle` (`useClock`,
+`initSchema`, `checkSchema`, `background`), which `start()` calls around its life; `SNODRA_STORE_INIT_SCHEMA` decides
+whether the schema is applied or only checked.
+
+`MemoryStore` implements the level-2 contract with real transactions: what a transaction writes is visible to others
+only when it commits and is gone after a rollback, a second live transaction writing one record is a
+`MessageStoreConflictError` at once, a commit is refused when a record it wrote changed meanwhile, and the outbox is
+claimed under a lease with the relay woken after every committed append. One marker per id, the payload check, and
+`new MemoryStore({ clock })` for a clock of your own. It is not durable.
+
+### The add-ons
+
+The four add-ons implement the ports against real infrastructure, and each ships its own README:
+
+| Store | Package | Kinds |
+|---|---|---|
+| Kafka | `snodra-messaging-kafka` | event store |
+| RabbitMQ Streams | `snodra-messaging-rabbitmq` | event store |
+| SQL (PostgreSQL, MySQL) | `snodra-messaging-sql` | message store |
+| MongoDB | `snodra-messaging-mongo` | message store |
+
+None of them is published: they live in the library's workspace and are used from source until their release. Their
+settings, guarantees and tested platforms are on the [add-ons pages](/docs/add-ons/).
+
+### The conformance kits
+
+`snodra-messaging/testing` exports the two kits an add-on runs to prove its port, with the specification's check ids:
+`runEventStoreConformance(kit)` with `EVENT_STORE_CHECKS` (the nine event-store ids) and
+`runStoreConformance(open)` with `MESSAGE_STORE_CHECKS` (the nine message-store ids). Each runs its checks in order and
+stops at the first failure, naming the check and the store. A kit imports only `node:assert/strict` and the core, so an
+add-on depends on the core and never the reverse. [Testing](/docs/messaging/typescript/testing/#proving-an-add-on)
+shows the two calls.
+
 ## Errors
 
 Every error the library raises has a stable `code`; match the code, not the message text.
@@ -670,7 +825,11 @@ implementation must return quickly and never throw.
 | `tokenFetched(result)` | one access token fetch: `ok`, `http_error`, `oauth_error`, `io_error` or `bad_response` |
 | `certificateRotated()` | a renewed client certificate presented after another one |
 | `credentialsRefreshSent()` | a `ClientMessage.credentials` written to a hub |
-| `observeGauges(read)` | called once by `start()`; `read()` returns `{ handlersInFlight, connectedHubs }` from memory at each collection |
+| `outboxPublished(outcome)` | one relay send attempt of one outbox entry: `ok` or `failed` |
+| `eventConsumed(processor, type, outcome)` | one consumed record, once: `handled`, `duplicate`, `skipped` or `failed` |
+| `eventHandled(processor, type, seconds)` | one stage-1 attempt of one record, a decode that fails included |
+| `countsOutbox` | whether the relay counts the outbox for the two gauges (read once, when the relay starts) |
+| `observeGauges(read)` | called once by `start()`; `read()` returns `{ handlersInFlight, connectedHubs, outboxCounted, outboxPending, outboxOldestAgeSeconds }` from memory at each collection |
 | `handle(handling, run)` | runs a served request's handler with the request's span active |
 | `inject(headers)` | puts the trace context of the current span on a request about to be sent |
 
@@ -678,8 +837,11 @@ implementation must return quickly and never throw.
 `handler_error`, `denied`, `invalid_request`, `cancelled`, `unavailable` or `error`. A call that cannot reach a hub is
 reported too: `no_handler` for a hubless app, `unavailable` for a stopped or not-started one and for a wait that ran
 out. A call answered in-process, a call whose options refuse, and a call its caller cancels report nothing.
-`handle` gets the type, the kind and the request's valid `traceparent`/`tracestate`; `inject` may set only a valid
-W3C `traceparent` and its `tracestate`, and the library takes back only those.
+`eventConsumed` reports a record under its type when the processor handles it, else `other`; `eventHandled` gets one
+sample per stage-1 attempt, whether the handlers ran, failed or found the marker, and one for a record whose payload
+its handler's message cannot hold (the decode attempt that fails, which is not retried). `handle` gets the type, the
+kind and the request's valid `traceparent`/`tracestate`; `inject` may set only a valid W3C `traceparent` and its
+`tracestate`, and the library takes back only those.
 
 `NoTelemetry` implements every method as a no-op; subclass it to override only the methods a service needs. The
 OpenTelemetry implementation is the separate package `snodra-messaging-observability`:
@@ -690,26 +852,48 @@ const traced = new App(settingsFromEnv(), { telemetry: observability() });
 
 `observability()` reads the global meter and tracer providers and the globally installed propagator, and writes the
 W3C trace context itself when none is installed; pass `meterProvider`, `tracerProvider` or `propagator` to choose
-them. It records the six `snodra.hub.client.*` instruments on the meter scope `snodra` and a server span per handled
-request, named after the message type and parented from its valid `traceparent`. The SDK, its exporters and its
+them. It records eleven instruments on the meter scope `snodra` and a server span per handled request, named after the
+message type and parented from its valid `traceparent`. The SDK, its exporters and its
 `AsyncLocalStorageContextManager` are the application's to install before the app is built: the API's own context
 manager is a no-op, so without it a handler's span is not current across its `await`s.
+
+| Instrument | Type | Attributes |
+|---|---|---|
+| `snodra.hub.client.request.duration` | histogram, s | `kind`, `type`, `outcome` |
+| `snodra.hub.client.handlers.in.flight` | gauge | — |
+| `snodra.hub.client.connected.hubs` | gauge | — |
+| `snodra.hub.client.token.fetches` | counter | `result` |
+| `snodra.hub.client.certificate.rotations` | counter | — |
+| `snodra.hub.client.credentials.refreshes.sent` | counter | — |
+| `snodra.outbox.published` | counter | `outcome` |
+| `snodra.events.consumed` | counter | `processor`, `type`, `outcome` |
+| `snodra.event.handler.duration` | histogram, s | `processor`, `type` |
+| `snodra.outbox.pending` | gauge | — |
+| `snodra.outbox.oldest.age` | gauge, s | — |
+
+Every hub-client counter series exists at 0 from the start. The outbox counter and its two gauges exist from the
+relay's first count, and both send outcomes are there at 0 then: a service that never counted its outbox has no
+series, so an uncounted outbox never reads as an empty one. The consumed counter and the handler duration appear with
+the first consumed record. The dead-letter, processor and saga instruments belong to levels 3–4.
 
 The interface's method names, the outcome and result values and the instrument names are not in the library-author
 specification yet (`SPEC-GAPS.md`, SG-17).
 
 ## Limits
 
-- **Levels 2–4 are absent.** No events or event contracts, no event store or message store, no processors, dead
-  letters, sagas, outbox or external calls, and no add-on kit.
+- **Levels 3–4 are absent.** No processor status or control, reset or replay, dead letters, sagas, deadlines or
+  idempotent external calls, and no level-3/4 kit checks.
+- **Level 2 is implemented but not claimed yet.** The conformance runner checks level 1 only; the level-2 rules it will
+  check stay with the library's own tests until then, and the two kit checks are proved by the add-ons.
+- **The four store add-ons are unpublished.** They are used from source; no npm version names them.
 - **No public in-process hub helper.** The library's own tests use fixtures that are not exported
   ([Testing](/docs/messaging/typescript/testing/)).
 - **Retries cover unary calls only.** A gather, a stream and a subscription are bound to the hub they were written to
   (`SPEC-GAPS.md`, SG-18).
 - **A subscription's pair document cannot be overridden.** A checked-in schema on its initial or update type is
   refused (`SPEC-GAPS.md`, SG-11).
-- **Integers stay in the JavaScript safe range.** A wider integer is refused rather than represented
-  (`SPEC-GAPS.md`, SG-1).
+- **Integers stay in the JavaScript safe range.** A wider integer is refused rather than represented, on the read path
+  and in an outbox payload (`SPEC-GAPS.md`, SG-1).
 - **The handler's return is checked at run time, not by the compiler**, and a stream handler's items are `unknown`;
   build them with their definitions. `app.send`'s request is `unknown` at the type level, so the request/reply pairing
   is not checked.
@@ -718,5 +902,5 @@ specification yet (`SPEC-GAPS.md`, SG-17).
 - **A drained `dns:///` address is closed before its in-flight work ends**: calls already written to it fail
   `OUTCOME_UNKNOWN` rather than being awaited (`SPEC-GAPS.md`, SG-15).
 - **No `SNODRA_*` variable configures the shutdown.** `stop()` uses the protocol's own bounds.
-- **The packages are published; the level-2 features are not.** `snodra-messaging@0.1.1` and
-  `snodra-messaging-observability@0.1.1` are on npm with level 1 only.
+- **Two packages are published; the add-ons are not.** `snodra-messaging@0.1.1` and
+  `snodra-messaging-observability@0.1.1` are on npm; the store add-ons are source-only.

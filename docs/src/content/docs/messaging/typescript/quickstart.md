@@ -173,6 +173,73 @@ try {
 }
 ```
 
+## An event
+
+The command above writes an order and answers. An event is how the rest of the system hears about it. Replace the two
+handlers in `src/orders-service.ts` with these: the command appends the event to the outbox, and the `projections`
+processor reads it back from the event store.
+
+Both stores are the in-memory ones, so this needs no broker or database; a real service passes the add-ons instead
+([add-ons](/docs/add-ons/)).
+
+```ts
+// src/orders-service.ts
+import {
+  App,
+  HandlerError,
+  MemoryEventStore,
+  MemoryStore,
+  message,
+  settingsFromEnv,
+  t,
+} from 'snodra-messaging';
+import { GetOrder, Order, OrderReceipt, PlaceOrder } from './messages.js';
+
+export const OrderPlaced = message('orders.OrderPlaced', {
+  shape: t.object({ orderId: t.string(), total: t.integer() }),
+});
+
+const store = new MemoryStore();           // the outbox and the processed-event markers
+const eventStore = new MemoryEventStore(); // where the relay publishes
+const readModel = new Map<string, number>();
+
+const app = new App(settingsFromEnv(), { store, eventStore });
+
+app.commandHandler(PlaceOrder, OrderReceipt, async (cmd) => {
+  if (cmd.quantity < 1) {
+    throw new HandlerError('quantity must be at least 1');
+  }
+  const total = cmd.quantity * 1250;
+  // The event is appended in the handler's transaction: with a database store it commits with the
+  // handler's rows, or not at all.
+  await app.publish(OrderPlaced({ orderId: cmd.orderId, total }), { key: cmd.orderId });
+  return OrderReceipt({ orderId: cmd.orderId, total });
+});
+
+app.eventHandler(OrderPlaced, (event) => {
+  readModel.set(event.orderId, event.total);
+}, { processor: 'projections' });
+
+app.queryHandler(GetOrder, Order, (query) => {
+  const total = readModel.get(query.orderId);
+  if (total === undefined) {
+    throw new HandlerError('no such order', { code: 'INVALID_REQUEST' });
+  }
+  return Order({ orderId: query.orderId, total });
+});
+
+await app.run();
+```
+
+The relay in the process publishes the outbox entry to the event store; the `projections` processor reads its own
+subscription `orders-service.projections`, records the processed-event marker in the same transaction as the handler's
+write, and acknowledges the record only after the commit. Two `PlaceOrder` calls append two events with two ids, so
+both are handled; the *same* event delivered twice is skipped by its marker.
+
+`app.publish` builds the event's headers and payload from the definition, and the append is refused if the payload is
+not a JSON object or holds an integer outside the JavaScript safe range
+([Events](/docs/messaging/typescript/api/#events), `SPEC-GAPS.md` SG-1).
+
 ## Run it
 
 Build the project:
@@ -214,6 +281,8 @@ order.
 ## Next
 
 - [API](/docs/messaging/typescript/api/): messages and contracts, guards, scatter-gather, streams, subscriptions,
-  errors, several hubs and telemetry.
-- [Configuration](/docs/messaging/typescript/configuration/): every `SNODRA_*` variable and every credential.
-- [Testing](/docs/messaging/typescript/testing/): testing a handler, and the conformance service.
+  events, the stores, errors, several hubs and telemetry.
+- [Configuration](/docs/messaging/typescript/configuration/): every `SNODRA_*` variable, every credential and the
+  events, outbox and consumer settings.
+- [Testing](/docs/messaging/typescript/testing/): testing a handler, a service on the in-memory stores, the
+  conformance kits and the conformance service.

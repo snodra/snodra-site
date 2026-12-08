@@ -14,11 +14,14 @@ Rust, Go and Python libraries share.
 | Rust | `snodra-messaging-kafka = "0.16"` |
 | Go | `github.com/snodra/snodra-messaging-go/kafka` (`go get github.com/snodra/snodra-messaging-go/kafka@v0.22`) |
 | Python | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka~=0.21.0`) |
+| TypeScript | `snodra-messaging-kafka` (source only: not published yet) |
 
 The Kotlin module depends on the core starter; the Rust crate is passed to the builder with
 `.event_store(...)`. The Go module is one add-on module, passed to `snodra.New` with `WithEventStore`
 ([Go events](/docs/messaging/go/api/#events)). The Python package is `snodra-messaging-kafka`, passed
-to `snodra.App` with `event_store=` ([Python events](/docs/messaging/python/api/#events)).
+to `snodra.App` with `event_store=` ([Python events](/docs/messaging/python/api/#events)). The TypeScript
+package is a workspace package of `snodra-messaging-ts`, passed to `new App(settings, { eventStore: kafka(config) })`
+([TypeScript events](/docs/messaging/typescript/api/#events)).
 
 ## Configuration
 
@@ -79,11 +82,31 @@ them on the returned `KafkaConfig`. Pass the store to `snodra.App` with `event_s
 The package is `snodra-messaging-kafka`; the full Python settings are in
 [Python configuration](/docs/messaging/python/configuration/#kafka-kafkaconfigfrom_env).
 
+TypeScript, from the environment and `kafkaConfigFromEnv()`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `bootstrapServers` | `kafka:19092` (`SNODRA_KAFKA_BOOTSTRAP`) | The bootstrap servers, `host:port` entries separated by commas |
+| `clientId` | `snodra-messaging` | The client id every client starts from |
+| `requestTimeoutMs` | 30 000 | How long a broker has to answer a produce request |
+| `sessionTimeoutMs` | 10 000 | How long a crashed instance stays a group member |
+| `maxPollRecords` | 100 | The most records one subscription holds for its processor |
+| `statusRefreshMs` | 1 000 | How often `segments()`'s committed and end offsets are refreshed |
+| `adminTimeoutMs` | 10 000 | How long one acknowledgement's commit or one status refresh's admin reads may take |
+
+`kafkaConfigFromEnv()` reads `SNODRA_KAFKA_BOOTSTRAP` and leaves the other fields at their defaults; a field passed to
+`kafka(config)` wins over the default. The store connects on its first call and never creates or changes a topic. The
+package is a native module: the client ships prebuilt binaries for Node 24 and Node 26 (Linux glibc and musl, macOS and
+Windows), so install it with scripts enabled. Its tests run against Apache Kafka 4.4.0 and pin the group, the committed
+offset, a crash before the acknowledgement and the headers. The full TypeScript settings are in
+[TypeScript configuration](/docs/messaging/typescript/configuration/) and the add-on's own README.
+
 ## Guarantees
 
 - **Ordering per key.** The producer uses the Java client's default partitioner, so a key from a
-  Kotlin, Rust, Go or Python publisher lands on the same partition. (The Go and Python producers use murmur2 of the
-  key's bytes, seed `0x9747b28c`, masked positive and taken modulo the partitions.)
+  Kotlin, Rust, Go, Python or TypeScript publisher lands on the same partition. (The Go and Python producers use
+  murmur2 of the key's bytes, seed `0x9747b28c`, masked positive and taken modulo the partitions; the TypeScript
+  add-on uses the same partitioner as the Kotlin one, through the same client family.)
 - **Idempotent publish.** The producer sets `enable.idempotence` and `acks=all`; a send takes at
   most 40 seconds. The Go add-on sets `acks=all` and a 30-second delivery timeout; franz-go's
   idempotent write is on unless `Config.Options` turns it off.
@@ -201,12 +224,15 @@ ExternalSourceConfig(
 
 ## Capabilities
 
-| Capability | Kotlin | Rust | Go | Python |
-|---|---|---|---|---|
-| `replay` | yes | yes | yes | yes |
-| `lag` | yes | yes | yes | yes |
-| `native-dead-letter` | yes | yes | yes | yes |
-| `browse` | yes | yes | no: the Go library has no event browser | no: the Python library has no event browser |
+| Capability | Kotlin | Rust | Go | Python | TypeScript |
+|---|---|---|---|---|---|
+| `replay` | yes | yes | yes | yes | no: the level-3 reset is not implemented |
+| `lag` | yes | yes | yes | yes | yes |
+| `native-dead-letter` | yes | yes | yes | yes | yes |
+| `browse` | yes | yes | no: the Go library has no event browser | no: the Python library has no event browser | no: the TypeScript library has no event browser |
+
+The TypeScript add-on declares `lag` and `native-dead-letter`; `admin()` throws `EventStoreUnsupportedError('replay')`
+until the level-3 reset exists, so it declares no capability it does not honour.
 
 ## Read next
 
@@ -223,3 +249,5 @@ ExternalSourceConfig(
 - The Python settings and API: [Python configuration](/docs/messaging/python/configuration/#kafka-kafkaconfigfrom_env) and
   [Python events](/docs/messaging/python/api/#events).
 - A partner's topic read into Python events: [Python partner topics](/docs/messaging/python/api/#partner-topics).
+- The TypeScript add-on's settings and API: [TypeScript configuration](/docs/messaging/typescript/configuration/) and
+  [TypeScript events](/docs/messaging/typescript/api/#events).

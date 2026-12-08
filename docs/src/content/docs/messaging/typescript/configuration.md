@@ -74,11 +74,65 @@ app its own `instance`.
 | `SNODRA_ISSUER` | `issuer` | none | the `iss` a forwarded token must carry; required with `jwksUrl` |
 | `SNODRA_SECURITY_ROLES_CLAIM` | `rolesClaim` | `roles` | where a token's roles are: a dotted path to a list of strings (`realm_access.roles`, `groups`), or `scope` for space-separated scopes |
 | `SNODRA_FORWARD_JWT` | `forwardJwt` | `true` | whether a request sent while another is handled carries that request's `authorization` header on |
+| `SNODRA_EVENTS_SOURCE` | `eventsSource` | `snodra.events` | the event store's source this service's events go to |
+| `SNODRA_EVENTS_SUBSCRIPTION_PREFIX` | `subscriptionPrefix` | the service name | the prefix of every processor's subscription, `<prefix>.<processor>` |
+| `SNODRA_OUTBOX_ENABLED` | `outboxEnabled` | `true` | whether this instance's outbox relay runs |
+| `SNODRA_OUTBOX_POLL_INTERVAL_MS` | `outboxPollIntervalMs` | `200` | the longest wait between two outbox claims, at least 1 ms |
+| `SNODRA_OUTBOX_BATCH_SIZE` | `outboxBatchSize` | `100` | the most outbox entries one claim returns, at least 1 |
+| `SNODRA_OUTBOX_MAX_ATTEMPTS` | `outboxMaxAttempts` | `10` | the sends of one outbox entry in all before it is given up, at least 1 |
+| `SNODRA_OUTBOX_LEASE_MS` | `outboxLeaseMs` | `120000` | how long a claim holds its entries; must be longer than one send (45 s) |
+| `SNODRA_STORE_INIT_SCHEMA` | `storeInitSchema` | `true` | apply the message store's schema at start; `false` only checks it |
+| `SNODRA_CONSUMER_ENABLED` | `consumerEnabled` | `true` | whether this instance reads its processors' subscriptions |
+| `SNODRA_CONSUMER_MAX_ATTEMPTS` | `consumerMaxAttempts` | `5` | one record's handler attempts in all, at least 1 |
 
-The library reads no other `SNODRA_*` variable. `SNODRA_SERVER_LOAD_FACTOR`, `SNODRA_SERVER_TAGS`,
-`SNODRA_SERVER_PRIORITIES` and the events, sagas, stores and processors settings belong to features this library does
-not implement, and are deferred with them. No `SNODRA_*` variable configures the shutdown: `stop()` uses the
-protocol's own bounds.
+The library reads no other `SNODRA_*` variable of the core. `SNODRA_SERVER_LOAD_FACTOR`, `SNODRA_SERVER_TAGS`,
+`SNODRA_SERVER_PRIORITIES` and the dead-letter, processor-control, saga and external-call settings belong to features
+this library does not implement, and are deferred with them. The four store add-ons read their own variables —
+`SNODRA_KAFKA_*`, `SNODRA_RABBITMQ_*`, `SNODRA_STORE_SQL_*` and `SNODRA_STORE_MONGO_*` — which
+[their pages](/docs/add-ons/) list; `SNODRA_STORE_INIT_SCHEMA` above is the core's and applies to any message store. No
+`SNODRA_*` variable configures the shutdown: `stop()` uses the protocol's own bounds.
+
+## Events and the outbox
+
+An event needs a message store and an event store, passed to the app as objects, not settings:
+
+```ts
+import { App, MemoryEventStore, MemoryStore, settingsFromEnv } from 'snodra-messaging';
+
+const app = new App(settingsFromEnv(), {
+  store: new MemoryStore(),           // the outbox and the processed-event markers
+  eventStore: new MemoryEventStore(), // where the relay publishes
+});
+```
+
+`SNODRA_EVENTS_SOURCE` is the source the relay publishes to, and `SNODRA_EVENTS_SUBSCRIPTION_PREFIX` names the
+subscriptions: a processor called `projections` reads `<prefix>.projections`, with the service name as the prefix when
+the variable says nothing. `SNODRA_OUTBOX_ENABLED` and `SNODRA_CONSUMER_ENABLED` turn the relay and the consumer off
+for one instance (a service that only publishes, or one that only consumes), and
+`SNODRA_OUTBOX_POLL_INTERVAL_MS`, `SNODRA_OUTBOX_BATCH_SIZE`, `SNODRA_OUTBOX_MAX_ATTEMPTS` and
+`SNODRA_OUTBOX_LEASE_MS` tune the relay. The lease must be longer than one send (45 s), so the smallest accepted lease
+is above that; the defaults are in the table above and the rules are in
+[Events](/docs/messaging/typescript/api/#events).
+
+`SNODRA_STORE_INIT_SCHEMA` decides what `start()` does with a message store that implements `StoreLifecycle`: apply its
+schema idempotently (true) or only check it. `SNODRA_CONSUMER_MAX_ATTEMPTS` is how many attempts one record's handlers
+get before the record is counted `failed` and acknowledged.
+
+## The add-ons' own settings
+
+Each store add-on reads its own variables and turns them into the config its factory takes; the core reads none of
+them. The full tables are on the [add-ons pages](/docs/add-ons/); these are the entries that matter most:
+
+| Add-on | Factory | Variables | The one that is required |
+|---|---|---|---|
+| Kafka | `kafka(kafkaConfigFromEnv())` | `SNODRA_KAFKA_BOOTSTRAP` (and the fields of `KafkaConfig`) | none: `kafka:19092` by default |
+| RabbitMQ Streams | `rabbitmq(rabbitmqConfigFromEnv())` | `SNODRA_RABBITMQ_HOSTS`, `_PORT`, `_VIRTUAL_HOST`, `_USERNAME`, `_PASSWORD`, `_PASSWORD_FILE`, `_TLS`, `_TLS_CA_FILE`, `_LOAD_BALANCER`, `_OFFSET_STORE_MESSAGES`, `_OFFSET_STORE_INTERVAL_MS`, `_CONFIRM_TIMEOUT_MS`, `_MANAGEMENT_URL`, `_MANAGEMENT_USERNAME`, `_MANAGEMENT_PASSWORD`, `_MANAGEMENT_PASSWORD_FILE`, `_MANAGEMENT_CA_FILE` | none: `rabbitmq:5552` by default; `_TLS_CA_FILE` with TLS |
+| SQL | `sql(sqlConfigFromEnv())` | `SNODRA_STORE_SQL_URL`, `_DRIVER`, `_NOTIFY` | `SNODRA_STORE_SQL_URL` |
+| MongoDB | `mongo(mongoConfigFromEnv())` | `SNODRA_STORE_MONGO_URI`, `_DATABASE` | both |
+
+An unset variable leaves its default, and a required one that is absent is refused when the store is built; a value the
+add-on cannot read is refused with `ConfigurationError` (or `EventStoreInvalidError` for an event store) naming the
+field or the variable — never a part of a URL or a password, which can hold a secret.
 
 ## Retry policy
 

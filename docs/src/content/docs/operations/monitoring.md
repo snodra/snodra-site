@@ -11,7 +11,7 @@ the short operator's map; the server's exhaustive metric tables are in
 | Source | Prefix | What it tells you |
 |---|---|---|
 | Server | `snodra_server_*` | Requests, latency, queues, permits, connected instances, processor status, auth failures, events API calls |
-| Client libraries | `snodra_*` | Every library: hub-client latency, connected hubs, handlers in flight and credential counters (`snodra_hub_client_*`). The four level-4 libraries (Kotlin, Rust, Go and Python) also: outbox, consumed events, processor lag and state, dead letters and sagas |
+| Client libraries | `snodra_*` | Every library: hub-client latency, connected hubs, handlers in flight and credential counters (`snodra_hub_client_*`). The five libraries at level 2 or above (Kotlin, Rust, Go, Python and TypeScript) also: the outbox and consumed events. The four level-4 libraries (Kotlin, Rust, Go and Python) also: processor lag and state, dead letters and sagas |
 | Event browser | `snodra_event_browser_*` | Subscription lag and refresh outcomes (when it runs as its own service) |
 
 Every series carries `job` (the service name) and `instance` (the instance id). The server uses
@@ -39,7 +39,8 @@ the npm package `snodra-messaging-observability`, is on the OpenTelemetry API on
 
 The four level-4 client libraries export the same instruments, with the same attribute keys. Kotlin registers them as
 Micrometer meters; Rust, Go and Python record them through their OpenTelemetry telemetry. The TypeScript library at
-level 1 exports the hub-client instruments only. Through an OTLP to
+level 2 exports the hub-client instruments and the outbox and event ones (it has no processor, dead-letter or saga
+instruments until levels 3 and 4). Through an OTLP to
 Prometheus pipeline the dots become underscores, a unit `s` adds `_seconds`, and a counter `_total`.
 
 | Area | Instruments | Attributes |
@@ -56,7 +57,13 @@ Prometheus pipeline the dots become underscores, a unit `s` adds `_seconds`, and
 The table above is the shared reference for the names and attributes. Each library's pages add language-specific
 notes and the values it uses: Kotlin ([modules](/docs/messaging/kotlin/modules/#known-limitations),
 [sagas](/docs/messaging/kotlin/api/#sagas)), Rust ([API](/docs/messaging/rust/api/), [sagas](/docs/messaging/rust/sagas/)),
-[Go API](/docs/messaging/go/api/#telemetry) and [Python API](/docs/messaging/python/api/#telemetry).
+[Go API](/docs/messaging/go/api/#telemetry), [Python API](/docs/messaging/python/api/#telemetry) and
+[TypeScript API](/docs/messaging/typescript/api/#telemetry).
+
+The TypeScript add-on's series follow one rule worth knowing: `snodra.outbox.published` and the two outbox gauges exist
+from the relay's first count (both send outcomes at 0 then), and no series exists before it, so a service that never
+counted its outbox never reads as an empty one. Its `snodra.events.consumed` and `snodra.event.handler.duration` appear
+with the first consumed record.
 
 ## The four signals to alert on
 
@@ -67,8 +74,10 @@ notes and the values it uses: Kotlin ([modules](/docs/messaging/kotlin/modules/#
 | Backlog | `snodra_outbox_pending`, `snodra_outbox_oldest_age_seconds` | Events are committed but not reaching the event store |
 | Consumption | `snodra_processor_lag`, `snodra_dead_letters` | A processor is falling behind or parking records |
 
-The backlog and consumption metrics come from every level-4 library: Kotlin, Rust, Go and Python. TypeScript at level 1
-exports the hub-client instruments only.
+The backlog and consumption metrics come from every library at level 2 or above: Kotlin, Rust, Go, Python and TypeScript
+export the outbox and consumed-event instruments. `snodra_processor_lag` and `snodra_dead_letters` come from the four
+level-4 libraries (Kotlin, Rust, Go and Python); a TypeScript service at level 2 has no processor control or dead
+letters to report.
 
 Two more are worth a page: `snodra_server_auth_violations_total` during an access-control rollout, and
 `snodra_processor_state` for a processor stuck in `FAILING` or `PAUSED`.

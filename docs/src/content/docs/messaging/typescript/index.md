@@ -3,13 +3,15 @@ title: "snodra-messaging (TypeScript)"
 ---
 
 The TypeScript client library of the Snodra messaging suite, for Node services. An `App` registers handlers for
-commands, queries, streaming queries and subscription queries, and sends messages to other services through a Snodra
-hub: the library keeps the hub streams, permits, reconnects, credentials, timeouts, the opt-in retry policy and the
-telemetry, and you write async functions.
+commands, queries, streaming queries, subscription queries and events, and sends messages to other services through a
+Snodra hub: the library keeps the hub streams, permits, reconnects, credentials, timeouts, the opt-in retry policy, the
+outbox, the relay, the event consumers and the telemetry, and you write async functions.
 
-The library implements **level 1 (core)** of the Snodra library specification and claims no higher level. It is
-published on npm as `snodra-messaging@0.1.1` and `snodra-messaging-observability@0.1.1`; it is pre-1.0, so its API is
-not fixed. [Feature levels](/docs/library-authors/feature-levels/) defines what level 1 covers.
+The library **claims level 1 (core)** of the Snodra library specification and **implements level 2 (events)**: the
+level-2 rules are proved by the add-on kits and the cross-language stores interop run, and the conformance runner does
+not claim level 2 yet. It is published on npm as `snodra-messaging@0.1.1` and `snodra-messaging-observability@0.1.1`;
+it is pre-1.0, so its API is not fixed. [Feature levels](/docs/library-authors/feature-levels/) defines what each level
+covers.
 
 ## Install
 
@@ -19,11 +21,11 @@ npm install snodra-messaging-observability@0.1.1   # optional: the OpenTelemetry
 ```
 
 It needs Node.js 24 or later. Both packages ship JavaScript and declarations under `dist/`, which their `exports`
-map points at, and the add-on's `0.1.1` depends on `snodra-messaging@0.1.1`. There are two packages:
+map points at, and the add-on's `0.1.1` depends on `snodra-messaging@0.1.1`. Two packages are published:
 
 | npm name | What it is |
 |---|---|
-| `snodra-messaging` | the library: messages, the `App`, its handlers and settings |
+| `snodra-messaging` | the library: messages, the `App`, its handlers, the stores' ports and settings |
 | `snodra-messaging-observability` | the OpenTelemetry implementation of the library's `Telemetry` |
 
 A service of your own is an ordinary npm project that depends on `snodra-messaging`: a directory with its own
@@ -42,8 +44,9 @@ npm run build
 ```
 
 `npm run build` emits JavaScript and declarations under each package's `dist/`. `npm test` runs the tests,
-`npm run typecheck` adds the type-level ones, and `npm run check` runs Biome. `examples/conformance-service` is a
-service inside the workspace, resolving `snodra-messaging` from the workspace's `node_modules`.
+`npm run typecheck` adds the type-level ones, and `npm run check` runs Biome. `examples/conformance-service`,
+`examples/events-service` and `examples/store-interop` are services inside the workspace, resolving `snodra-messaging`
+from the workspace's `node_modules`.
 
 ## What level 1 gives you
 
@@ -59,9 +62,42 @@ service inside the workspace, resolving `snodra-messaging` from the workspace's 
 - **The opt-in send retry policy and telemetry:** retries as the protocol's "Never sent or outcome unknown" defines
   them, and the telemetry interface with the OpenTelemetry add-on implementing it.
 
-Not implemented: **levels 2–4** — events and the event store, the message store, processors and dead letters, sagas
-and deadlines, the outbox and external calls — and the add-on kits that prove them. The library declares no event
-contract, and it ships no event- or message-store add-on.
+## What level 2 gives you
+
+- **Events:** `app.eventHandler(definition, handler, { processor })` registers the handler of one event type in a
+  processor (`default`, or a name of `[a-z0-9][a-z0-9-]{0,47}`); `app.publish(value, { key, signal })` appends the event
+  to the service's outbox in the transaction bound to the current context, so a handler's publish commits with its rows
+  or not at all ([Events](/docs/messaging/typescript/api/#events)).
+- **The outbox relay:** every instance's relay claims pending entries under a lease and publishes them to the event
+  store at least once, retries a failed send, and gives up at once on an entry the store rejects. Its poll interval,
+  batch size, attempts and lease are settings.
+- **The consumer:** each processor reads its own subscription `<prefix>.<processor>`, records the processed-event
+  marker in the same transaction as the handler's writes, acknowledges only after the commit, skips a duplicate and a
+  record of another event version, retries a failing handler a fixed number of times, and acknowledges — never retrying
+  — a record whose payload its handler's message cannot hold.
+- **The stores:** the `EventStore` and `MessageStore` ports are declared in full, so a third-party add-on compiles
+  once; `MemoryEventStore` and `MemoryStore` implement them in one process, for tests and local runs.
+- **The kits:** `runEventStoreConformance` and `runStoreConformance` under the `snodra-messaging/testing` subpath, with
+  the specification's check ids, so an add-on proves its port ([Testing](/docs/messaging/typescript/testing/)).
+- **The telemetry:** the five level-2 instruments — `snodra.outbox.published`, `snodra.events.consumed`,
+  `snodra.event.handler.duration`, `snodra.outbox.pending` and `snodra.outbox.oldest.age`.
+
+**Not implemented: levels 3–4** — named processors' status and control, reset and replay, dead letters, sagas,
+deadlines and idempotent external calls — and the kit checks that prove them.
+
+## Add-ons
+
+| Add-on | Package | Published |
+|---|---|---|
+| Kafka event store | `snodra-messaging-kafka` | no: source only |
+| RabbitMQ Streams event store | `snodra-messaging-rabbitmq` | no: source only |
+| MongoDB message store | `snodra-messaging-mongo` | no: source only |
+| SQL message store (PostgreSQL, MySQL) | `snodra-messaging-sql` | no: source only |
+
+A service needs one event store and one message store, passed to `new App(settings, { eventStore, store })`. The four
+add-ons live in the library's workspace, are built by `npm run build` and are used from source (a workspace dependency
+or a path install) until their release; no npm version is published for them yet. The
+[add-ons pages](/docs/add-ons/) describe the settings, the guarantees and the capabilities of each.
 
 ## A first handler
 
@@ -131,11 +167,42 @@ await app.stop();
 The reply is decoded and validated against `OrderReceipt`. A handler that throws answers its stable code, which the
 caller receives as an error class with a matching `code` ([Errors](/docs/messaging/typescript/api/#errors)).
 
+## A first event
+
+An event needs a message store (the outbox) and an event store. The in-memory ones run in the process, with no
+infrastructure; a real service passes the add-ons instead.
+
+```ts
+import { App, MemoryEventStore, MemoryStore, message, settingsFromEnv, t } from 'snodra-messaging';
+
+const OrderPlaced = message('orders.OrderPlaced', {
+  shape: t.object({ orderId: t.string(), total: t.integer() }),
+});
+
+const app = new App(settingsFromEnv(), {
+  store: new MemoryStore(),
+  eventStore: new MemoryEventStore(),
+});
+
+app.eventHandler(OrderPlaced, (event) => {
+  console.log('handled', event.orderId, event.total);
+}, { processor: 'projections' });
+
+await app.start();
+// Outside a handler the append commits at once; inside one it joins the handler's transaction.
+// The relay publishes it afterwards and the projections processor consumes it.
+await app.publish(OrderPlaced({ orderId: 'o-1', total: 2500 }), { key: 'o-1' });
+```
+
+`app.publish` appends to the outbox in the transaction bound to the current context; the relay in every instance
+publishes it to the event store, and the `projections` processor reads it from its own subscription, skips a duplicate
+and acknowledges it after the handler's transaction committed ([Events](/docs/messaging/typescript/api/#events)).
+
 ## The OpenTelemetry add-on
 
-`snodra-messaging-observability` implements the library's `Telemetry` interface on `@opentelemetry/api`: the
-six `snodra.hub.client.*` instruments on the meter scope `snodra`, and a server span per handled request, named after
-the message type and parented from the request's valid `traceparent`.
+`snodra-messaging-observability` implements the library's `Telemetry` interface on `@opentelemetry/api`: the six
+`snodra.hub.client.*` instruments and the five level-2 ones on the meter scope `snodra`, and a server span per handled
+request, named after the message type and parented from the request's valid `traceparent`.
 
 ```ts
 import { App, settingsFromEnv } from 'snodra-messaging';
@@ -151,22 +218,30 @@ tracer providers, or the ones passed to it. See [Telemetry](/docs/messaging/type
 
 ## Pages
 
-- [Quick start](/docs/messaging/typescript/quickstart/): two services, a command and a query, against a local hub.
+- [Quick start](/docs/messaging/typescript/quickstart/): two services, a command and a query against a local hub, then
+  an event through the in-memory stores.
 - [Configuration](/docs/messaging/typescript/configuration/): every `SNODRA_*` setting the library reads, with its
-  default, the retry policy, TLS and mutual TLS, and every credential.
+  default, the retry policy, TLS and mutual TLS, every credential, and the events, outbox and consumer settings.
 - [API](/docs/messaging/typescript/api/): messages and contracts, handlers, guards, sending, the four query modes,
-  errors, identity, lifecycle, several hubs and telemetry.
-- [Testing](/docs/messaging/typescript/testing/): testing a handler with the exported surface, the conformance
-  service as the reference, and trace assertions.
+  events, the stores, errors, identity, lifecycle, several hubs and telemetry.
+- [Testing](/docs/messaging/typescript/testing/): testing a handler with the exported surface, a service on the
+  in-memory stores, the conformance kits, the conformance service as the reference, and trace assertions.
+- [Kafka event store](/docs/add-ons/kafka-event-store/),
+  [RabbitMQ Streams event store](/docs/add-ons/rabbitmq-streams-event-store/),
+  [MongoDB message store](/docs/add-ons/mongodb-message-store/) and
+  [SQL message store](/docs/add-ons/sql-message-store/): the four add-ons.
 
 The library's source, its `SPEC-GAPS.md` (the specification questions the library had to decide) and its CI are in the
 [repository](https://github.com/snodra/snodra-messaging-ts).
 
 ## Limitations
 
-- Levels 2–4 are absent: no events, event contracts, event or message store, processors, dead letters, sagas, outbox
-  or external calls.
-- There is no public in-process hub helper for tests yet ([Testing](/docs/messaging/typescript/testing/)).
+- Levels 3–4 are absent: no processor status or control, reset or replay, dead letters, sagas, deadlines or idempotent
+  external calls.
+- Level 2 is implemented but not claimed yet: the conformance runner checks level 1 only, and the level-2 rules it
+  will check stay with the library's own tests until then.
+- The four store add-ons are not published; they are used from source.
+- There is no public in-process hub helper for tests ([Testing](/docs/messaging/typescript/testing/)).
 - A gather, a stream and a subscription need a hub; without one they fail `NEVER_SENT`.
 - Integers are held as JavaScript numbers in the safe range; a wider integer is refused rather than rounded.
 

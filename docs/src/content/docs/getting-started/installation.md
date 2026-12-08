@@ -4,7 +4,7 @@ title: "Installation"
 
 Snodra has six pieces to install: the server and five client libraries — Kotlin, Rust, Go, Python and TypeScript. A
 service uses one library; the server runs separately and every service connects to it. The first four libraries are
-published at feature level 4; TypeScript is published at feature level 1.
+published at feature level 4; TypeScript is published at feature level 1 and implements level 2.
 
 ## Server
 
@@ -170,7 +170,7 @@ Next: [the Python quick start](/docs/messaging/python/quickstart/), then
 
 ## TypeScript
 
-The TypeScript library is at feature level 1, pre-1.0, and comes from npm:
+The TypeScript library is at feature level 2, pre-1.0, and comes from npm:
 
 ```sh
 npm install snodra-messaging@0.1.1
@@ -182,8 +182,11 @@ JavaScript and declarations under `dist/`. The library's own repository is a wor
 only for working on it ([overview](/docs/messaging/typescript/#from-source)).
 
 Level 1 covers the hub client: commands and queries in every query mode, credentials, several hubs and the message
-contracts of every handled type. Events, processors and sagas are not in it yet, and it ships no event- or
-message-store add-on.
+contracts of every handled type. Level 2 adds events through the outbox and the relay, the consumer, the event-store
+and message-store ports with their in-memory implementations, and the two conformance kits; the four store add-ons
+(Kafka, RabbitMQ Streams, SQL, MongoDB) are in the library's workspace but are not published, so they are used from
+source until their release. Level 2 is implemented and not claimed by the conformance runner yet. Processors' control,
+dead letters and sagas are not in it.
 
 Next: [the TypeScript overview](/docs/messaging/typescript/) and [quick start](/docs/messaging/typescript/quickstart/),
 then [configuration](/docs/messaging/typescript/configuration/), the [API](/docs/messaging/typescript/api/) and

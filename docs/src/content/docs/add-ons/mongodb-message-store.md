@@ -14,6 +14,7 @@ change and the event commit together.
 | Rust | `snodra-messaging-mongo = "0.16"` |
 | Go | `github.com/snodra/snodra-messaging-go/mongo` (`go get github.com/snodra/snodra-messaging-go/mongo@v0.22`) |
 | Python | `snodra-messaging-mongo` (`pip install snodra-messaging-mongo~=0.21.0`) |
+| TypeScript | `snodra-messaging-mongo` (source only: not published yet) |
 
 The Kotlin module brings Spring Data MongoDB; a service needs a `MongoTemplate`. The Rust crate takes
 a `mongodb::Client` and a database from your code; it reads no connection setting of its own. The Go
@@ -21,7 +22,9 @@ module is one add-on module: `mongo.New(mongo.FromEnv())` creates its own client
 `mongo.NewWithClient` uses the service's, then the store is passed to `snodra.New` with `WithStore`
 ([Go events](/docs/messaging/go/api/#events)). The Python package is `snodra-messaging-mongo`:
 `MongoStore(MongoConfig.from_env())` creates its own client, or takes a service's `AsyncMongoClient`, and
-is passed to `snodra.App` with `store=` ([Python events](/docs/messaging/python/api/#events)).
+is passed to `snodra.App` with `store=` ([Python events](/docs/messaging/python/api/#events)). The TypeScript
+package is a workspace package of `snodra-messaging-ts`: `mongo(mongoConfigFromEnv())` creates its own client, and it
+is passed to `new App(settings, { store })` ([TypeScript events](/docs/messaging/typescript/api/#events)).
 
 ## Configuration
 
@@ -88,6 +91,21 @@ scheme. `StoreLifecycle.init_schema()` creates every index and TTL index idempot
 database the same retentions. The package is `snodra-messaging-mongo`; the full Python settings are in
 [Python configuration](/docs/messaging/python/configuration/#mongodb-mongoconfigfrom_env).
 
+TypeScript, through `mongoConfigFromEnv()` and `mongo()`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `uri` | `SNODRA_STORE_MONGO_URI`, required | The connection string, `mongodb://...` or `mongodb+srv://...`; the database must be a replica set (a single-node one is enough) |
+| `database` | `SNODRA_STORE_MONGO_DATABASE`, required | The service's database, which holds the shared collections |
+| `maxPoolSize` | the driver's `100` | The connection pool's size; TypeScript-only, no environment variable |
+
+`mongo()` refuses a blank connection string, a blank database and a `maxPoolSize` that is not a positive whole number,
+with `ConfigurationError` naming the field — never a part of the connection string, which can hold a password. The
+store creates the two level-2 indexes and TTLs with the layout's defaults (7 days for sent outbox entries, 30 days for
+markers); the level-2 surface has no setting for either, and every instance sharing a database needs the same values.
+Its tests run against MongoDB 8.0.15 as a single-node replica set, on Node 24 and 26
+([TypeScript events](/docs/messaging/typescript/api/#events)).
+
 ## Guarantees
 
 - **Transactions, not a side write.** The store joins the service's transaction through a MongoDB
@@ -114,17 +132,20 @@ database the same retentions. The package is `snodra-messaging-mongo`; the full 
 - **Every port in Go and Python.** The Go library (from 0.7.0) and the Python library (from 0.8.0) implement the outbox, the processed-event
   markers, the dead letters, the processor control, the external-call records and the saga records; their claims,
   marks and retentions follow the shared layout, and times they stamp themselves come from the application's clock.
+- **Level 2 in TypeScript.** The TypeScript store implements the outbox and the processed-event markers, in the same
+  collections and document fields, with the two level-2 indexes and TTLs; the later ports throw
+  `MessageStoreUnsupportedError` until their level.
 
 ## Capabilities
 
-| Port | Kotlin | Rust | Go | Python |
-|---|---|---|---|---|
-| Outbox | yes | yes | yes | yes |
-| Processed events | yes | yes | yes | yes |
-| Dead letters | yes | yes | yes (0.6.0) | yes (0.7.0) |
-| Processor control | yes | yes | yes (0.6.0) | yes (0.7.0) |
-| External calls | yes | yes | yes (0.7.0) | yes (0.8.0) |
-| Sagas | yes | yes | yes (0.7.0) | yes (0.8.0) |
+| Port | Kotlin | Rust | Go | Python | TypeScript |
+|---|---|---|---|---|---|
+| Outbox | yes | yes | yes | yes | yes |
+| Processed events | yes | yes | yes | yes | yes |
+| Dead letters | yes | yes | yes (0.6.0) | yes (0.7.0) | no: level 3 |
+| Processor control | yes | yes | yes (0.6.0) | yes (0.7.0) | no: level 3 |
+| External calls | yes | yes | yes (0.7.0) | yes (0.8.0) | no: level 4 |
+| Sagas | yes | yes | yes (0.7.0) | yes (0.8.0) | no: level 4 |
 
 ## Read next
 
@@ -134,5 +155,7 @@ database the same retentions. The package is `snodra-messaging-mongo`; the full 
   [Go events](/docs/messaging/go/api/#events).
 - The Python settings and API: [Python configuration](/docs/messaging/python/configuration/#mongodb-mongoconfigfrom_env) and
   [Python events](/docs/messaging/python/api/#events).
+- The TypeScript add-on's settings and API: [TypeScript configuration](/docs/messaging/typescript/configuration/) and
+  [TypeScript events](/docs/messaging/typescript/api/#events).
 - The other message store: [SQL](/docs/add-ons/sql-message-store/).
 - Why the transaction matters: [Consistency](/docs/concepts/consistency/).

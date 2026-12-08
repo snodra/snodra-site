@@ -4,14 +4,20 @@ title: "Testing"
 
 ## What exists today
 
-The package exports no test kit and no in-process hub. A test has three things to work with:
+The package exports two conformance kits and two in-memory stores, and no in-process hub. A test has five things to
+work with:
 
 - the public surface itself — a handler is an ordinary function, and an `App` with no hub answers its own unary calls
   in-process, through the same mode table, decoding, guards and error mapping a forwarded request goes through;
-- `app.contracts()`, which returns the contracts the app would declare, so a test can assert the type names, versions
-  and schema bytes it sends;
-- `snodra-messaging-observability`, which records a server span per handled request and the call outcome of every
-  call through the hub, for trace and metric assertions.
+- `MemoryStore` and `MemoryEventStore`, which run the level-2 store contract in the process: an `App` with both
+  publishes an event, relays it and consumes it, with no broker and no database
+  ([A service on the in-memory stores](#a-service-on-the-in-memory-stores));
+- the two kits, `runEventStoreConformance` and `runStoreConformance` from `snodra-messaging/testing`, which prove an
+  add-on's port ([Proving an add-on](#proving-an-add-on));
+- `app.contracts()`, which returns the message and event contracts the app would declare, so a test can assert the type
+  names, versions and schema bytes it sends;
+- `snodra-messaging-observability`, which records a server span per handled request, the call outcome of every call
+  through the hub and the outbox and event instruments, for trace and metric assertions.
 
 The library's own tests use an in-memory duplex pair, a fake clock, a scripted hub and a local JWKS fixture
 (`packages/snodra-messaging/tests/memory-duplex.mjs`, `fake-clock.mjs`, `scripted-hub.mjs` and `jwks-fixture.mjs`).
@@ -109,6 +115,93 @@ untested. The same rule applies to an in-process call: an anonymous caller of a 
 An in-process call is not reported by `requestDone`, because nothing went through a hub. A telemetry test that counts
 calls sees only the calls that reached a hub.
 
+## A service on the in-memory stores
+
+`MemoryStore` and `MemoryEventStore` implement the level-2 ports in the process, so a test exercises the real event
+runtime — `publish` into the outbox, the relay, the consumer, the processed-event marker — without a broker, a
+database or a hub:
+
+```ts
+import assert from 'node:assert/strict';
+import { App, MemoryEventStore, MemoryStore } from 'snodra-messaging';
+import { OrderPlaced, OrderReceipt, PlaceOrder } from './orders.js';
+
+const handled: string[] = [];
+const app = new App(
+  { service: 'orders-tests', hubEnabled: false },
+  { store: new MemoryStore(), eventStore: new MemoryEventStore() },
+);
+
+app.commandHandler(PlaceOrder, OrderReceipt, async (cmd) => {
+  await app.publish(OrderPlaced({ orderId: cmd.orderId, total: cmd.quantity * 1250 }), { key: cmd.orderId });
+  return OrderReceipt({ orderId: cmd.orderId, total: cmd.quantity * 1250 });
+});
+app.eventHandler(OrderPlaced, (event) => { handled.push(event.orderId); }, { processor: 'projections' });
+
+await app.start();
+await app.send(PlaceOrder({ orderId: 'o-1', quantity: 2 }), OrderReceipt);
+// The relay publishes, the projections processor handles; poll until the handler ran.
+for (let i = 0; i < 100 && handled.length === 0; i += 1) {
+  await new Promise((resolve) => setTimeout(resolve, 10));
+}
+assert.deepEqual(handled, ['o-1']);
+await app.stop();
+```
+
+Both stores are in memory and not durable, and each warns once when it is built. `MemoryStore` has real transactions:
+a rollback leaves no outbox entry and no marker, a second live transaction writing one record is a
+`MessageStoreConflictError`, and the relay is woken after every committed append. `MemoryEventStore` keeps one log per
+source in four segments (`new MemoryEventStore({ segments })`), shares one subscription per name among the
+`subscribe` calls of that name, and declares `lag` only. The stores are in
+[Stores](/docs/messaging/typescript/api/#stores).
+
+What this covers: the event's headers and payload, the outbox append inside a transaction, the relay's publish, the
+consumer's marker, the handler's transaction and the duplicate skip. What it does not cover: a real broker's ordering
+and delivery, a real database's transactions and schema, and the partitions or consumer groups — an add-on's own kit
+run is for those.
+
+## Proving an add-on
+
+The two kits under the `snodra-messaging/testing` subpath run the specification's checks against an add-on, with the
+ids of the specification:
+
+```ts
+import { runEventStoreConformance, runStoreConformance } from 'snodra-messaging/testing';
+import { kafka, kafkaConfigFromEnv } from 'snodra-messaging-kafka';
+import { MemoryStore } from 'snodra-messaging';
+
+// The nine event-store checks; `open()` returns one service instance per call and `markers` is the
+// message store's processed-events port.
+await runEventStoreConformance({
+  source: 'snodra.events',
+  open: () => kafka(kafkaConfigFromEnv()),
+  markers: new MemoryStore().processed,
+});
+
+// The nine message-store checks; `open()` returns the store once.
+await runStoreConformance(() => new MemoryStore());
+```
+
+`EVENT_STORE_CHECKS` and `MESSAGE_STORE_CHECKS` are the lists (`checks.txt` and `store-checks.txt` in the source hold
+the same ids, and a test compares them). A kit runs the checks in order and stops at the first failure, naming the
+check and the store, with the check's own failure as the cause; a level other than 2 is refused. The ids are the
+specification's; the two columns are independent lists, not pairs:
+
+| The nine event-store ids | The nine message-store ids |
+|---|---|
+| `headers_round_trip` | `appended_entry_is_claimed_in_created_seq_order` |
+| `same_key_arrives_in_publish_order` | `outbox_rejects_a_payload_that_is_not_a_json_object` |
+| `every_processor_gets_every_event` | `pending_counts_entries_neither_sent_nor_failed` |
+| `instances_share_a_processor` | `rolled_back_transaction_leaves_no_outbox_entry` |
+| `a_joining_instance_announces_its_first_assignment` | `rolled_back_handler_leaves_no_processed_marker` |
+| `an_instance_left_without_segments_closes_its_change` | `processed_marker_records_once` |
+| `unacked_delivery_is_redelivered` | `concurrent_relays_publish_each_entry_once` |
+| `redelivered_after_commit_is_skipped` | `expired_lease_is_reclaimed` |
+| `paused_subscription_receives_nothing_and_resumes_in_place` | `purge_removes_only_sent_before` |
+
+The level-3 and level-4 checks (replay, lag, browse, dead letters, processor control, sagas) are not in these kits; a
+level-2 add-on has nothing to prove for them.
+
 ## The conformance service as the reference
 
 `examples/conformance-service` is a complete service written with the public API, and the one the conformance runner
@@ -133,6 +226,14 @@ The runner is v0.6.0 and the hub image defaults to `snodra/snodra-server:0.8.1` 
 names one line per check, and a skipped check means the level was not reached, not that it passed. Against this
 service it reports 39 passed, 0 failed, 0 skipped: level 1 reached. The same script is the model for testing a service
 against a real hub: start the hub, point `SNODRA_SERVER_ADDRESS` at it, and drive the service through its own types.
+
+Level 2 has a second reference: `examples/store-interop` is the TypeScript probe of the snodra-conformance
+interoperability harness's `stores` profile at level 2. It runs one `App` per store family — the in-memory message
+store with Kafka and RabbitMQ Streams, and the SQL and MongoDB add-ons — serves the profile's shared
+`orders.interop.*` commands, and consumes `orders.OrderPlaced` in the processor the other languages' probes share, so
+the harness proves that events published here are read elsewhere and the reverse through one Kafka consumer group, one
+RabbitMQ Streams consumer name and one set of shared databases. It runs with Docker, the harness's driver and
+`TS_SRC`/`TS_REF`; the library's own tests of the probe need none of them.
 
 ## Trace assertions
 
@@ -169,17 +270,23 @@ assert.equal(spans[0]?.kind, SpanKind.SERVER);
 
 The OpenTelemetry SDK, the exporter and the context manager are the application's to add; the add-on depends on the
 API only. `AsyncLocalStorageContextManager` must be installed before the app is built if a handler's span is to be
-current across its `await`s. For metrics, the add-on's six `snodra.hub.client.*` instruments are recorded on the meter
-scope `snodra`, with `kind`, `type` and `outcome` on the request-duration histogram and `result` on the token counter;
-an in-memory metric reader asserts on them the same way. See
+current across its `await`s. For metrics, the add-on's eleven instruments are recorded on the meter scope `snodra` —
+the six `snodra.hub.client.*` ones, plus `snodra.outbox.published`, `snodra.events.consumed`,
+`snodra.event.handler.duration` and the `snodra.outbox.pending`/`snodra.outbox.oldest.age` gauges — with `kind`, `type`
+and `outcome` on the request-duration histogram and `result` on the token counter; an in-memory metric reader asserts
+on them the same way, and an app on the in-memory stores plus a relay produces the outbox and event ones. See
 [Telemetry](/docs/messaging/typescript/api/#telemetry).
 
 ## Limits
 
 - No in-process hub, no fake clock and no JWKS fixture are exported, so a test cannot exercise the wire, a reconnect
-  or a token fetch without a real hub and a real issuer.
+  or a token fetch without a real hub and a real issuer. The in-memory stores do not need one.
 - A guarded handler cannot be tested in a hubless app without a JWKS, because `start()` refuses it.
+- The kits prove an add-on's port; they do not start the broker or the database, so the add-on's own tests run them
+  against real infrastructure (Testcontainers, in the library's repository).
 - `app.contracts()` lets a test assert the declared contracts, but the library offers no helper that compares two
   services' schemas.
 - The add-on starts no metric export and installs no provider: a metric assertion needs the SDK and a reader of the
   test's own.
+- The in-memory stores are not durable and keep everything until the process ends; they are for tests and local runs,
+  never a fallback for a missing store.

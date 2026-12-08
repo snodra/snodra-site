@@ -8,8 +8,9 @@ This walkthrough connects one service to a running server and sends it a command
 existing quickstarts for the code instead of repeating them: the Kotlin, Rust, Go and Python pages are the
 reference for handlers and buses. All five official libraries cover commands and queries; the four at
 level 4 (Kotlin, Rust, Go and Python) also cover events, processor status, control, reset and replay, dead
-letters, sagas and idempotent external calls. TypeScript is at level 1, so this walkthrough stops at the
-command for it.
+letters, sagas and idempotent external calls. TypeScript is at level 2: commands and queries, and events
+through the outbox and the relay, without processor control or sagas, so this walkthrough stops at the
+command and the [event](/docs/messaging/typescript/quickstart/#an-event) for it.
 
 ## Before you start
 
@@ -90,11 +91,12 @@ export SNODRA_SERVER_ADDRESS=static://localhost:7000
 </TabItem>
 <TabItem label="TypeScript">
 
-The TypeScript library is source only until its first release;
-[installation](/docs/getting-started/installation/#typescript) builds the workspace, and the
+The TypeScript library is published on npm as `snodra-messaging@0.1.1`;
+[installation](/docs/getting-started/installation/#typescript) has the line, and the
 [quick start](/docs/messaging/typescript/quickstart/) has a complete service. An `App` registers handlers with
-`commandHandler`, `queryHandler`, `streamHandler` and `subscriptionHandler`; `start()` opens the hub streams and
-registers the types. It is at feature level 1: commands and queries only, no events, processors or sagas yet.
+`commandHandler`, `queryHandler`, `streamHandler`, `subscriptionHandler` and `eventHandler`; `start()` opens the hub
+streams and registers the types. It is at feature level 2: commands and queries, plus events through the outbox and the
+relay, with no processor control, dead letters or sagas yet.
 ```sh
 export SNODRA_SERVICE_NAME=orders
 export SNODRA_SERVER_ADDRESS=static://localhost:7000
