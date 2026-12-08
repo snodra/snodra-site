@@ -7,7 +7,7 @@ Node.js 24 programs in one npm project that depends on the published library ([O
 
 ## What you need
 
-- Node.js 24 or later, and the library installed in the project: `npm install snodra-messaging@0.1.1`, with
+- Node.js 24 or later, and the library installed in the project: `npm install snodra-messaging@0.2.0`, with
   `typescript` and `@types/node` as dev dependencies for the build.
 - A hub: `docker run --rm -p 7000:7000 -p 7001:7001 snodra/snodra-server:0.8.1` ([Hub quick start](/docs/server/quickstart/)).
 
@@ -23,7 +23,7 @@ orders-service/
     gateway.ts
 ```
 
-The `package.json` declares the library and the compiler; `npm install` resolves `snodra-messaging@0.1.1` from npm
+The `package.json` declares the library and the compiler; `npm install` resolves `snodra-messaging@0.2.0` from npm
 into `node_modules`:
 
 ```json
@@ -32,7 +32,7 @@ into `node_modules`:
   "private": true,
   "type": "module",
   "dependencies": {
-    "snodra-messaging": "0.1.1"
+    "snodra-messaging": "0.2.0"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",

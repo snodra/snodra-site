@@ -9,19 +9,19 @@ outbox, the relay, the event consumers and the telemetry, and you write async fu
 
 The library **claims level 1 (core)** of the Snodra library specification and **implements level 2 (events)**: the
 level-2 rules are proved by the add-on kits, the cross-language stores interop run and the library's own tests, and the
-conformance runner does not claim level 2 yet. It is published on npm as `snodra-messaging@0.1.1` and
-`snodra-messaging-observability@0.1.1`; it is pre-1.0, so its API is not fixed.
+conformance runner does not claim level 2 yet. It is published on npm as `snodra-messaging@0.2.0` and
+`snodra-messaging-observability@0.2.0`; it is pre-1.0, so its API is not fixed.
 [Feature levels](/docs/library-authors/feature-levels/) defines what each level covers.
 
 ## Install
 
 ```sh
-npm install snodra-messaging@0.1.1
-npm install snodra-messaging-observability@0.1.1   # optional: the OpenTelemetry telemetry
+npm install snodra-messaging@0.2.0
+npm install snodra-messaging-observability@0.2.0   # optional: the OpenTelemetry telemetry
 ```
 
 It needs Node.js 24 or later. Both packages ship JavaScript and declarations under `dist/`, which their `exports`
-map points at, and the add-on's `0.1.1` depends on `snodra-messaging@0.1.1`. Two packages are published:
+map points at, and the add-on's `0.2.0` depends on `snodra-messaging@0.2.0`. Two packages are published:
 
 | npm name | What it is |
 |---|---|

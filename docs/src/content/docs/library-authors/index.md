@@ -47,7 +47,7 @@ level 1 and implementing level 2: the hub client, commands and queries in every 
 and the message contracts of every handled type, plus events through the outbox and the relay, the consumer, the
 event-store and message-store ports with their in-memory implementations, four store add-ons and the two kits. Its
 level 2 is not claimed by the runner yet;
-`snodra-messaging@0.1.1` and `snodra-messaging-observability@0.1.1` are on npm, and the four store add-ons are
+`snodra-messaging@0.2.0` and `snodra-messaging-observability@0.2.0` are on npm, and the four store add-ons are
 unpublished workspace packages. The
 [conformance runner](/docs/library-authors/conformance/) ([releases](https://github.com/snodra/snodra-conformance/releases)) proves level 1
 for all five (contract version 2, runner v0.6.0 or later); levels 2 to 4 are proved by the add-on kits and, for the rules the runner does not check yet, each

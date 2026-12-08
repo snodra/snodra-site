@@ -174,11 +174,11 @@ Next: [the Python quick start](/docs/messaging/python/quickstart/), then
 The TypeScript library claims feature level 1 and implements level 2; it is pre-1.0 and comes from npm:
 
 ```sh
-npm install snodra-messaging@0.1.1
-npm install snodra-messaging-observability@0.1.1   # optional: OpenTelemetry metrics and traces
+npm install snodra-messaging@0.2.0
+npm install snodra-messaging-observability@0.2.0   # optional: OpenTelemetry metrics and traces
 ```
 
-It needs Node 24 or later. `snodra-messaging-observability@0.1.1` depends on `snodra-messaging@0.1.1`, and both ship
+It needs Node 24 or later. `snodra-messaging-observability@0.2.0` depends on `snodra-messaging@0.2.0`, and both ship
 JavaScript and declarations under `dist/`. The library's own repository is a workspace, and building it from source is
 only for working on it ([overview](/docs/messaging/typescript/#from-source)).
 
