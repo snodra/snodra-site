@@ -14,13 +14,13 @@ Rust, Go and Python libraries share.
 | Rust | `snodra-messaging-kafka = "0.16"` |
 | Go | `github.com/snodra/snodra-messaging-go/kafka` (`go get github.com/snodra/snodra-messaging-go/kafka@v0.22`) |
 | Python | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka~=0.21.0`) |
-| TypeScript | `snodra-messaging-kafka` (source only: not published yet) |
+| TypeScript | `snodra-messaging-kafka@0.2.0` (`npm install snodra-messaging-kafka@0.2.0`) |
 
 The Kotlin module depends on the core starter; the Rust crate is passed to the builder with
 `.event_store(...)`. The Go module is one add-on module, passed to `snodra.New` with `WithEventStore`
 ([Go events](/docs/messaging/go/api/#events)). The Python package is `snodra-messaging-kafka`, passed
 to `snodra.App` with `event_store=` ([Python events](/docs/messaging/python/api/#events)). The TypeScript
-package is a workspace package of `snodra-messaging-ts`, passed to `new App(settings, { eventStore: kafka(config) })`
+package is `snodra-messaging-kafka@0.2.0` on npm, passed to `new App(settings, { eventStore: kafka(config) })`
 ([TypeScript events](/docs/messaging/typescript/api/#events)).
 
 ## Configuration

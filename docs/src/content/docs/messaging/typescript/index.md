@@ -7,10 +7,12 @@ commands, queries, streaming queries, subscription queries and events, and sends
 Snodra hub: the library keeps the hub streams, permits, reconnects, credentials, timeouts, the opt-in retry policy, the
 outbox, the relay, the event consumers and the telemetry, and you write async functions.
 
-The library **claims level 1 (core)** of the Snodra library specification and **implements level 2 (events)**: the
-level-2 rules are proved by the add-on kits, the cross-language stores interop run and the library's own tests, and the
-conformance runner does not claim level 2 yet. It is published on npm as `snodra-messaging@0.2.0` and
-`snodra-messaging-observability@0.2.0`; it is pre-1.0, so its API is not fixed.
+The library **claims level 2 (events)** of the Snodra library specification: its level 1 is proved by the conformance
+runner, and its level 2 by the add-on kits (the nine event-store ids on Kafka and RabbitMQ Streams; the nine
+message-store ids on PostgreSQL, MySQL and MongoDB), the cross-language `stores` interop run and the library's own
+tests for the four level-2 rules the runner does not check yet (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`,
+`L2-NO-ADD-ON`). It is published on npm as `snodra-messaging@0.2.0`, `snodra-messaging-observability@0.2.0` and the
+four add-ons, all at `0.2.0`; it is pre-1.0, so its API is not fixed.
 [Feature levels](/docs/library-authors/feature-levels/) defines what each level covers.
 
 ## Install
@@ -18,15 +20,25 @@ conformance runner does not claim level 2 yet. It is published on npm as `snodra
 ```sh
 npm install snodra-messaging@0.2.0
 npm install snodra-messaging-observability@0.2.0   # optional: the OpenTelemetry telemetry
+
+# one event store and one message store, chosen from:
+npm install snodra-messaging-kafka@0.2.0      # Kafka event store
+npm install snodra-messaging-rabbitmq@0.2.0   # RabbitMQ Streams event store
+npm install snodra-messaging-sql@0.2.0        # PostgreSQL and MySQL message store
+npm install snodra-messaging-mongo@0.2.0      # MongoDB message store
 ```
 
-It needs Node.js 24 or later. Both packages ship JavaScript and declarations under `dist/`, which their `exports`
-map points at, and the add-on's `0.2.0` depends on `snodra-messaging@0.2.0`. Two packages are published:
+It needs Node.js 24 or later. Every package ships JavaScript and declarations under `dist/`, which their `exports`
+map points at, and each add-on's `0.2.0` depends on `snodra-messaging@0.2.0`. Six packages are published:
 
 | npm name | What it is |
 |---|---|
 | `snodra-messaging` | the library: messages, the `App`, its handlers, the stores' ports and settings |
 | `snodra-messaging-observability` | the OpenTelemetry implementation of the library's `Telemetry` |
+| `snodra-messaging-kafka` | the Kafka event store |
+| `snodra-messaging-rabbitmq` | the RabbitMQ Streams event store |
+| `snodra-messaging-sql` | the PostgreSQL and MySQL message store |
+| `snodra-messaging-mongo` | the MongoDB message store |
 
 A service of your own is an ordinary npm project that depends on `snodra-messaging`: a directory with its own
 `package.json` (`"type": "module"`) and `tsconfig.json`, where `npm install` puts the package in `node_modules`. The
@@ -89,15 +101,14 @@ deadlines and idempotent external calls — and the kit checks that prove them.
 
 | Add-on | Package | Published |
 |---|---|---|
-| Kafka event store | `snodra-messaging-kafka` | no: source only |
-| RabbitMQ Streams event store | `snodra-messaging-rabbitmq` | no: source only |
-| MongoDB message store | `snodra-messaging-mongo` | no: source only |
-| SQL message store (PostgreSQL, MySQL) | `snodra-messaging-sql` | no: source only |
+| Kafka event store | `snodra-messaging-kafka` | yes, `0.2.0` |
+| RabbitMQ Streams event store | `snodra-messaging-rabbitmq` | yes, `0.2.0` |
+| MongoDB message store | `snodra-messaging-mongo` | yes, `0.2.0` |
+| SQL message store (PostgreSQL, MySQL) | `snodra-messaging-sql` | yes, `0.2.0` |
 
-A service needs one event store and one message store, passed to `new App(settings, { eventStore, store })`. The four
-add-ons live in the library's workspace, are built by `npm run build` and are used from source (a workspace dependency
-or a path install) until their release; no npm version is published for them yet. The
-[add-ons pages](/docs/add-ons/) describe the settings, the guarantees and the capabilities of each.
+A service needs one event store and one message store, passed to `new App(settings, { eventStore, store })`. Each
+add-on is a package of its own on npm at `0.2.0`, depending on `snodra-messaging@0.2.0` and on its client; its
+capabilities, settings and tested platforms are on the [add-ons pages](/docs/add-ons/).
 
 ## A first handler
 
@@ -238,9 +249,10 @@ The library's source, its `SPEC-GAPS.md` (the specification questions the librar
 
 - Levels 3–4 are absent: no processor status or control, reset or replay, dead letters, sagas, deadlines or idempotent
   external calls.
-- Level 2 is implemented but not claimed yet: the conformance runner checks level 1 only, and the level-2 rules it
-  will check stay with the library's own tests until then.
-- The four store add-ons are not published; they are used from source.
+- Level 2 is claimed through the add-on kits, the cross-language stores interop run and the library's own tests; the
+  conformance runner checks level 1 only, so the four level-2 rules it does not check yet (`L2-HEADERS`, `L2-OUTBOX`,
+  `L2-CONSUME`, `L2-NO-ADD-ON`) rest on the library's own tests.
+- The add-ons declare no `browse` and no `replay` capability: the library has no event browser and no level-3 reset.
 - There is no public in-process hub helper for tests ([Testing](/docs/messaging/typescript/testing/)).
 - A gather, a stream and a subscription need a hub; without one they fail `NEVER_SENT`.
 - Integers are held as JavaScript numbers in the safe range; a wider integer is refused rather than rounded.

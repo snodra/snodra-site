@@ -17,12 +17,14 @@ whose checks it passes together with every lower level's.
 Commands and queries alone need neither an event store nor a message store: a level 1 library is complete without
 them.
 
-The official libraries claim: **Kotlin 4**, **Rust 4**, **Go 4**, **Python 4** and **TypeScript 1**. TypeScript claims
-level 1 and implements level 2: the hub client, commands and queries, credentials, several hubs and message contracts,
-plus events through the outbox and the relay, the consumer, the two store ports with their in-memory implementations,
-the four store add-ons (unpublished) and the two kits. Its level 2 is not claimed yet — the conformance runner checks
-level 1 only, and the claim follows the level-2 gate — so the level-2 rules the runner will check stay with its own
-tests, while the two kit checks pass on every add-on. Levels 3 and 4 are not implemented. The Go and
+The official libraries claim: **Kotlin 4**, **Rust 4**, **Go 4**, **Python 4** and **TypeScript 2**. TypeScript claims
+level 2 (events): the hub client, commands and queries, credentials, several hubs and message contracts, plus events
+through the outbox and the relay, the consumer, the two store ports with their in-memory implementations, the four
+store add-ons and the two kits. Its level 1 is proved by the conformance runner; its level 2 by the add-on kits — the
+nine event-store ids on Kafka and RabbitMQ Streams and the nine message-store ids on PostgreSQL, MySQL and MongoDB —
+and by the cross-language `stores` interop run, while the four level-2 rules the runner does not check yet
+(`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`) are proved by its own tests. Levels 3 and 4 are not
+implemented. The Go and
 Python libraries have no event browser, so their event-store add-ons declare no `browse` capability; the TypeScript
 add-ons declare none either. Their event-store kits omit the four positive `browse` checks and run
 `no_browser_without_capability`: a store that does not declare `browse` proves the absence, and one that does is a kit

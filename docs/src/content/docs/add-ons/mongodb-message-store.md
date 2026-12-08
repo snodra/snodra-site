@@ -14,7 +14,7 @@ change and the event commit together.
 | Rust | `snodra-messaging-mongo = "0.16"` |
 | Go | `github.com/snodra/snodra-messaging-go/mongo` (`go get github.com/snodra/snodra-messaging-go/mongo@v0.22`) |
 | Python | `snodra-messaging-mongo` (`pip install snodra-messaging-mongo~=0.21.0`) |
-| TypeScript | `snodra-messaging-mongo` (source only: not published yet) |
+| TypeScript | `snodra-messaging-mongo@0.2.0` (`npm install snodra-messaging-mongo@0.2.0`) |
 
 The Kotlin module brings Spring Data MongoDB; a service needs a `MongoTemplate`. The Rust crate takes
 a `mongodb::Client` and a database from your code; it reads no connection setting of its own. The Go
@@ -23,7 +23,7 @@ module is one add-on module: `mongo.New(mongo.FromEnv())` creates its own client
 ([Go events](/docs/messaging/go/api/#events)). The Python package is `snodra-messaging-mongo`:
 `MongoStore(MongoConfig.from_env())` creates its own client, or takes a service's `AsyncMongoClient`, and
 is passed to `snodra.App` with `store=` ([Python events](/docs/messaging/python/api/#events)). The TypeScript
-package is a workspace package of `snodra-messaging-ts`: `mongo(mongoConfigFromEnv())` creates its own client, and it
+package is `snodra-messaging-mongo@0.2.0` on npm: `mongo(mongoConfigFromEnv())` creates its own client, and it
 is passed to `new App(settings, { store })` ([TypeScript events](/docs/messaging/typescript/api/#events)).
 
 ## Configuration

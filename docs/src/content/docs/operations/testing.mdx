@@ -74,7 +74,7 @@ The fixtures run the library's own runtime, so a passing saga test behaves like 
 in-memory buses do not commit or use credits; they are for unit tests, not for proving delivery.
 For the service-level examples, see [Go testing](/docs/messaging/go/testing/) and [Python testing](/docs/messaging/python/testing/).
 
-The TypeScript library (level 1 claimed, level 2 implemented) ships no saga fixture and no in-process hub, but it
+The TypeScript library (level 2 claimed) ships no saga fixture and no in-process hub, but it
 does ship the in-memory stores and the two conformance kits: a test builds an `App` with `hubEnabled: false` and its
 command and query handlers answer in-process, or gives it `MemoryStore` and `MemoryEventStore` to publish and consume
 an event, and an add-on runs

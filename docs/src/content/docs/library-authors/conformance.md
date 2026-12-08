@@ -12,7 +12,7 @@ use it to get your library listed.
   library through a real hub and through fake hubs of its own, and checks every `L1-*` id of
   [feature-levels.md](/docs/library-authors/feature-levels/#level-1-core).
 - **Levels 2 to 4** are proved by the event-store and message-store conformance kits that ship with the Kotlin, Rust,
-  Go and Python libraries: every add-on runs them in its own tests
+  Go, Python and TypeScript libraries: every add-on runs them in its own tests
   ([event-store-add-ons.md](/docs/library-authors/event-store-add-ons/#the-conformance-kit),
   [message-store-add-ons.md](/docs/library-authors/message-store-add-ons/#the-conformance-kit)). A library in another language ports them.
   The checks of levels 2 to 4 marked "runner, not checked yet" in [feature-levels.md](/docs/library-authors/feature-levels/) are proved by

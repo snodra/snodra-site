@@ -660,8 +660,8 @@ The four add-ons implement the ports against real infrastructure, and each ships
 | SQL (PostgreSQL, MySQL) | `snodra-messaging-sql` | message store |
 | MongoDB | `snodra-messaging-mongo` | message store |
 
-None of them is published: they live in the library's workspace and are used from source until their release. Their
-settings, guarantees and tested platforms are on the [add-ons pages](/docs/add-ons/).
+All four are packages of this library's workspace, and all four are on npm at `0.2.0`. Their settings, guarantees and
+tested platforms are on the [add-ons pages](/docs/add-ons/).
 
 ### The conformance kits
 
@@ -884,9 +884,11 @@ specification yet (`SPEC-GAPS.md`, SG-17).
 
 - **Levels 3–4 are absent.** No processor status or control, reset or replay, dead letters, sagas, deadlines or
   idempotent external calls, and no level-3/4 kit checks.
-- **Level 2 is implemented but not claimed yet.** The conformance runner checks level 1 only; the level-2 rules it will
-  check stay with the library's own tests until then, and the two kit checks are proved by the add-ons.
-- **The four store add-ons are unpublished.** They are used from source; no npm version names them.
+- **Level 2 is claimed through its kits and tests, not the runner.** The conformance runner checks level 1 only; the
+  four level-2 rules it does not check yet (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`) rest on the
+  library's own tests, and the two kit checks are proved by the add-ons.
+- **The add-ons declare no `browse` and no `replay`.** The library has no event browser, and the level-3 reset is
+  absent.
 - **No public in-process hub helper.** The library's own tests use fixtures that are not exported
   ([Testing](/docs/messaging/typescript/testing/)).
 - **Retries cover unary calls only.** A gather, a stream and a subscription are bound to the hub they were written to
@@ -903,5 +905,6 @@ specification yet (`SPEC-GAPS.md`, SG-17).
 - **A drained `dns:///` address is closed before its in-flight work ends**: calls already written to it fail
   `OUTCOME_UNKNOWN` rather than being awaited (`SPEC-GAPS.md`, SG-15).
 - **No `SNODRA_*` variable configures the shutdown.** `stop()` uses the protocol's own bounds.
-- **Two packages are published; the add-ons are not.** `snodra-messaging@0.2.0` and
-  `snodra-messaging-observability@0.2.0` are on npm; the store add-ons are source-only.
+- **Six packages are published, all at `0.2.0`.** `snodra-messaging`, `snodra-messaging-observability` and the four
+  add-ons (`snodra-messaging-kafka`, `snodra-messaging-rabbitmq`, `snodra-messaging-sql`, `snodra-messaging-mongo`)
+  are on npm.
