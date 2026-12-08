@@ -11,7 +11,7 @@ the short operator's map; the server's exhaustive metric tables are in
 | Source | Prefix | What it tells you |
 |---|---|---|
 | Server | `snodra_server_*` | Requests, latency, queues, permits, connected instances, processor status, auth failures, events API calls |
-| Client libraries | `snodra_*` | Every library: hub-client latency, connected hubs, handlers in flight and credential counters (`snodra_hub_client_*`). The five libraries at level 2 or above (Kotlin, Rust, Go, Python and TypeScript) also: the outbox and consumed events. The four level-4 libraries (Kotlin, Rust, Go and Python) also: processor lag and state, dead letters and sagas |
+| Client libraries | `snodra_*` | Every library: hub-client latency, connected hubs, handlers in flight and credential counters (`snodra_hub_client_*`). The five libraries that implement level 2 or above (Kotlin, Rust, Go, Python and TypeScript) also: the outbox and consumed events. The four level-4 libraries (Kotlin, Rust, Go and Python) also: processor lag and state, dead letters and sagas |
 | Event browser | `snodra_event_browser_*` | Subscription lag and refresh outcomes (when it runs as its own service) |
 
 Every series carries `job` (the service name) and `instance` (the instance id). The server uses
@@ -74,10 +74,10 @@ with the first consumed record.
 | Backlog | `snodra_outbox_pending`, `snodra_outbox_oldest_age_seconds` | Events are committed but not reaching the event store |
 | Consumption | `snodra_processor_lag`, `snodra_dead_letters` | A processor is falling behind or parking records |
 
-The backlog and consumption metrics come from every library at level 2 or above: Kotlin, Rust, Go, Python and TypeScript
-export the outbox and consumed-event instruments. `snodra_processor_lag` and `snodra_dead_letters` come from the four
-level-4 libraries (Kotlin, Rust, Go and Python); a TypeScript service at level 2 has no processor control or dead
-letters to report.
+The backlog and consumption metrics come from every library that implements level 2 or above: Kotlin, Rust, Go,
+Python and TypeScript export the outbox and consumed-event instruments. `snodra_processor_lag` and
+`snodra_dead_letters` come from the four level-4 libraries (Kotlin, Rust, Go and Python); a TypeScript service that
+implements level 2 has no processor control or dead letters to report.
 
 Two more are worth a page: `snodra_server_auth_violations_total` during an access-control rollout, and
 `snodra_processor_state` for a processor stuck in `FAILING` or `PAUSED`.

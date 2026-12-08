@@ -544,8 +544,9 @@ await app.publish(OrderPlaced({ orderId: 'o-1', total: 2500 }), { key: 'o-1' });
 `app.eventHandler(definition, handler, options?)` registers the handler of one event type. `options.processor` names
 the processor (`[a-z0-9][a-z0-9-]{0,47}`; `default` when absent): a processor has its own subscription
 `<prefix>.<processor>` and its own processed-event markers, so one event type handled in two processors reaches both,
-and a failure in one does not affect the other. Registration is closed once `start()` is called, and a second handler
-of one type in one processor throws a `TypeError`. A handler receives the decoded event and a `HandlerContext`:
+and a failure in one does not affect the other. Several handlers of one type in one processor all run, in
+registration order. Registration is closed once `start()` is called: a later registration throws
+`RegistrationClosedError`. A handler receives the decoded event and a `HandlerContext`:
 
 - `signal` aborts at shutdown;
 - `correlationId` is the event's `correlationId` header, or its id when the header is absent or empty;
@@ -667,9 +668,9 @@ settings, guarantees and tested platforms are on the [add-ons pages](/docs/add-o
 `snodra-messaging/testing` exports the two kits an add-on runs to prove its port, with the specification's check ids:
 `runEventStoreConformance(kit)` with `EVENT_STORE_CHECKS` (the nine event-store ids) and
 `runStoreConformance(open)` with `MESSAGE_STORE_CHECKS` (the nine message-store ids). Each runs its checks in order and
-stops at the first failure, naming the check and the store. A kit imports only `node:assert/strict` and the core, so an
-add-on depends on the core and never the reverse. [Testing](/docs/messaging/typescript/testing/#proving-an-add-on)
-shows the two calls.
+stops at the first failure, naming the check and the store. A kit imports Node's standard library and the core
+only, so an add-on depends on the core and never the reverse.
+[Testing](/docs/messaging/typescript/testing/#proving-an-add-on) shows the two calls.
 
 ## Errors
 

@@ -4,7 +4,8 @@ title: "Installation"
 
 Snodra has six pieces to install: the server and five client libraries — Kotlin, Rust, Go, Python and TypeScript. A
 service uses one library; the server runs separately and every service connects to it. The first four libraries are
-published at feature level 4; TypeScript is published at feature level 1 and implements level 2.
+published at feature level 4; TypeScript claims feature level 1 and implements level 2, which the conformance
+runner does not claim yet.
 
 ## Server
 
@@ -170,7 +171,7 @@ Next: [the Python quick start](/docs/messaging/python/quickstart/), then
 
 ## TypeScript
 
-The TypeScript library is at feature level 2, pre-1.0, and comes from npm:
+The TypeScript library claims feature level 1 and implements level 2; it is pre-1.0 and comes from npm:
 
 ```sh
 npm install snodra-messaging@0.1.1

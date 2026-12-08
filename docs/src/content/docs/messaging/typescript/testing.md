@@ -148,7 +148,8 @@ assert.deepEqual(handled, ['o-1']);
 await app.stop();
 ```
 
-Both stores are in memory and not durable, and each warns once when it is built. `MemoryStore` has real transactions:
+Both stores are in memory and not durable; `MemoryEventStore` warns once when it is built, and `MemoryStore`
+does not. `MemoryStore` has real transactions:
 a rollback leaves no outbox entry and no marker, a second live transaction writing one record is a
 `MessageStoreConflictError`, and the relay is woken after every committed append. `MemoryEventStore` keeps one log per
 source in four segments (`new MemoryEventStore({ segments })`), shares one subscription per name among the

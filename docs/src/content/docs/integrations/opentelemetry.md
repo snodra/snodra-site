@@ -83,9 +83,9 @@ outbox and event ones (`snodra.outbox.published`, `snodra.events.consumed`, `sno
 until levels 3 and 4.
 
 Where two libraries export the same signal they use the same instrument name. Every library exports the hub-client
-instruments (`snodra.hub.client.*`); the five libraries at level 2 or above (Kotlin, Rust, Go, Python and TypeScript) also
-export the outbox and consumed-event instruments, and the four level-4 libraries (Kotlin, Rust, Go and Python) the
-processor, dead-letter and saga ones, so a dashboard built on those is populated by a service on
+instruments (`snodra.hub.client.*`); the five libraries that implement level 2 or above (Kotlin, Rust, Go, Python
+and TypeScript) also export the outbox and consumed-event instruments, and the four level-4 libraries (Kotlin, Rust,
+Go and Python) the processor, dead-letter and saga ones, so a dashboard built on those is populated by a service on
 any of them.
 
 ## Signal names
@@ -93,7 +93,7 @@ any of them.
 | Prefix | Owner |
 |---|---|
 | `snodra_server_*` | the server |
-| `snodra_*` | the client library: hub client (every library); outbox and events (every library at level 2 or above: Kotlin, Rust, Go, Python, TypeScript); processors, dead letters, sagas (every level-4 library: Kotlin, Rust, Go, Python) |
+| `snodra_*` | the client library: hub client (every library); outbox and events (every library that implements level 2 or above: Kotlin, Rust, Go, Python, TypeScript); processors, dead letters, sagas (every level-4 library: Kotlin, Rust, Go, Python) |
 | `snodra_event_browser_*` | the event browser service |
 
 Dots in instrument names become underscores in Prometheus, and counters gain `_total`. Gauges from a
