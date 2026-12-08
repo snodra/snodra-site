@@ -11,6 +11,16 @@ export type Release = {
 // Newest first: the changelog renders the array in order and the teaser takes the first four.
 export const releases: Release[] = [
   {
+    project: "Snodra Messaging for TypeScript",
+    version: "0.2.0",
+    date: "8 Dec 2026",
+    iso: "2026-12-08",
+    summary:
+      "All six TypeScript packages at 0.2.0 and feature level 2: events through the outbox, the relay and the consumer, the two conformance kits, and the Kafka, RabbitMQ Streams, SQL and MongoDB store add-ons.",
+    href: "https://github.com/snodra/snodra-messaging-ts/releases/tag/v0.2.0",
+    accent: "sky",
+  },
+  {
     project: "Snodra Messaging for Go",
     version: "0.22.1",
     date: "5 Dec 2026",

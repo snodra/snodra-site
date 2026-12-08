@@ -26,7 +26,7 @@ and by the cross-language `stores` interop run, while the four level-2 rules the
 (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`) are proved by its own tests. Levels 3 and 4 are not
 implemented. The Go and
 Python libraries have no event browser, so their event-store add-ons declare no `browse` capability; the TypeScript
-add-ons declare none either. Their event-store kits omit the four positive `browse` checks and run
+add-ons declare none either. The Go and Python event-store kits omit the four positive `browse` checks and run
 `no_browser_without_capability`: a store that does not declare `browse` proves the absence, and one that does is a kit
 difference — Go skips the check, Python reports it with a note — because neither library can run the positive checks.
 

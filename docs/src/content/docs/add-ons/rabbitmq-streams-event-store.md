@@ -178,7 +178,7 @@ node stalls the partitions it led until the broker's consumer-disconnect timeout
 |---|---|---|---|---|---|
 | `replay` | with the management API | with the management API | with `SNODRA_RABBITMQ_MANAGEMENT_URL`, once `Open` found its metrics collection on | with `SNODRA_RABBITMQ_MANAGEMENT_URL`, once `open` found its metrics collection on | no: the level-3 reset is not implemented |
 | `lag` | yes | yes | yes | yes | yes |
-| `native-dead-letter` | yes | yes | yes | yes | yes |
+| `native-dead-letter` | yes | yes | yes | yes | yes: the destination, unused until level 3 |
 | `browse` | yes | yes | no: the Go library has no event browser | no: the Python library has no event browser | no: the TypeScript library has no event browser |
 
 ## Read next

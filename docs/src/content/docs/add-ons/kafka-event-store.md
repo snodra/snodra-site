@@ -228,11 +228,12 @@ ExternalSourceConfig(
 |---|---|---|---|---|---|
 | `replay` | yes | yes | yes | yes | no: the level-3 reset is not implemented |
 | `lag` | yes | yes | yes | yes | yes |
-| `native-dead-letter` | yes | yes | yes | yes | yes |
+| `native-dead-letter` | yes | yes | yes | yes | yes: the destination, unused until level 3 |
 | `browse` | yes | yes | no: the Go library has no event browser | no: the Python library has no event browser | no: the TypeScript library has no event browser |
 
-The TypeScript add-on declares `lag` and `native-dead-letter`; `admin()` throws `EventStoreUnsupportedError('replay')`
-until the level-3 reset exists, so it declares no capability it does not honour.
+The TypeScript add-on declares `lag` and the native dead-letter destination; a level-2 service never parks a letter
+(that is level 3), so the capability names where a letter would go. `admin()` throws
+`EventStoreUnsupportedError('replay')` until the level-3 reset exists, so it declares no `replay` it cannot honour.
 
 ## Read next
 
