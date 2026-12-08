@@ -8,10 +8,10 @@ Snodra hub: the library keeps the hub streams, permits, reconnects, credentials,
 outbox, the relay, the event consumers and the telemetry, and you write async functions.
 
 The library **claims level 1 (core)** of the Snodra library specification and **implements level 2 (events)**: the
-level-2 rules are proved by the add-on kits and the cross-language stores interop run, and the conformance runner does
-not claim level 2 yet. It is published on npm as `snodra-messaging@0.1.1` and `snodra-messaging-observability@0.1.1`;
-it is pre-1.0, so its API is not fixed. [Feature levels](/docs/library-authors/feature-levels/) defines what each level
-covers.
+level-2 rules are proved by the add-on kits, the cross-language stores interop run and the library's own tests, and the
+conformance runner does not claim level 2 yet. It is published on npm as `snodra-messaging@0.1.1` and
+`snodra-messaging-observability@0.1.1`; it is pre-1.0, so its API is not fixed.
+[Feature levels](/docs/library-authors/feature-levels/) defines what each level covers.
 
 ## Install
 
