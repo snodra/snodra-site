@@ -84,10 +84,12 @@ app its own `instance`.
 | `SNODRA_STORE_INIT_SCHEMA` | `storeInitSchema` | `true` | apply the message store's schema at start; `false` only checks it |
 | `SNODRA_CONSUMER_ENABLED` | `consumerEnabled` | `true` | whether this instance reads its processors' subscriptions |
 | `SNODRA_CONSUMER_MAX_ATTEMPTS` | `consumerMaxAttempts` | `5` | one record's handler attempts in all, at least 1 |
+| `SNODRA_EVENTS_DEAD_LETTER_MODE` | `deadLetterMode` | `collection` | where a record its processor cannot handle goes: `collection` (the message store's dead letters), `event-store` (the event store's native dead-letter destination, which needs `native-dead-letter`) or `log` |
+| `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS` | `deadLetterRetentionMs` | `2592000000` (30 days) | how long a letter parked in the message store's dead letters is kept; at least 1000 ms |
 
 The library reads no other `SNODRA_*` variable of the core. `SNODRA_SERVER_LOAD_FACTOR`, `SNODRA_SERVER_TAGS`,
-`SNODRA_SERVER_PRIORITIES` and the dead-letter, processor-control, saga and external-call settings belong to features
-this library does not implement, and are deferred with them. The four store add-ons read their own variables —
+`SNODRA_SERVER_PRIORITIES` and the saga and external-call settings belong to features this library
+does not implement, and are deferred with them. The four store add-ons read their own variables —
 `SNODRA_KAFKA_*`, `SNODRA_RABBITMQ_*`, `SNODRA_STORE_SQL_*` and `SNODRA_STORE_MONGO_*` — which
 [their pages](/docs/add-ons/) list; `SNODRA_STORE_INIT_SCHEMA` above is the core's and applies to any message store. No
 `SNODRA_*` variable configures the shutdown: `stop()` uses the protocol's own bounds.
@@ -116,7 +118,9 @@ is above that; the defaults are in the table above and the rules are in
 
 `SNODRA_STORE_INIT_SCHEMA` decides what `start()` does with a message store that implements `StoreLifecycle`: apply its
 schema idempotently (true) or only check it. `SNODRA_CONSUMER_MAX_ATTEMPTS` is how many attempts one record's handlers
-get before the record is counted `failed` and acknowledged.
+get before the record is parked as a dead letter, or logged and counted `failed` in the `log` mode.
+`SNODRA_EVENTS_DEAD_LETTER_MODE` picks between the three modes and `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS` says how
+long a parked letter is kept ([Dead letters](/docs/messaging/typescript/api/#dead-letters)).
 
 ## The add-ons' own settings
 

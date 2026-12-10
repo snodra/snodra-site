@@ -601,7 +601,8 @@ name when absent) unless `SNODRA_CONSUMER_ENABLED` is false. For every record it
   counted `skipped`, logged once per type and version, and acknowledged: a newer publisher and an older consumer
   coexist. An absent header reads as version 1.
 - **A failing handler is retried.** `SNODRA_CONSUMER_MAX_ATTEMPTS` attempts in all (5), one fixed second apart, then
-  the record is logged, counted `failed` and acknowledged — level 2 has no dead letters (`SPEC-GAPS.md`, SG-23).
+  the record is parked as a dead letter, or logged and counted `failed` in the `log` mode
+  ([Dead letters](#dead-letters); `SPEC-GAPS.md`, SG-23).
 - **A record that cannot be read is not retried.** No `type` header, a payload that is not a JSON object, or a value
   the handler's message cannot hold (a shape mismatch, an integer above `2^53 - 1`) is logged, counted `failed` and
   acknowledged at once; no retry can change it (`SPEC-GAPS.md`, SG-1). The decode attempt is timed once, so the
@@ -612,10 +613,44 @@ name when absent) unless `SNODRA_CONSUMER_ENABLED` is false. For every record it
 `stop()` drains the record in hand (at most 5 s) before it closes the subscriptions, so a record is never abandoned
 mid-handling; one that is left unacknowledged comes again to the next subscription of the name.
 
+### Dead letters
+
+A record the processor cannot handle goes where `SNODRA_EVENTS_DEAD_LETTER_MODE` says: `collection` parks it in the
+message store's dead letters (the default), `event-store` publishes it to the event store's dead-letter destination
+(the store declares `native-dead-letter`), and `log` logs it, counts it `failed` and acknowledges it. A letter is
+sequenced per `(processor, key)`, so one key's records stay in order, and a letter parked in `collection` is kept for
+`SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS` (30 days). A record found in the destination already, or parked already, is a
+duplicate and is acknowledged; the hub's dead-letter controls — list, retry, retry all and discard — are served by the
+processor control plane ([Processor control](#processor-control)).
+
+### Processor control
+
+`app.pauseProcessor(processor, { signal, timeoutMs })` pauses a processor on every instance of the service: the pause
+is written to the message store as `local`, this instance stops delivering at once without leaving the processor's
+subscription, and the other instances follow within the 5 s control poll. `app.resumeProcessor(processor, options?)`
+clears the stored pause and delivers again from where it stopped. Both are idempotent, bounded at `timeoutMs` (5 s by
+default), and refused with `InvalidRequestError` before `start()`, after `stop()` and for a processor this instance
+does not run.
+
+`app.resetHandler(handler, { processor })` registers what a reset of one processor clears before its replay rebuilds
+the rest. The handler receives a `ResetContext`, runs before any marker or position moves, in registration order with
+the processor's other reset handlers, and if it fails the reset stops with nothing moved. Its processor needs an event
+handler (`ConfigurationError` otherwise), and registration closes at `start()` as every registration does. A handler
+registered with `EventHandlerOptions.replay: false` is skipped on a replayed delivery while its stage-1 marker is still
+recorded and the record still acknowledged: it is for the effects a reset's replay must not repeat.
+
+The instance answers the hub's `ControlRequest`s off the read loop, one per processor at a time, with exactly one
+`ControlReply` on its arrival stream, and the leased reset follows prepare, execute and finish, with
+`CONTROL_REFUSAL_LOCKED`, `CONTROL_REFUSAL_NOT_PREPARED`, `CONTROL_REFUSAL_SUBSCRIBERS_ACTIVE` and
+`CONTROL_REFUSAL_UNSUPPORTED` (no `replay`) refusing as
+[Processor control](/docs/server/processor-control/) specifies. The processor status and the three processor
+instruments report each started processor's state, its assigned segments' lag and its sampled letters
+([Telemetry](#telemetry)).
+
 ## Stores
 
 `new App(settings, { eventStore, store })` takes the two stores a service's events go through. Both ports are declared
-in full, so a third-party add-on compiles once against the level-2 surface, and the library ships an in-memory
+in full, so a third-party add-on compiles once against the level-2 and level-3 surface, and the library ships an in-memory
 implementation of each for tests and local runs.
 
 ### The event store
@@ -623,31 +658,33 @@ implementation of each for tests and local runs.
 `EventStore` (`snodra-messaging`'s `eventstore.ts`) is the event log: `name`, `capabilities` (`replay`, `lag`,
 `native-dead-letter`, `browse`), `publish(event)`, `subscribe(spec)` and `compare(a, b)`. A subscription hands out
 `Assigned`, `Revoked` and `Delivery` events through `next()`, and offers `ack`, `redeliver`, `pause`, `resume`,
-`segments` and `close`. `admin(spec)` is the reset side and throws `EventStoreUnsupportedError('replay')` until level 3,
-so a store declares no capability it does not honour. A publish the store will never take is `EventStoreRejectedError`
-(the relay gives it up at once), any other failure is `EventStoreFailedError`, and a subscription or position the store
-cannot read is `EventStoreInvalidError`.
+`segments` and `close`. `admin(spec)` is the reset side: the subscription's `EventStoreAdmin`, whose `members()` lists
+the group's members, `plan(target)` the ranges to apply and `apply(ranges)` the write, and a store without `replay`
+throws `EventStoreUnsupportedError('replay')` there, so a store declares no capability it does not honour. A publish
+the store will never take is `EventStoreRejectedError` (the relay gives it up at once), any other failure is
+`EventStoreFailedError`, and a subscription or position the store cannot read is `EventStoreInvalidError`.
 
 `MemoryEventStore` runs the whole contract in one process: one log per source in a fixed number of segments (four by
 default, `new MemoryEventStore({ segments })`), a key placed on one segment so its events keep their order, positions
 as the decimal indexes of a segment, one subscription per name shared by every `subscribe` of that name in the process
-(competing instances), and `lag` as its only capability. It is not durable — it warns once at construction — and is for
+(competing instances), and both `lag` and `replay`. It is not durable — it warns once at construction — and is for
 tests and local runs.
 
 ### The message store
 
 `MessageStore` (`store.ts`) is the service's own database: `name`, `transaction(body)` (a nested call joins the bound
 transaction; `begin`/`commit`/`rollback`/`plain` are the manual forms, and `Tx.inner` is the add-on's own session type),
-and the ports `outbox`, `processed`, `deadLetters`, `control`, `external` and `sagas`. The last four belong to levels
-3–4 and throw `MessageStoreUnsupportedError` here. A store may also implement `StoreLifecycle` (`useClock`,
+and the ports `outbox`, `processed`, `deadLetters`, `control`, `external` and `sagas`. The last two belong to level 4
+and throw `MessageStoreUnsupportedError` here. A store may also implement `StoreLifecycle` (`useClock`,
 `initSchema`, `checkSchema`, `background`), which `start()` calls around its life; `SNODRA_STORE_INIT_SCHEMA` decides
 whether the schema is applied or only checked.
 
-`MemoryStore` implements the level-2 contract with real transactions: what a transaction writes is visible to others
-only when it commits and is gone after a rollback, a second live transaction writing one record is a
+`MemoryStore` implements the level-2 and level-3 contract with real transactions: what a transaction writes is visible
+to others only when it commits and is gone after a rollback, a second live transaction writing one record is a
 `MessageStoreConflictError` at once, a commit is refused when a record it wrote changed meanwhile, and the outbox is
-claimed under a lease with the relay woken after every committed append. One marker per id, the payload check, and
-`new MemoryStore({ clock })` for a clock of your own. It is not durable.
+claimed under a lease with the relay woken after every committed append. One marker per id, the dead letters and the
+processors' control state, the payload check, and `new MemoryStore({ clock })` for a clock of your own. It is not
+durable.
 
 ### The add-ons
 
@@ -660,17 +697,19 @@ The four add-ons implement the ports against real infrastructure, and each ships
 | SQL (PostgreSQL, MySQL) | `snodra-messaging-sql` | message store |
 | MongoDB | `snodra-messaging-mongo` | message store |
 
-All four are packages of this library's workspace, and all four are on npm at `0.2.0`. Their settings, guarantees and
+All four are packages of this library's workspace, and all four are on npm at `0.3.0`. Their settings, guarantees and
 tested platforms are on the [add-ons pages](/docs/add-ons/).
 
 ### The conformance kits
 
 `snodra-messaging/testing` exports the two kits an add-on runs to prove its port, with the specification's check ids:
 `runEventStoreConformance(kit)` with `EVENT_STORE_CHECKS` (the nine event-store ids) and
-`runStoreConformance(open)` with `MESSAGE_STORE_CHECKS` (the nine message-store ids). Each runs its checks in order and
-stops at the first failure, naming the check and the store. A kit imports Node's standard library and the core
-only, so an add-on depends on the core and never the reverse.
-[Testing](/docs/messaging/typescript/testing/#proving-an-add-on) shows the two calls.
+`runStoreConformance(open)` with `MESSAGE_STORE_CHECKS` (the nine message-store ids). Each also takes `{ level: 3 }`,
+which adds the event store's level-3 capability checks (`EVENT_STORE_L3_CHECKS`, the six possible ids of which a run
+picks the ones its declarations call for) and the message store's eight processor-control ones
+(`MESSAGE_STORE_L3_CHECKS`, seventeen ids in all). Each runs its checks in order and stops at the first failure,
+naming the check and the store. A kit imports Node's standard library and the core only, so an add-on depends on the
+core and never the reverse. [Testing](/docs/messaging/typescript/testing/#proving-an-add-on) shows the two calls.
 
 ## Errors
 
@@ -827,10 +866,10 @@ implementation must return quickly and never throw.
 | `certificateRotated()` | a renewed client certificate presented after another one |
 | `credentialsRefreshSent()` | a `ClientMessage.credentials` written to a hub |
 | `outboxPublished(outcome)` | one relay send attempt of one outbox entry: `ok` or `failed` |
-| `eventConsumed(processor, type, outcome)` | one consumed record, once: `handled`, `duplicate`, `skipped` or `failed` |
+| `eventConsumed(processor, type, outcome)` | one consumed record, once: `handled`, `duplicate`, `skipped`, `failed` or `parked` |
 | `eventHandled(processor, type, seconds)` | one stage-1 attempt of one record, a decode that fails included |
 | `countsOutbox` | whether the relay counts the outbox for the two gauges (read once, when the relay starts) |
-| `observeGauges(read)` | called once by `start()`; `read()` returns `{ handlersInFlight, connectedHubs, outboxCounted, outboxPending, outboxOldestAgeSeconds }` from memory at each collection |
+| `observeGauges(read)` | called once by `start()`; `read()` returns `{ handlersInFlight, connectedHubs, outboxCounted, outboxPending, outboxOldestAgeSeconds, processors }` from memory at each collection |
 | `handle(handling, run)` | runs a served request's handler with the request's span active |
 | `inject(headers)` | puts the trace context of the current span on a request about to be sent |
 
@@ -840,9 +879,10 @@ reported too: `no_handler` for a hubless app, `unavailable` for a stopped or not
 out. A call answered in-process, a call whose options refuse, and a call its caller cancels report nothing.
 `eventConsumed` reports a record under its type when the processor handles it, else `other`; `eventHandled` gets one
 sample per stage-1 attempt, whether the handlers ran, failed or found the marker, and one for a record whose payload
-its handler's message cannot hold (the decode attempt that fails, which is not retried). `handle` gets the type, the
-kind and the request's valid `traceparent`/`tracestate`; `inject` may set only a valid W3C `traceparent` and its
-`tracestate`, and the library takes back only those.
+its handler's message cannot hold (the decode attempt that fails, which is not retried). `observeGauges`'
+`processors` holds one entry per started processor — its state, its assigned segments' lag and its sampled letters.
+`handle` gets the type, the kind and the request's valid `traceparent`/`tracestate`; `inject` may set only a valid W3C
+`traceparent` and its `tracestate`, and the library takes back only those.
 
 `NoTelemetry` implements every method as a no-op; subclass it to override only the methods a service needs. The
 OpenTelemetry implementation is the separate package `snodra-messaging-observability`:
@@ -853,8 +893,8 @@ const traced = new App(settingsFromEnv(), { telemetry: observability() });
 
 `observability()` reads the global meter and tracer providers and the globally installed propagator, and writes the
 W3C trace context itself when none is installed; pass `meterProvider`, `tracerProvider` or `propagator` to choose
-them. It records eleven instruments on the meter scope `snodra` and a server span per handled request, named after the
-message type and parented from its valid `traceparent`. The SDK, its exporters and its
+them. It records fourteen instruments on the meter scope `snodra` and a server span per handled request, named after
+the message type and parented from its valid `traceparent`. The SDK, its exporters and its
 `AsyncLocalStorageContextManager` are the application's to install before the app is built: the API's own context
 manager is a no-op, so without it a handler's span is not current across its `await`s.
 
@@ -871,24 +911,31 @@ manager is a no-op, so without it a handler's span is not current across its `aw
 | `snodra.event.handler.duration` | histogram, s | `processor`, `type` |
 | `snodra.outbox.pending` | gauge | — |
 | `snodra.outbox.oldest.age` | gauge, s | — |
+| `snodra.processor.state` | gauge | `processor`, `state` |
+| `snodra.processor.lag` | gauge | `processor`, `segment` |
+| `snodra.dead.letters` | gauge | `processor` |
 
 Every hub-client counter series exists at 0 from the start. The outbox counter and its two gauges exist from the
 relay's first count, and both send outcomes are there at 0 then: a service that never counted its outbox has no
 series, so an uncounted outbox never reads as an empty one. The consumed counter and the handler duration appear with
-the first consumed record. The dead-letter, processor and saga instruments belong to levels 3–4.
+the first consumed record. The three processor instruments appear with the first started processor: its state, its
+assigned segments' lag (unknown reads as -1) and its sampled letters (0 outside the `collection` mode). The saga and
+deadline instruments belong to level 4.
 
 The interface's method names, the outcome and result values and the instrument names are not in the library-author
 specification yet (`SPEC-GAPS.md`, SG-17).
 
 ## Limits
 
-- **Levels 3–4 are absent.** No processor status or control, reset or replay, dead letters, sagas, deadlines or
-  idempotent external calls, and no level-3/4 kit checks.
+- **Level 4 is absent.** No sagas, deadlines, idempotent external calls, partner ingress or external sources, and no level-4 kit checks.
+- **Level 3 is implemented and not claimed until its gate.** The add-ons' level-3 kit runs and the level-3
+  cross-language `stores` interop profile prove it; the level-3 rules the runner does not check yet rest on the
+  library's own tests.
 - **Level 2 is claimed through its kits and tests, not the runner.** The conformance runner checks level 1 only; the
   four level-2 rules it does not check yet (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`) rest on the
   library's own tests, and the two kit checks are proved by the add-ons.
-- **The add-ons declare no `browse` and no `replay`.** The library has no event browser, and the level-3 reset is
-  absent.
+- **The add-ons declare no `browse`.** The library has no event browser; the RabbitMQ Streams add-on declares no
+  `replay` either, because its client cannot read what a reset needs (`SPEC-GAPS.md`, SG-32).
 - **No public in-process hub helper.** The library's own tests use fixtures that are not exported
   ([Testing](/docs/messaging/typescript/testing/)).
 - **Retries cover unary calls only.** A gather, a stream and a subscription are bound to the hub they were written to
@@ -905,6 +952,6 @@ specification yet (`SPEC-GAPS.md`, SG-17).
 - **A drained `dns:///` address is closed before its in-flight work ends**: calls already written to it fail
   `OUTCOME_UNKNOWN` rather than being awaited (`SPEC-GAPS.md`, SG-15).
 - **No `SNODRA_*` variable configures the shutdown.** `stop()` uses the protocol's own bounds.
-- **Six packages are published, all at `0.2.0`.** `snodra-messaging`, `snodra-messaging-observability` and the four
+- **Six packages are published, all at `0.3.0`.** `snodra-messaging`, `snodra-messaging-observability` and the four
   add-ons (`snodra-messaging-kafka`, `snodra-messaging-rabbitmq`, `snodra-messaging-sql`, `snodra-messaging-mongo`)
   are on npm.

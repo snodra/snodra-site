@@ -36,17 +36,18 @@ declare the same checked-in schema for it ([Services in different languages](/do
 | [snodra-messaging](/docs/messaging/rust/) ([releases](https://github.com/snodra/snodra-messaging-rs/releases)) | Rust | Apache-2.0 | 4, implemented; level 1 proved by the runner | level 1 passes every check of the runner through the runner's own reference service; the event-store and message-store kits pass |
 | [snodra-messaging-go](/docs/messaging/go/) ([releases](https://github.com/snodra/snodra-messaging-go/releases)) | Go | Apache-2.0 | 4, implemented; level 1 proved by the runner, levels 2 to 4 by the add-on kits and the library's own tests | level 1 passes every check of the runner through `examples/conformance-service`; the level-2 and level-3 event-store kit and the level-2 to level-4 message-store kit pass (the event-store kit omits the four positive `browse` checks and runs the no-browser check: no event browser) |
 | [snodra-messaging-python](/docs/messaging/python/) ([PyPI](https://pypi.org/project/snodra-messaging/)) | Python | Apache-2.0 | 4, implemented; level 1 proved by the runner, levels 2 to 4 by the add-on kits and the library's own tests | level 1 passes every check of the runner through `examples/conformance-service`; the level-2 and level-3 event-store kit and the level-2 to level-4 message-store kit pass (the event-store kit omits the four positive `browse` checks and runs the no-browser check: no event browser) |
-| [snodra-messaging](/docs/messaging/typescript/) ([npm](https://www.npmjs.com/package/snodra-messaging)) | TypeScript | Apache-2.0 | 2 claimed; level 1 proved by the runner, level 2 by the add-on kits, the stores interop run and the library's own tests | level 1 passes every check of the runner through `examples/conformance-service`; the nine event-store and nine message-store kit checks pass on every add-on (Kafka and RabbitMQ Streams; PostgreSQL, MySQL and MongoDB), the TypeScript probe of the cross-language stores run reads and is read by the other languages, and the four level-2 rules the runner does not check yet (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`) pass in the library's own tests |
+| [snodra-messaging](/docs/messaging/typescript/) ([npm](https://www.npmjs.com/package/snodra-messaging)) | TypeScript | Apache-2.0 | 2 claimed, 3 implemented; level 1 proved by the runner, level 2 by the add-on kits, the stores interop run and the library's own tests, level 3 by the add-ons' level-3 kit runs and the level-3 interop profile | level 1 passes every check of the runner through `examples/conformance-service`; the level-2 kit checks pass on every add-on and so do the level-3 runs (the event-store kit at 9+4 on Kafka and 9+4 on RabbitMQ Streams; the message-store kit at 9+8 on PostgreSQL, MySQL and MongoDB), the TypeScript probe of the cross-language stores run reads and is read by the other languages (the level-3 profile: 21 scenarios, 3 languages), and the four level-2 rules the runner does not check yet (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`) pass in the library's own tests |
 
 The Kotlin and Rust libraries are reference implementations of the same contract: a service on one is indistinguishable
 from a service on the other in front of the hub and the event store. The Go and Python libraries are pre-1.0 and
 implement level 4: commands and queries through the hub, events through the outbox and the event stores, named
 processors with their status, control, leased reset and replay and dead letters, and sagas, deadlines and idempotent
 external calls. They have no event browser yet. The TypeScript library is the fifth official library, claiming feature
-level 2: the hub client, commands and queries in every query mode, credentials, several hubs and the message contracts
-of every handled type, plus events through the outbox and the relay, the consumer, the event-store and message-store
-ports with their in-memory implementations, four store add-ons and the two kits. All six packages are published on
-npm at `0.2.0`: `snodra-messaging`, `snodra-messaging-observability` and the four add-ons
+level 2 and implementing level 3: the hub client, commands and queries in every query mode, credentials, several hubs
+and the message contracts of every handled type, plus events through the outbox and the relay, the consumer, the
+event-store and message-store ports with their in-memory implementations, the processors' control and dead letters, four
+store add-ons and the two kits. All six packages are published on
+npm at `0.3.0`: `snodra-messaging`, `snodra-messaging-observability` and the four add-ons
 (`snodra-messaging-kafka`, `snodra-messaging-rabbitmq`, `snodra-messaging-sql`, `snodra-messaging-mongo`). The
 [conformance runner](/docs/library-authors/conformance/) ([releases](https://github.com/snodra/snodra-conformance/releases)) proves level 1
 for all five (contract version 2, runner v0.6.0 or later); levels 2 to 4 are proved by the add-on kits and, for the rules the runner does not check yet, each
@@ -76,7 +77,8 @@ The TypeScript library joined the level-2 `stores` profile on 2026-12-08, with G
 hub, Kafka 4.4.0, RabbitMQ Streams 4.4.0, PostgreSQL 17.7, MySQL 8.4.7 and MongoDB 8.0.15: its eight scenarios passed,
 events published by one language were read by the other two through one Kafka consumer group and one RabbitMQ Streams
 consumer name, and the shared PostgreSQL, MySQL and MongoDB outbox and processed-event markers were written and read
-across the languages.
+across the languages. The level-3 profile followed on 2026-12-10: 21 scenarios with the same three probes, the
+processor-control commands served by each and the stores' dead letters and control state shared across the languages.
 
 ## Community libraries
 

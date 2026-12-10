@@ -77,15 +77,17 @@ Like the Go library, it creates a server span for every request a handler serves
 its instrumentation scope is `snodra` ([Python API, Telemetry](/docs/messaging/python/api/#telemetry)).
 
 The TypeScript library's OpenTelemetry add-on (the npm package `snodra-messaging-observability`) also records
-through the OpenTelemetry API only. It exports the six `snodra.hub.client.*` instruments and, at level 2, the five
+through the OpenTelemetry API only. It exports the six `snodra.hub.client.*` instruments, the five
 outbox and event ones (`snodra.outbox.published`, `snodra.events.consumed`, `snodra.event.handler.duration`,
-`snodra.outbox.pending`, `snodra.outbox.oldest.age`). It has no processor, dead-letter or saga instruments to export
-until levels 3 and 4.
+`snodra.outbox.pending`, `snodra.outbox.oldest.age`) and, level 3 being implemented, the three processor ones
+(`snodra.processor.state`, `snodra.processor.lag`, `snodra.dead.letters`). It has no saga or deadline instruments to
+export until level 4.
 
 Where two libraries export the same signal they use the same instrument name. Every library exports the hub-client
 instruments (`snodra.hub.client.*`); the five libraries that implement level 2 or above (Kotlin, Rust, Go, Python
-and TypeScript) also export the outbox and consumed-event instruments, and the four level-4 libraries (Kotlin, Rust,
-Go and Python) the processor, dead-letter and saga ones, so a dashboard built on those is populated by a service on
+and TypeScript) also export the outbox and consumed-event instruments; the five also export the processor and
+dead-letter ones (TypeScript's level 3 is implemented), while the saga and deadline ones stay with the four
+level-4 libraries (Kotlin, Rust, Go and Python), so a dashboard built on those is populated by a service on
 any of them.
 
 ## Signal names
@@ -93,7 +95,7 @@ any of them.
 | Prefix | Owner |
 |---|---|
 | `snodra_server_*` | the server |
-| `snodra_*` | the client library: hub client (every library); outbox and events (every library that implements level 2 or above: Kotlin, Rust, Go, Python, TypeScript); processors, dead letters, sagas (every level-4 library: Kotlin, Rust, Go, Python) |
+| `snodra_*` | the client library: hub client (every library); outbox and events (every library that implements level 2 or above: Kotlin, Rust, Go, Python, TypeScript); processors and dead letters (every library that implements level 3 or above: Kotlin, Rust, Go, Python, TypeScript); sagas (every level-4 library: Kotlin, Rust, Go, Python) |
 | `snodra_event_browser_*` | the event browser service |
 
 Dots in instrument names become underscores in Prometheus, and counters gain `_total`. Gauges from a

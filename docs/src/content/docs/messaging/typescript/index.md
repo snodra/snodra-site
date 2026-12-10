@@ -7,29 +7,31 @@ commands, queries, streaming queries, subscription queries and events, and sends
 Snodra hub: the library keeps the hub streams, permits, reconnects, credentials, timeouts, the opt-in retry policy, the
 outbox, the relay, the event consumers and the telemetry, and you write async functions.
 
-The library **claims level 2 (events)** of the Snodra library specification: its level 1 is proved by the conformance
-runner, and its level 2 by the add-on kits (the nine event-store ids on Kafka and RabbitMQ Streams; the nine
-message-store ids on PostgreSQL, MySQL and MongoDB), the cross-language `stores` interop run and the library's own
-tests for the four level-2 rules the runner does not check yet (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`,
-`L2-NO-ADD-ON`). It is published on npm as `snodra-messaging@0.2.0`, `snodra-messaging-observability@0.2.0` and the
-four add-ons, all at `0.2.0`; it is pre-1.0, so its API is not fixed.
+The library **claims level 2 (events)** of the Snodra library specification and **implements level 3 (processors)**,
+not claimed until its gate: its level 1 is proved by the conformance runner; its level 2 by the add-on kits (the nine
+event-store ids on Kafka and RabbitMQ Streams; the nine message-store ids on PostgreSQL, MySQL and MongoDB), the
+cross-language `stores` interop run and the library's own tests for the four level-2 rules the runner does not check
+yet (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`); and its level 3 by the add-ons' level-3 kit runs and
+the level-3 `stores` interop profile, with the level-3 rules the runner does not check yet resting on the library's
+own tests. It is published on npm as `snodra-messaging@0.3.0`, `snodra-messaging-observability@0.3.0` and the
+four add-ons, all at `0.3.0`; it is pre-1.0, so its API is not fixed.
 [Feature levels](/docs/library-authors/feature-levels/) defines what each level covers.
 
 ## Install
 
 ```sh
-npm install snodra-messaging@0.2.0
-npm install snodra-messaging-observability@0.2.0   # optional: the OpenTelemetry telemetry
+npm install snodra-messaging@0.3.0
+npm install snodra-messaging-observability@0.3.0   # optional: the OpenTelemetry telemetry
 
 # one event store and one message store, chosen from:
-npm install snodra-messaging-kafka@0.2.0      # Kafka event store
-npm install snodra-messaging-rabbitmq@0.2.0   # RabbitMQ Streams event store
-npm install snodra-messaging-sql@0.2.0        # PostgreSQL and MySQL message store
-npm install snodra-messaging-mongo@0.2.0      # MongoDB message store
+npm install snodra-messaging-kafka@0.3.0      # Kafka event store
+npm install snodra-messaging-rabbitmq@0.3.0   # RabbitMQ Streams event store
+npm install snodra-messaging-sql@0.3.0        # PostgreSQL and MySQL message store
+npm install snodra-messaging-mongo@0.3.0      # MongoDB message store
 ```
 
 It needs Node.js 24 or later. Every package ships JavaScript and declarations under `dist/`, which their `exports`
-map points at, and each add-on's `0.2.0` depends on `snodra-messaging@0.2.0`. Six packages are published:
+map points at, and each add-on's `0.3.0` depends on `snodra-messaging@0.3.0`. Six packages are published:
 
 | npm name | What it is |
 |---|---|
@@ -94,20 +96,42 @@ from the workspace's `node_modules`.
 - **The telemetry:** the five level-2 instruments — `snodra.outbox.published`, `snodra.events.consumed`,
   `snodra.event.handler.duration`, `snodra.outbox.pending` and `snodra.outbox.oldest.age`.
 
-**Not implemented: levels 3–4** — named processors' status and control, reset and replay, dead letters, sagas,
-deadlines and idempotent external calls — and the kit checks that prove them.
+**Not implemented: level 4** — sagas, deadlines and idempotent external calls — and the kit checks that prove them.
+
+## What level 3 gives you
+
+Implemented, not claimed until its gate. It adds:
+
+- **The consumer's dead letters:** a record that exhausts its attempts goes where `SNODRA_EVENTS_DEAD_LETTER_MODE`
+  says — `collection` (the message store's dead letters, the default), `event-store` (the event store's native
+  dead-letter destination) or `log` (logged and skipped) — kept for `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS` and
+  sequenced per `(processor, key)`.
+- **Processor control:** `app.pauseProcessor(processor, { signal, timeoutMs })` and `app.resumeProcessor(processor)`
+  write the pause to the message store, bounded at 5 s and refused before `start()`, after `stop()` and for a
+  processor the instance does not run; `app.resetHandler(handler, { processor })` runs before any marker or position
+  moves; `EventHandlerOptions.replay: false` marks a handler whose effects a replay must not repeat. The instance
+  answers the hub's control requests — the leased reset, the pause and resume, the dead-letter actions — off the read
+  loop, and converges from the message store within 5 s.
+- **The status and the three instruments:** the processor status on the wire, and `snodra.processor.state`,
+  `snodra.processor.lag` and `snodra.dead.letters` beside level 2's five.
+- **The kits at level 3:** `runEventStoreConformance(kit, { level: 3 })` and `runStoreConformance(open, { level: 3 })`
+  add the capability checks the event store's declarations pick and the eight processor-control ones.
+- **The stores' level-3 side:** the in-memory stores, the Kafka event store's reset (`admin(spec)` is the
+  subscription's `EventStoreAdmin`: `members()`, `plan(target)` and `apply(ranges)`), and the dead letters and
+  processors' control state of the SQL and MongoDB message stores. The RabbitMQ Streams add-on declares no `replay`:
+  its client cannot read what a reset needs (`SPEC-GAPS.md`, SG-32).
 
 ## Add-ons
 
 | Add-on | Package | Published |
 |---|---|---|
-| Kafka event store | `snodra-messaging-kafka` | yes, `0.2.0` |
-| RabbitMQ Streams event store | `snodra-messaging-rabbitmq` | yes, `0.2.0` |
-| MongoDB message store | `snodra-messaging-mongo` | yes, `0.2.0` |
-| SQL message store (PostgreSQL, MySQL) | `snodra-messaging-sql` | yes, `0.2.0` |
+| Kafka event store | `snodra-messaging-kafka` | yes, `0.3.0` |
+| RabbitMQ Streams event store | `snodra-messaging-rabbitmq` | yes, `0.3.0` |
+| MongoDB message store | `snodra-messaging-mongo` | yes, `0.3.0` |
+| SQL message store (PostgreSQL, MySQL) | `snodra-messaging-sql` | yes, `0.3.0` |
 
 A service needs one event store and one message store, passed to `new App(settings, { eventStore, store })`. Each
-add-on is a package of its own on npm at `0.2.0`, depending on `snodra-messaging@0.2.0` and on its client; its
+add-on is a package of its own on npm at `0.3.0`, depending on `snodra-messaging@0.3.0` and on its client; its
 capabilities, settings and tested platforms are on the [add-ons pages](/docs/add-ons/).
 
 ## A first handler
@@ -212,8 +236,9 @@ and acknowledges it after the handler's transaction committed ([Events](/docs/me
 ## The OpenTelemetry add-on
 
 `snodra-messaging-observability` implements the library's `Telemetry` interface on `@opentelemetry/api`: the six
-`snodra.hub.client.*` instruments and the five level-2 ones on the meter scope `snodra`, and a server span per handled
-request, named after the message type and parented from the request's valid `traceparent`.
+`snodra.hub.client.*` instruments, the five level-2 ones and the three level-3 processor ones on the meter scope
+`snodra`, and a server span per handled request, named after the message type and parented from the request's valid
+`traceparent`.
 
 ```ts
 import { App, settingsFromEnv } from 'snodra-messaging';
@@ -232,9 +257,10 @@ tracer providers, or the ones passed to it. See [Telemetry](/docs/messaging/type
 - [Quick start](/docs/messaging/typescript/quickstart/): two services, a command and a query against a local hub, then
   an event through the in-memory stores.
 - [Configuration](/docs/messaging/typescript/configuration/): every `SNODRA_*` setting the library reads, with its
-  default, the retry policy, TLS and mutual TLS, every credential, and the events, outbox and consumer settings.
+  default, the retry policy, TLS and mutual TLS, every credential, and the events, outbox, consumer and dead-letter
+  settings.
 - [API](/docs/messaging/typescript/api/): messages and contracts, handlers, guards, sending, the four query modes,
-  events, the stores, errors, identity, lifecycle, several hubs and telemetry.
+  events, the processor control and dead letters, the stores, errors, identity, lifecycle, several hubs and telemetry.
 - [Testing](/docs/messaging/typescript/testing/): testing a handler with the exported surface, a service on the
   in-memory stores, the conformance kits, the conformance service as the reference, and trace assertions.
 - [Kafka event store](/docs/add-ons/kafka-event-store/),
@@ -247,12 +273,15 @@ The library's source, its `SPEC-GAPS.md` (the specification questions the librar
 
 ## Limitations
 
-- Levels 3–4 are absent: no processor status or control, reset or replay, dead letters, sagas, deadlines or idempotent
-  external calls.
+- Level 4 is absent: no sagas, deadlines or idempotent external calls.
+- Level 3 is implemented and not claimed until its gate: the add-ons' level-3 kit runs and the level-3 cross-language
+  `stores` interop profile prove it, while the level-3 rules the runner does not check yet rest on the library's own
+  tests.
 - Level 2 is claimed through the add-on kits, the cross-language stores interop run and the library's own tests; the
   conformance runner checks level 1 only, so the four level-2 rules it does not check yet (`L2-HEADERS`, `L2-OUTBOX`,
   `L2-CONSUME`, `L2-NO-ADD-ON`) rest on the library's own tests.
-- The add-ons declare no `browse` and no `replay` capability: the library has no event browser and no level-3 reset.
+- The add-ons declare no `browse`: the library has no event browser. The RabbitMQ Streams add-on declares no `replay`
+  either, because its client cannot read what a reset needs (`SPEC-GAPS.md`, SG-32).
 - There is no public in-process hub helper for tests ([Testing](/docs/messaging/typescript/testing/)).
 - A gather, a stream and a subscription need a hub; without one they fail `NEVER_SENT`.
 - Integers are held as JavaScript numbers in the safe range; a wider integer is refused rather than rounded.

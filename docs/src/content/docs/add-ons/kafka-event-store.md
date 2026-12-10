@@ -4,7 +4,7 @@ title: "Kafka event store"
 
 The event store on Apache Kafka. Use it when Kafka is already your event backbone: it gives ordered,
 partitioned events with replay, lag and a native dead-letter topic, and it is the layout the Kotlin,
-Rust, Go and Python libraries share.
+Rust, Go, Python and TypeScript libraries share.
 
 ## Artifact
 
@@ -14,13 +14,13 @@ Rust, Go and Python libraries share.
 | Rust | `snodra-messaging-kafka = "0.16"` |
 | Go | `github.com/snodra/snodra-messaging-go/kafka` (`go get github.com/snodra/snodra-messaging-go/kafka@v0.22`) |
 | Python | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka~=0.21.0`) |
-| TypeScript | `snodra-messaging-kafka@0.2.0` (`npm install snodra-messaging-kafka@0.2.0`) |
+| TypeScript | `snodra-messaging-kafka@0.3.0` (`npm install snodra-messaging-kafka@0.3.0`) |
 
 The Kotlin module depends on the core starter; the Rust crate is passed to the builder with
 `.event_store(...)`. The Go module is one add-on module, passed to `snodra.New` with `WithEventStore`
 ([Go events](/docs/messaging/go/api/#events)). The Python package is `snodra-messaging-kafka`, passed
 to `snodra.App` with `event_store=` ([Python events](/docs/messaging/python/api/#events)). The TypeScript
-package is `snodra-messaging-kafka@0.2.0` on npm, passed to `new App(settings, { eventStore: kafka(config) })`
+package is `snodra-messaging-kafka@0.3.0` on npm, passed to `new App(settings, { eventStore: kafka(config) })`
 ([TypeScript events](/docs/messaging/typescript/api/#events)).
 
 ## Configuration
@@ -97,8 +97,9 @@ TypeScript, from the environment and `kafkaConfigFromEnv()`:
 `kafkaConfigFromEnv()` reads `SNODRA_KAFKA_BOOTSTRAP` and leaves the other fields at their defaults; a field passed to
 `kafka(config)` wins over the default. The store connects on its first call and never creates or changes a topic. The
 package is a native module: the client ships prebuilt binaries for Node 24 and Node 26 (Linux glibc and musl, macOS and
-Windows), so install it with scripts enabled. Its tests run against Apache Kafka 4.4.0 and pin the group, the committed
-offset, a crash before the acknowledgement and the headers. The full TypeScript settings are in
+Windows), so install it with scripts enabled. Its tests run against Apache Kafka 4.4.0, pin the group, the committed
+offset, a crash before the acknowledgement and the headers, and run the event-store kit at level 3 (the nine checks and
+the four its declarations pick, thirteen in all). The full TypeScript settings are in
 [TypeScript configuration](/docs/messaging/typescript/configuration/) and the add-on's own README.
 
 ## Guarantees
@@ -114,10 +115,11 @@ offset, a crash before the acknowledgement and the headers. The full TypeScript 
   starts at the earliest offset. Processed-event markers suppress duplicates.
 - **One consumer group per processor**, `<service>.<processor>`.
 - **Native dead letters.** Mode `event-store` produces to `<source>.dlt`. The store declares the
-  capability, and the Go (from 0.7.0) and Python (from 0.8.0) libraries use it in the `event-store` mode.
-- **Replay, lag and browse.** The Kotlin and Rust stores declare all four capabilities. The Go and
-  Python add-ons declare `replay`, `lag` and `native-dead-letter` and no `browse`, because neither
-  library has an event browser.
+  capability, and the Go (from 0.7.0), Python (from 0.8.0) and TypeScript (from 0.3.0) libraries use it in the
+  `event-store` mode.
+- **Replay, lag and browse.** The Kotlin and Rust stores declare all four capabilities. The Go, Python and
+  TypeScript add-ons declare `replay`, `lag` and `native-dead-letter` and no `browse`, because none of the three
+  libraries has an event browser.
 - **Group protocol.** The Go and Python add-ons join the classic group protocol with the `range` assignor, and
   a group's committed offset is the next one to read, so the members of every official library meet
   in one group.
@@ -226,14 +228,16 @@ ExternalSourceConfig(
 
 | Capability | Kotlin | Rust | Go | Python | TypeScript |
 |---|---|---|---|---|---|
-| `replay` | yes | yes | yes | yes | no: the level-3 reset is not implemented |
+| `replay` | yes | yes | yes | yes | yes: the subscription's `EventStoreAdmin` |
 | `lag` | yes | yes | yes | yes | yes |
-| `native-dead-letter` | yes | yes | yes | yes | yes: the destination, unused until level 3 |
+| `native-dead-letter` | yes | yes | yes | yes | yes: the destination, used in the `event-store` mode |
 | `browse` | yes | yes | no: the Go library has no event browser | no: the Python library has no event browser | no: the TypeScript library has no event browser |
 
-The TypeScript add-on declares `lag` and the native dead-letter destination; a level-2 service never parks a letter
-(that is level 3), so the capability names where a letter would go. `admin()` throws
-`EventStoreUnsupportedError('replay')` until the level-3 reset exists, so it declares no `replay` it cannot honour.
+The TypeScript add-on declares `replay`, `lag` and the native dead-letter destination, and nothing it cannot honour.
+`admin(spec)` is the subscription's `EventStoreAdmin`: `members()` lists the group, `plan(target)` the ranges to
+apply, and `apply(ranges)` commits them through a short-lived member of the group and reads the offsets back — the
+client's admin has no way to set a committed offset, so that join-and-commit is the only wire path. It declares no
+`browse`: the library has no event browser.
 
 ## Read next
 

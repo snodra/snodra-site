@@ -4,8 +4,8 @@ title: "Installation"
 
 Snodra has six pieces to install: the server and five client libraries — Kotlin, Rust, Go, Python and TypeScript. A
 service uses one library; the server runs separately and every service connects to it. The first four libraries are
-published at feature level 4; TypeScript claims feature level 2, whose level-2 checks the conformance runner does not
-run yet.
+published at feature level 4; TypeScript claims feature level 2 and implements level 3, whose level-2 and level-3
+checks the conformance runner does not run yet.
 
 ## Server
 
@@ -171,30 +171,32 @@ Next: [the Python quick start](/docs/messaging/python/quickstart/), then
 
 ## TypeScript
 
-The TypeScript library claims feature level 2; it is pre-1.0 and comes from npm:
+The TypeScript library claims feature level 2 and implements level 3; it is pre-1.0 and comes from npm:
 
 ```sh
-npm install snodra-messaging@0.2.0
-npm install snodra-messaging-observability@0.2.0   # optional: OpenTelemetry metrics and traces
+npm install snodra-messaging@0.3.0
+npm install snodra-messaging-observability@0.3.0   # optional: OpenTelemetry metrics and traces
 
 # one event store and one message store, chosen from:
-npm install snodra-messaging-kafka@0.2.0      # Kafka event store
-npm install snodra-messaging-rabbitmq@0.2.0   # RabbitMQ Streams event store
-npm install snodra-messaging-sql@0.2.0        # PostgreSQL and MySQL message store
-npm install snodra-messaging-mongo@0.2.0      # MongoDB message store
+npm install snodra-messaging-kafka@0.3.0      # Kafka event store
+npm install snodra-messaging-rabbitmq@0.3.0   # RabbitMQ Streams event store
+npm install snodra-messaging-sql@0.3.0        # PostgreSQL and MySQL message store
+npm install snodra-messaging-mongo@0.3.0      # MongoDB message store
 ```
 
-It needs Node 24 or later. `snodra-messaging-observability@0.2.0` and each add-on at `0.2.0` depend on
-`snodra-messaging@0.2.0`, and all six ship JavaScript and declarations under `dist/`. The library's own repository is a
+It needs Node 24 or later. `snodra-messaging-observability@0.3.0` and each add-on at `0.3.0` depend on
+`snodra-messaging@0.3.0`, and all six ship JavaScript and declarations under `dist/`. The library's own repository is a
 workspace, and building it from source is only for working on it
 ([overview](/docs/messaging/typescript/#from-source)).
 
 Level 1 covers the hub client: commands and queries in every query mode, credentials, several hubs and the message
 contracts of every handled type. Level 2 adds events through the outbox and the relay, the consumer, the event-store
 and message-store ports with their in-memory implementations, the two conformance kits and the four store add-ons
-(Kafka, RabbitMQ Streams, SQL, MongoDB). The level-2 claim rests on the add-on kits, the cross-language stores interop
-run and the library's own tests for the four level-2 rules the runner does not check yet. Processors' control, dead
-letters and sagas are not in it.
+(Kafka, RabbitMQ Streams, SQL, MongoDB); its claim rests on the add-on kits, the cross-language stores interop
+run and the library's own tests for the four level-2 rules the runner does not check yet. Level 3 is implemented and
+not claimed until its gate: the processors' control (pause, resume, reset with replay) and the dead letters in their
+three modes, proved by the add-ons' level-3 kit runs and the level-3 cross-language interop profile. Sagas are not in
+it (level 4).
 
 Next: [the TypeScript overview](/docs/messaging/typescript/) and [quick start](/docs/messaging/typescript/quickstart/),
 then [configuration](/docs/messaging/typescript/configuration/), the [API](/docs/messaging/typescript/api/) and

@@ -14,7 +14,7 @@ already owns a relational database and wants the outbox in the same transaction 
 | Rust | `snodra-messaging-sqlx = "0.16"`, with feature `postgres` or `mysql` |
 | Go | `github.com/snodra/snodra-messaging-go/sql` (`go get github.com/snodra/snodra-messaging-go/sql@v0.22`) |
 | Python | `snodra-messaging-sql` (`pip install snodra-messaging-sql~=0.21.0`) |
-| TypeScript | `snodra-messaging-sql@0.2.0` (`npm install snodra-messaging-sql@0.2.0`) |
+| TypeScript | `snodra-messaging-sql@0.3.0` (`npm install snodra-messaging-sql@0.3.0`) |
 
 The Kotlin module runs on the application's `DataSource` through Spring's `JdbcClient`; it needs at
 least two connections in the pool. The Rust crate runs on `sqlx` and takes your pool. The Go module
@@ -23,7 +23,7 @@ least two), and the store is passed to `snodra.New` with `WithStore`
 ([Go events](/docs/messaging/go/api/#events)). The Python package is `snodra-messaging-sql`:
 `SqlStore(SqlConfig.from_env())` owns its connection pool on `asyncpg` (PostgreSQL) or `asyncmy`
 (MySQL), and the store is passed to `snodra.App` with `store=`
-([Python events](/docs/messaging/python/api/#events)). The TypeScript package is `snodra-messaging-sql@0.2.0` on
+([Python events](/docs/messaging/python/api/#events)). The TypeScript package is `snodra-messaging-sql@0.3.0` on
 npm: `sql(sqlConfigFromEnv())` owns its `pg` or `mysql2` pool, and it is passed to
 `new App(settings, { store })` ([TypeScript events](/docs/messaging/typescript/api/#events)).
 
@@ -98,10 +98,12 @@ TypeScript, through `sqlConfigFromEnv()` and `sql()`:
 `sql()` refuses a blank URL, a driver that is neither `postgres` nor `mysql`, a URL whose scheme names neither, and a
 pool below two, with `ConfigurationError` naming the field — never a part of the URL, which can hold a password. A
 MySQL 8.4 server authenticates with `caching_sha2_password`; over a plaintext connection `mysql2` needs the server's
-public key, which it fetches only with `?allowPublicKeyRetrieval=true` in the URL (or with TLS). The level-2 surface
-implements the outbox and the processed-event markers, and `App.start` applies the schema (`SNODRA_STORE_INIT_SCHEMA`)
-or checks it; the tests run against PostgreSQL 17.7 and MySQL 8.4.7, on Node 24 and 26
-([TypeScript events](/docs/messaging/typescript/api/#events)).
+public key, which it fetches only with `?allowPublicKeyRetrieval=true` in the URL (or with TLS). The level-2 and
+level-3 surface implements the outbox, the processed-event markers, the dead letters and the processors' control state,
+in the same tables; the external calls and the sagas throw `MessageStoreUnsupportedError` until level 4. `App.start`
+applies the schema (`SNODRA_STORE_INIT_SCHEMA`) or checks it; the tests run against PostgreSQL 17.7 and MySQL 8.4.7,
+on Node 24 and 26, and run the message-store kit at level 3 (the nine checks and the eight level-3 ones, seventeen in
+all) on both ([TypeScript events](/docs/messaging/typescript/api/#events)).
 
 The schema is the published layout: [`V1__snodra.sql` for PostgreSQL](/docs/library-authors/sql/v1/postgresql/V1__snodra.sql)
 and [`V1__snodra.sql` for MySQL](/docs/library-authors/sql/v1/mysql/V1__snodra.sql), byte-identical in
@@ -130,8 +132,9 @@ every add-on and checked against its published SHA-256.
   fails the startup with a message naming what is supported.
 - **Every port in Go and Python.** The Go library (from 0.7.0) and the Python library (from 0.8.0) implement the outbox, the processed-event
   markers, the dead letters, the processor control, the external-call records and the saga records, on the shared tables listed above.
-- **Level 2 in TypeScript.** The TypeScript store implements the outbox and the processed-event markers on the same V1
-  tables, with the shared lock at `initSchema`; the later ports throw `MessageStoreUnsupportedError` until their level.
+- **Levels 2 and 3 in TypeScript.** The TypeScript store implements the outbox, the processed-event markers, the dead
+  letters and the processors' control state on the same V1 tables, with the shared lock at `initSchema`; the level-4
+  ports throw `MessageStoreUnsupportedError` until their level.
 
 The schema files are versioned (`V1__snodra.sql`) and the schema is applied once at startup unless
 the service runs its own migration. The Go store embeds the published files and checks their SHA-256
@@ -144,8 +147,8 @@ apply V1 once.
 |---|---|---|---|---|---|
 | Outbox | yes | yes | yes | yes | yes |
 | Processed events | yes | yes | yes | yes | yes |
-| Dead letters | yes | yes | yes (0.6.0) | yes (0.7.0) | no: level 3 |
-| Processor control | yes | yes | yes (0.6.0) | yes (0.7.0) | no: level 3 |
+| Dead letters | yes | yes | yes (0.6.0) | yes (0.7.0) | yes |
+| Processor control | yes | yes | yes (0.6.0) | yes (0.7.0) | yes |
 | External calls | yes | yes | yes (0.7.0) | yes (0.8.0) | no: level 4 |
 | Sagas | yes | yes | yes (0.7.0) | yes (0.8.0) | no: level 4 |
 

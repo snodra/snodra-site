@@ -13,7 +13,7 @@ the broker you operate and you want events in partitioned streams without adding
 | Rust | `snodra-messaging-rabbitmq = "0.16"` |
 | Go | `github.com/snodra/snodra-messaging-go/rabbitmq` (`go get github.com/snodra/snodra-messaging-go/rabbitmq@v0.22`) |
 | Python | `snodra-messaging-rabbitmq` (`pip install snodra-messaging-rabbitmq~=0.21.0`) |
-| TypeScript | `snodra-messaging-rabbitmq@0.2.0` (`npm install snodra-messaging-rabbitmq@0.2.0`) |
+| TypeScript | `snodra-messaging-rabbitmq@0.3.0` (`npm install snodra-messaging-rabbitmq@0.3.0`) |
 
 The Kotlin module pins the RabbitMQ Stream Java client version; a Spring Boot service that manages
 that dependency must set `rabbit-stream-client.version` to the version the add-on needs, or the
@@ -23,7 +23,7 @@ low-level commands itself so that it can set the `snodra-member` property on eve
 uses the official Go client for AMQP 1.0 encoding. The Python package is `snodra-messaging-rabbitmq`,
 passed to `snodra.App` with `event_store=` ([Python events](/docs/messaging/python/api/#events)). It speaks
 the stream protocol's low-level commands itself so that it can set the `snodra-member` property on every
-consumer, and handles AMQP 1.0 encoding. The TypeScript package is `snodra-messaging-rabbitmq@0.2.0` on npm,
+consumer, and handles AMQP 1.0 encoding. The TypeScript package is `snodra-messaging-rabbitmq@0.3.0` on npm,
 passed to `new App(settings, { eventStore: rabbitmq(config) })`
 ([TypeScript events](/docs/messaging/typescript/api/#events)); it patches its stream client to set the
 `snodra-member` property and to read what the other add-ons write.
@@ -132,7 +132,7 @@ TypeScript, through `rabbitmqConfigFromEnv()` and `rabbitmq()`:
 | `loadBalancer` | `false` (`SNODRA_RABBITMQ_LOAD_BALANCER`) | The hosts are a load balancer |
 | `offsetStoreMessages` / `offsetStoreIntervalMs` | 10 000 / 5 000 (`SNODRA_RABBITMQ_OFFSET_STORE_MESSAGES`, `_INTERVAL_MS`) | Store a position after so many acknowledgements, or this often |
 | `confirmTimeoutMs` | 30 000 (`SNODRA_RABBITMQ_CONFIRM_TIMEOUT_MS`) | The longest a publish waits for the broker's confirm |
-| `managementUrl` | none (`SNODRA_RABBITMQ_MANAGEMENT_URL`) | The management API's root without credentials, read for the level-3 reset only |
+| `managementUrl` | none (`SNODRA_RABBITMQ_MANAGEMENT_URL`) | The management API's root without credentials; accepted but unread (no `replay`, `SPEC-GAPS.md` SG-32) |
 | `managementUsername` / `managementPassword` / `managementPasswordFile` / `managementCaFile` | the stream user's (`SNODRA_RABBITMQ_MANAGEMENT_USERNAME`, `SNODRA_RABBITMQ_MANAGEMENT_PASSWORD`, `SNODRA_RABBITMQ_MANAGEMENT_PASSWORD_FILE`, `SNODRA_RABBITMQ_MANAGEMENT_CA_FILE`) | The management API's own login and CA |
 | `managementTimeoutMs`, `requestTimeoutMs`, `statusRefreshMs` | 5 000, 10 000, 2 000 | The bounds of one management call, one node request, one offset refresh |
 | `frameMax`, `heartbeat` | 1 048 576, 30 | The client's frame limit and heartbeat |
@@ -142,7 +142,8 @@ file that cannot be read, a non-positive bound, a negative heartbeat and a manag
 the store is built. `rabbitmqConfigFromEnv()` refuses a boolean variable that is not a boolean, naming it. The store
 connects on its first call and never creates a stream; its client is pure JavaScript on Node 24 and 26, and its tests
 run against RabbitMQ 4.4.0 with the stream, stream-management and management plugins, over a six-partition super
-stream. The full TypeScript settings are in [TypeScript configuration](/docs/messaging/typescript/configuration/).
+stream, and run the event-store kit at level 2 (all nine checks) and at level 3 (the four its declarations pick). The
+full TypeScript settings are in [TypeScript configuration](/docs/messaging/typescript/configuration/).
 
 ## Guarantees
 
@@ -156,16 +157,17 @@ stream. The full TypeScript settings are in [TypeScript configuration](/docs/mes
 - **At-least-once.** Positions are stored periodically (10 000 events or 5 seconds); after a crash up
   to that much is delivered again, and markers skip it.
 - **Dead letters.** `browse`, `lag` and `native-dead-letter` are always available in the Kotlin and
-  Rust stores. The Go, Python and TypeScript add-ons declare `lag` and `native-dead-letter`; they have no event
-  browser, so they declare no `browse`.
+  Rust stores. The Go, Python and TypeScript add-ons declare `lag` and `native-dead-letter`, and use the
+  destination in the `event-store` mode; they have no event browser, so they declare no `browse`.
 - **Event browser.** The official `snodra-event-browser` is Rust-based and reads a `rabbitmq-streams`
   store from 0.4.0: set `SNODRA_EVENT_STORE=rabbitmq-streams` and the add-on's `SNODRA_RABBITMQ_*` settings.
   Its lag view lists the subscriptions the management API shows reading and those named in
   `SNODRA_RABBITMQ_KNOWN_SUBSCRIPTIONS`.
 - **Replay only with the management API.** Without `management.url`, a reset is answered
   `UNSUPPORTED`. The Go and Python add-ons declare `replay` only when the management API is configured and its
-  metrics collection is on. The TypeScript add-on declares no `replay` at level 2: it stores the management URL but
-  never calls it, and `admin()` throws until the level-3 reset exists.
+  metrics collection is on. The TypeScript add-on declares no `replay` at any level: its pinned client cannot obtain a
+  chunk's timestamp or a stream's first record, which a reset needs (`SPEC-GAPS.md`, SG-32), so `admin()` throws
+  `EventStoreUnsupportedError('replay')` and the management URL is accepted but never read.
 - **No producer deduplication.** A republished event is a duplicate, which markers suppress.
 
 Limits worth knowing: an event over the 1 MiB frame is refused; publishing is one confirm round trip
@@ -176,10 +178,15 @@ node stalls the partitions it led until the broker's consumer-disconnect timeout
 
 | Capability | Kotlin | Rust | Go | Python | TypeScript |
 |---|---|---|---|---|---|
-| `replay` | with the management API | with the management API | with `SNODRA_RABBITMQ_MANAGEMENT_URL`, once `Open` found its metrics collection on | with `SNODRA_RABBITMQ_MANAGEMENT_URL`, once `open` found its metrics collection on | no: the level-3 reset is not implemented |
+| `replay` | with the management API | with the management API | with `SNODRA_RABBITMQ_MANAGEMENT_URL`, once `Open` found its metrics collection on | with `SNODRA_RABBITMQ_MANAGEMENT_URL`, once `open` found its metrics collection on | no: the client cannot read what a reset needs (`SPEC-GAPS.md`, SG-32) |
 | `lag` | yes | yes | yes | yes | yes |
-| `native-dead-letter` | yes | yes | yes | yes | yes: the destination, unused until level 3 |
+| `native-dead-letter` | yes | yes | yes | yes | yes: the destination, used in the `event-store` mode |
 | `browse` | yes | yes | no: the Go library has no event browser | no: the Python library has no event browser | no: the TypeScript library has no event browser |
+
+The TypeScript add-on runs the event-store kit at level 3 and passes the four checks its declarations pick
+(`admin_without_replay_is_unsupported`, `lag_counts_unacked`, `dead_letter_source_receives` and
+`no_browser_without_capability`): its `admin()` throws at level 3 as at level 2, because the client cannot read the
+chunk timestamp and first record a reset needs.
 
 ## Read next
 
