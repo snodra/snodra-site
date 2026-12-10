@@ -11,7 +11,7 @@ Six entry points, one stack. Pick the one that matches what you are building.
 | **Rust library** | A crate: one builder for the hub client, event store, outbox and handlers | [Installation: Rust](/docs/getting-started/installation/#rust) |
 | **Go library** | A module: typed handlers, every query mode, outbox, processors, sagas, add-on kits | [Installation: Go](/docs/getting-started/installation/#go) |
 | **Python library** | A package for asyncio services: typed handlers, every query mode, outbox, processors, sagas, add-on kits | [Installation: Python](/docs/getting-started/installation/#python) |
-| **TypeScript library** | A package for Node services at feature level 2, implementing level 3: commands, queries in every mode, credentials, several hubs, message and event contracts, events through the outbox and the relay, and processors with their control and dead letters | [Installation: TypeScript](/docs/getting-started/installation/#typescript) |
+| **TypeScript library** | A package for Node services at feature level 3: commands, queries in every mode, credentials, several hubs, message and event contracts, events through the outbox and the relay, and processors with their control and dead letters | [Installation: TypeScript](/docs/getting-started/installation/#typescript) |
 
 A first system needs two things: a server, and at least one service that registers a handler. The
 walkthrough in [Your first service](/docs/getting-started/first-service/) links the existing quickstarts instead of

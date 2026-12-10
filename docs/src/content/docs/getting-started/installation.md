@@ -4,7 +4,7 @@ title: "Installation"
 
 Snodra has six pieces to install: the server and five client libraries — Kotlin, Rust, Go, Python and TypeScript. A
 service uses one library; the server runs separately and every service connects to it. The first four libraries are
-published at feature level 4; TypeScript claims feature level 2 and implements level 3, whose level-2 and level-3
+published at feature level 4; TypeScript claims feature level 3, whose level-2 and level-3
 checks the conformance runner does not run yet.
 
 ## Server
@@ -171,7 +171,7 @@ Next: [the Python quick start](/docs/messaging/python/quickstart/), then
 
 ## TypeScript
 
-The TypeScript library claims feature level 2 and implements level 3; it is pre-1.0 and comes from npm:
+The TypeScript library claims feature level 3; it is pre-1.0 and comes from npm:
 
 ```sh
 npm install snodra-messaging@0.3.0
@@ -193,8 +193,7 @@ Level 1 covers the hub client: commands and queries in every query mode, credent
 contracts of every handled type. Level 2 adds events through the outbox and the relay, the consumer, the event-store
 and message-store ports with their in-memory implementations, the two conformance kits and the four store add-ons
 (Kafka, RabbitMQ Streams, SQL, MongoDB); its claim rests on the add-on kits, the cross-language stores interop
-run and the library's own tests for the four level-2 rules the runner does not check yet. Level 3 is implemented and
-not claimed until its gate: the processors' control (pause, resume, reset with replay) and the dead letters in their
+run and the library's own tests for the four level-2 rules the runner does not check yet. Level 3 is claimed: the processors' control (pause, resume, reset with replay) and the dead letters in their
 three modes, proved by the add-ons' level-3 kit runs and the level-3 cross-language interop profile. Sagas are not in
 it (level 4).
 

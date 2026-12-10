@@ -928,7 +928,7 @@ specification yet (`SPEC-GAPS.md`, SG-17).
 ## Limits
 
 - **Level 4 is absent.** No sagas, deadlines, idempotent external calls, partner ingress or external sources, and no level-4 kit checks.
-- **Level 3 is implemented and not claimed until its gate.** The add-ons' level-3 kit runs and the level-3
+- **Level 3 is claimed.** The add-ons' level-3 kit runs and the level-3
   cross-language `stores` interop profile prove it; the level-3 rules the runner does not check yet rest on the
   library's own tests.
 - **Level 2 is claimed through its kits and tests, not the runner.** The conformance runner checks level 1 only; the

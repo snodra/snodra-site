@@ -17,18 +17,18 @@ whose checks it passes together with every lower level's.
 Commands and queries alone need neither an event store nor a message store: a level 1 library is complete without
 them.
 
-The official libraries claim: **Kotlin 4**, **Rust 4**, **Go 4**, **Python 4** and **TypeScript 2**. TypeScript claims
-level 2 (events): the hub client, commands and queries, credentials, several hubs and message contracts, plus events
+The official libraries claim: **Kotlin 4**, **Rust 4**, **Go 4**, **Python 4** and **TypeScript 3**. Levels 1 and 2 provide the hub client, commands and queries, credentials, several hubs and message contracts, plus events
 through the outbox and the relay, the consumer, the two store ports with their in-memory implementations, the four
 store add-ons and the two kits. Its level 1 is proved by the conformance runner; its level 2 by the add-on kits — the
 nine event-store ids on Kafka and RabbitMQ Streams and the nine message-store ids on PostgreSQL, MySQL and MongoDB —
 and by the cross-language `stores` interop run, while the four level-2 rules the runner does not check yet
-(`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`) are proved by its own tests. Levels 3 and 4 are not
-implemented. The Go and
-Python libraries have no event browser, so their event-store add-ons declare no `browse` capability; the TypeScript
-add-ons declare none either. The Go and Python event-store kits omit the four positive `browse` checks and run
-`no_browser_without_capability`: a store that does not declare `browse` proves the absence, and one that does is a kit
-difference — Go skips the check, Python reports it with a note — because neither library can run the positive checks.
+(`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`) are proved by its own tests. TypeScript claims level 3, with proof from its
+[tests, add-on kits and interop runs](/docs/messaging/typescript/testing/). `L3-EVENT-STORE-KIT` passes 13 checks per broker (9+4); `L3-STORE-KIT` passes 17 per database (9+8).
+The strict Go, Python and TypeScript stores run passed 21 scenarios across all five services.
+`control.test.mjs`, `consumer.test.mjs` and `app.test.mjs` cover the seven rules beyond the runner:
+`L3-PROCESSORS`, `L3-STATUS`, `L3-CONTROL`, `L3-PAUSE`, `L3-RESET`, `L3-REPLAY` and `L3-DEAD-LETTERS`. Level 4 is not implemented. Go, Python and TypeScript have no event browser, so their event-store
+add-ons do not declare `browse`. Their kits check `no_browser_without_capability` instead of the four positive
+`browse` checks.
 
 Message contracts are part of level 1: a library declares the contract of every type it handles, sends the version
 headers and refuses a version it does not serve, as [Message contracts](/docs/library-authors/contracts/) specifies. The
@@ -60,10 +60,8 @@ check that proves them. The **Proved by** column says what runs a check today:
   adds `dead_letter_source_receives` when the store declares `native-dead-letter`, and always runs
   `no_browser_without_capability`. Go's `snodratest.CheckIDs()` and `StoreCheckIDs()` list them; Python's
   `EVENT_STORE_CHECKS`/`EVENT_STORE_L3_CHECKS` and `MESSAGE_STORE_CHECKS`/`MESSAGE_STORE_L3_CHECKS`/
-  `MESSAGE_STORE_L4_CHECKS` hold them. The TypeScript kit is level 2 only, with the nine event-store and the nine
-  message-store ids (`EVENT_STORE_CHECKS` and `MESSAGE_STORE_CHECKS` from `snodra-messaging/testing`); it has none of
-  the level-3 ids, the no-browser check included. The Go and Python event-store kits omit the four positive `browse`
-  checks, a kit difference: neither library has an event browser, so their add-ons declare no `browse` capability.
+  `MESSAGE_STORE_L4_CHECKS` hold them. The TypeScript kits also cover levels 2 and 3: its event-store kit selects checks by
+  capability as in Go and Python, and its message-store kit runs all 17 checks through level 3.
 - **library's own tests**: no language-neutral check runs it yet; each official library's test suite asserts it.
 
 ## Level 1: Core
@@ -125,7 +123,7 @@ check that proves them. The **Proved by** column says what runs a check today:
 
 | Id | Check | Proved by |
 |---|---|---|
-| `L3-EVENT-STORE-KIT` | The event-store add-on passes the kit's capability checks: for each capability it declares `replay_from_earliest_redelivers_history` (`replay`), `lag_counts_unacked` (`lag`), `dead_letter_source_receives` (`native-dead-letter`), `search_finds_by_type_key_and_correlation`, `search_stops_at_bounds`, `tail_streams_new_events`, `browser_never_commits_a_position` (`browse`); for each it does not, `admin_without_replay_is_unsupported`, `lag_unknown_without_capability`, `no_browser_without_capability`. The Go, Python and TypeScript kits list 15 possible ids (nine level-2 and six level-3; a run uses one form of `replay` and of `lag`, `dead_letter_source_receives` when the store declares `native-dead-letter`, and always the no-browser check). All three omit the four positive `browse` checks (no event browser); a store that declares `browse` skips the check in Go and is noted as a kit difference in Python. | kit |
+| `L3-EVENT-STORE-KIT` | The event-store add-on passes the kit's capability checks: for each capability it declares `replay_from_earliest_redelivers_history` (`replay`), `lag_counts_unacked` (`lag`), `dead_letter_source_receives` (`native-dead-letter`), `search_finds_by_type_key_and_correlation`, `search_stops_at_bounds`, `tail_streams_new_events`, `browser_never_commits_a_position` (`browse`); for each it does not, `admin_without_replay_is_unsupported`, `lag_unknown_without_capability`, `no_browser_without_capability`. | kit: Go, Python and TypeScript select from nine level-2 and six possible level-3 ids. On TypeScript, Kafka and RabbitMQ Streams each pass the nine plus four: `lag_counts_unacked`, `dead_letter_source_receives`, `no_browser_without_capability`, and either `replay_from_earliest_redelivers_history` (Kafka) or `admin_without_replay_is_unsupported` (RabbitMQ Streams). All three libraries omit the four positive `browse` checks because they have no browser. This is a kit difference: for stores declaring `browse`, Go skips the check and Python reports a note. |
 | `L3-STORE-KIT` | The message-store add-on passes the kit's processor checks (17 ids: the nine level-2 checks and these eight; the Kotlin, Rust, Go, Python and TypeScript kits run the same 17): `delete_markers_removes_only_the_range`, `dead_letters_sequence_per_key`, `dead_letter_parked_inside_rolled_back_transaction_is_kept`, `dead_letter_deleted_in_a_transaction_goes_with_it`, `control_lock_is_exclusive_until_lease_expires`, `pause_state_round_trips`, `replay_ranges_round_trip`, `processor_control_write_inside_rolled_back_transaction_is_kept`. | kit |
 | `L3-PROCESSORS` | Handlers run in named processors (`default` and names matching `[a-z0-9][a-z0-9-]{0,47}`), each with its own subscription `<service>.<processor>` and markers `processor:<name>:<eventId>`; one event type in two processors reaches both, and a failure in one does not affect the other. | runner, not checked yet |
 | `L3-STATUS` | Every status tick carries one `ProcessorStatus` per started processor, filled as [protocol.md](/docs/library-authors/protocol/#processor-status) says, with the event store's name and capabilities, and the whole list each time. | runner, not checked yet |

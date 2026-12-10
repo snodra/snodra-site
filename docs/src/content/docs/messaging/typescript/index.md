@@ -7,8 +7,7 @@ commands, queries, streaming queries, subscription queries and events, and sends
 Snodra hub: the library keeps the hub streams, permits, reconnects, credentials, timeouts, the opt-in retry policy, the
 outbox, the relay, the event consumers and the telemetry, and you write async functions.
 
-The library **claims level 2 (events)** of the Snodra library specification and **implements level 3 (processors)**,
-not claimed until its gate: its level 1 is proved by the conformance runner; its level 2 by the add-on kits (the nine
+The library **claims level 3 (processors)** of the Snodra library specification: its level 1 is proved by the conformance runner; its level 2 by the add-on kits (the nine
 event-store ids on Kafka and RabbitMQ Streams; the nine message-store ids on PostgreSQL, MySQL and MongoDB), the
 cross-language `stores` interop run and the library's own tests for the four level-2 rules the runner does not check
 yet (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`); and its level 3 by the add-ons' level-3 kit runs and
@@ -100,7 +99,7 @@ from the workspace's `node_modules`.
 
 ## What level 3 gives you
 
-Implemented, not claimed until its gate. It adds:
+Proved by the add-on kits, cross-language interop and library tests. It adds:
 
 - **The consumer's dead letters:** a record that exhausts its attempts goes where `SNODRA_EVENTS_DEAD_LETTER_MODE`
   says — `collection` (the message store's dead letters, the default), `event-store` (the event store's native
@@ -274,7 +273,7 @@ The library's source, its `SPEC-GAPS.md` (the specification questions the librar
 ## Limitations
 
 - Level 4 is absent: no sagas, deadlines or idempotent external calls.
-- Level 3 is implemented and not claimed until its gate: the add-ons' level-3 kit runs and the level-3 cross-language
+- Level 3 is claimed: the add-ons' level-3 kit runs and the level-3 cross-language
   `stores` interop profile prove it, while the level-3 rules the runner does not check yet rest on the library's own
   tests.
 - Level 2 is claimed through the add-on kits, the cross-language stores interop run and the library's own tests; the

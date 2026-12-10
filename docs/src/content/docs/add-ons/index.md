@@ -12,7 +12,7 @@ add-ons: the core library ships neither, so you choose the infrastructure you al
 | [MongoDB message store](/docs/add-ons/mongodb-message-store/) | message store | `snodra-messaging-mongo` (Kotlin, Rust, Python, TypeScript), `snodra-messaging-go/mongo` (Go) | Outbox, markers, dead letters, external calls, sagas, processor control |
 | [SQL message store](/docs/add-ons/sql-message-store/) | message store | `snodra-messaging-jdbc` (Kotlin), `snodra-messaging-sqlx` (Rust), `snodra-messaging-go/sql` (Go), `snodra-messaging-sql` (Python, TypeScript) | The same, in PostgreSQL or MySQL tables |
 
-The TypeScript library claims level 2 (events), implements level 3 and has all four add-ons, each a package on npm at
+The TypeScript library claims level 3 and has all four add-ons, each a package on npm at
 `0.3.0`: `snodra-messaging-kafka`, `snodra-messaging-rabbitmq`, `snodra-messaging-sql` and `snodra-messaging-mongo`. The
 outbox, markers, the two kits, the dead letters and the processors' control are its level-2 and level-3 surface
 ([TypeScript](/docs/messaging/typescript/)).
