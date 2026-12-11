@@ -60,8 +60,9 @@ check that proves them. The **Proved by** column says what runs a check today:
   adds `dead_letter_source_receives` when the store declares `native-dead-letter`, and always runs
   `no_browser_without_capability`. Go's `snodratest.CheckIDs()` and `StoreCheckIDs()` list them; Python's
   `EVENT_STORE_CHECKS`/`EVENT_STORE_L3_CHECKS` and `MESSAGE_STORE_CHECKS`/`MESSAGE_STORE_L3_CHECKS`/
-  `MESSAGE_STORE_L4_CHECKS` hold them. The TypeScript kits also cover levels 2 and 3: its event-store kit selects checks by
-  capability as in Go and Python, and its message-store kit runs all 17 checks through level 3.
+  `MESSAGE_STORE_L4_CHECKS` hold them. The TypeScript event-store kit selects level-2 and level-3 checks by capability
+  as in Go and Python. Its message-store kit runs all 17 checks through level 3 on the published release. On `main`, it
+  adds eleven level-4 checks in `MESSAGE_STORE_L4_CHECKS`, and the in-memory message store passes all 28.
 - **library's own tests**: no language-neutral check runs it yet; each official library's test suite asserts it.
 
 ## Level 1: Core

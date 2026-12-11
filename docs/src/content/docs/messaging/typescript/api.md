@@ -675,7 +675,7 @@ tests and local runs.
 `MessageStore` (`store.ts`) is the service's own database: `name`, `transaction(body)` (a nested call joins the bound
 transaction; `begin`/`commit`/`rollback`/`plain` are the manual forms, and `Tx.inner` is the add-on's own session type),
 and the ports `outbox`, `processed`, `deadLetters`, `control`, `external` and `sagas`. The last two belong to level 4
-and throw `MessageStoreUnsupportedError` here. A store may also implement `StoreLifecycle` (`useClock`,
+and throw `MessageStoreUnsupportedError` in the published level-3 release. A store may also implement `StoreLifecycle` (`useClock`,
 `initSchema`, `checkSchema`, `background`), which `start()` calls around its life; `SNODRA_STORE_INIT_SCHEMA` decides
 whether the schema is applied or only checked.
 
@@ -685,6 +685,11 @@ to others only when it commits and is gone after a rollback, a second live trans
 claimed under a lease with the relay woken after every committed append. One marker per id, the dead letters and the
 processors' control state, the payload check, and `new MemoryStore({ clock })` for a clock of your own. It is not
 durable.
+
+On `main`, `MemoryStore` also implements `external` and `sagas` and passes all 28 message-store conformance checks.
+External-call writes, relay operations such as claiming a lease, and scheduler claims commit independently of the
+caller’s transaction. Saga state, dispatch recording and `markDispatched`, deadline scheduling and completion,
+failure records, and saga markers can join it. This is unreleased store support; the library still claims level 3.
 
 ### The add-ons
 

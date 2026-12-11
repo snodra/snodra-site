@@ -186,8 +186,8 @@ await runStoreConformance(() => new MemoryStore(), { level: 3 });
 `EVENT_STORE_CHECKS` and `MESSAGE_STORE_CHECKS` are the level-2 lists (`checks.txt` and `store-checks.txt` in the
 source hold the same ids, and a test compares them), and `EVENT_STORE_L3_CHECKS` (six possible ids) and
 `MESSAGE_STORE_L3_CHECKS` (eight) the level-3 ones. A kit runs the checks in order and stops at the first failure,
-naming the check and the store, with the check's own failure as the cause; a level other than 2 or 3 is refused. The
-ids are the specification's; the two level-2 columns are independent lists, not pairs:
+naming the check and the store, with the check's own failure as the cause. The published release accepts levels 2
+and 3 for both kits. The ids are the specification's; the two level-2 columns are independent lists, not pairs:
 
 | The nine event-store ids | The nine message-store ids |
 |---|---|
@@ -204,7 +204,11 @@ ids are the specification's; the two level-2 columns are independent lists, not 
 At level 3, Kafka and RabbitMQ Streams each pass nine base checks plus four capability checks: lag,
 native dead letters, no browser, and either replay (Kafka) or refusal of replay (RabbitMQ Streams).
 The kit omits the four positive browser checks. PostgreSQL, MySQL and MongoDB each pass the nine base
-checks plus eight for marker ranges, dead letters and processor control. Neither kit tests level 4.
+checks plus eight for marker ranges, dead letters and processor control.
+
+On `main`, the message-store kit also accepts `runStoreConformance(() => new MemoryStore(), { level: 4 })`.
+That adds the eleven `MESSAGE_STORE_L4_CHECKS` for sagas, deadlines and idempotent external calls. `MemoryStore`
+passes all 28 checks. The published packages and database add-ons are still at level 3.
 
 ## The conformance service as the reference
 
