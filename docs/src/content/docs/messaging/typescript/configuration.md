@@ -96,8 +96,8 @@ The published level-3 release reads no other `SNODRA_*` variable of the core. `S
 ### Level-4 settings on `main`
 
 The TypeScript source on `main` parses and validates these settings. The saga event stage and dispatch relay use
-the saga settings. The deadline scheduler and external-call adapter settings are reserved for those parts of the
-runtime as they land.
+the saga settings, and the deadline scheduler uses the deadline poll interval and lease. The external-call lease
+is reserved for the external-call adapter.
 
 | Environment variable | `AppSettings` field | Default |
 |---|---|---|

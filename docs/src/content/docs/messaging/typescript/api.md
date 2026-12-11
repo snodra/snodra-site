@@ -663,7 +663,13 @@ The dispatch relay sends recorded commands in saga order after commit and append
 It delivers permanent command failures as local `snodra.SagaCommandFailed` notices to interested ordinary handlers
 and the originating live saga. Notice attempts use the first half of their reservation; if an attempt times out
 while the reservation is still valid, it counts toward the retry limit. Committed markers deduplicate effects on
-redelivery. The event stage can record deadlines; the deadline scheduler is still pending.
+redelivery.
+
+The deadline scheduler claims up to 100 due deadlines per poll. A firing commits the deadline status, saga state
+and recorded effects in one transaction. If the saga instance is missing or ended, or no handler is registered
+for that deadline name, the scheduler cancels the deadline. A failed firing leaves the claim to expire so it can
+be retried. Handler invocation is at least once; any effects outside the transaction need their own idempotency.
+Shutdown waits for an in-flight firing and outstanding store operations.
 
 ## Stores
 
@@ -950,9 +956,9 @@ specification yet (`SPEC-GAPS.md`, SG-17).
 
 ## Limits
 
-- **The published release claims level 3.** The [saga event stage and dispatch relay](#sagas-on-main) and level-4
-  in-memory store checks are available on `main`. The deadline scheduler, idempotent adapters, partner ingress and
-  external sources are pending.
+- **The published release claims level 3.** The [saga event stage, dispatch relay and deadline scheduler](#sagas-on-main)
+  and level-4 in-memory store checks are available on `main`. Idempotent adapters, partner ingress and external
+  sources are pending.
 - **Level 3 is claimed.** The add-ons' level-3 kit runs and the level-3
   cross-language `stores` interop profile prove it; the level-3 rules the runner does not check yet rest on the
   library's own tests.
