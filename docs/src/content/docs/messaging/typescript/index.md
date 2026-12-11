@@ -95,8 +95,8 @@ from the workspace's `node_modules`.
 - **The telemetry:** the five level-2 instruments — `snodra.outbox.published`, `snodra.events.consumed`,
   `snodra.event.handler.duration`, `snodra.outbox.pending` and `snodra.outbox.oldest.age`.
 
-**Level 4 is in progress on `main`.** The [saga event stage](/docs/messaging/typescript/api/#sagas-on-main) and
-level-4 in-memory message-store checks are available there. The published release claims level 3.
+**Level 4 is in progress on `main`.** The [saga event stage and dispatch relay](/docs/messaging/typescript/api/#sagas-on-main)
+and level-4 in-memory message-store checks are available there. The published release claims level 3.
 
 ## What level 3 gives you
 
@@ -273,8 +273,8 @@ The library's source, its `SPEC-GAPS.md` (the specification questions the librar
 
 ## Limitations
 
-- The published release claims level 3. On `main`, the saga event stage is available; the dispatch relay, deadline
-  scheduler and idempotent adapters are still pending.
+- The published release claims level 3. On `main`, the saga event stage and dispatch relay are available; the
+  deadline scheduler and idempotent adapters are still pending.
 - Level 3 is claimed: the add-ons' level-3 kit runs and the level-3 cross-language
   `stores` interop profile prove it, while the level-3 rules the runner does not check yet rest on the library's own
   tests.

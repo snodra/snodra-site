@@ -95,9 +95,9 @@ The published level-3 release reads no other `SNODRA_*` variable of the core. `S
 
 ### Level-4 settings on `main`
 
-The TypeScript source on `main` parses and validates these settings. The saga event stage uses
-`sagasEnabled` and `sagaMaxAttempts`. The dispatch relay, deadline scheduler and external-call adapter settings
-are reserved for those parts of the runtime as they land.
+The TypeScript source on `main` parses and validates these settings. The saga event stage and dispatch relay use
+the saga settings. The deadline scheduler and external-call adapter settings are reserved for those parts of the
+runtime as they land.
 
 | Environment variable | `AppSettings` field | Default |
 |---|---|---|
@@ -115,6 +115,10 @@ are reserved for those parts of the runtime as they land.
 
 Attempt counts are integers from `1` to `4294967295`. Poll intervals and the send timeout are integers from `1` to
 `2147483647` ms. Leases are positive safe integers, and either backoff can independently be zero.
+
+The dispatch relay uses an effective lease of at least `30` ms, even if configured lower, so its first renewal
+is due before expiry. The same effective duration sets the notice reservation. The relay limits notice handling
+to the first half of that reservation and checks the deadline before returning a transaction for commit.
 
 ## Events and the outbox
 

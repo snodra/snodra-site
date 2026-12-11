@@ -659,7 +659,11 @@ registration order. Use `.commandFailed()` for the reserved `snodra.SagaCommandF
 The default consumer runs the saga event stage in a separate transaction for each saga type. The marker, state and
 recorded effects commit together, even when ordinary handlers fail or wait behind a dead letter. Replays and
 dead-letter retries skip this stage. An enabled saga requires a saga-capable message store and an event store.
-The event stage records commands, events and deadlines; the background relay and scheduler are still pending.
+The dispatch relay sends recorded commands in saga order after commit and appends recorded events to the outbox.
+It delivers permanent command failures as local `snodra.SagaCommandFailed` notices to interested ordinary handlers
+and the originating live saga. Notice attempts use the first half of their reservation; if an attempt times out
+while the reservation is still valid, it counts toward the retry limit. Committed markers deduplicate effects on
+redelivery. The event stage can record deadlines; the deadline scheduler is still pending.
 
 ## Stores
 
@@ -946,9 +950,9 @@ specification yet (`SPEC-GAPS.md`, SG-17).
 
 ## Limits
 
-- **The published release claims level 3.** The [saga event stage](#sagas-on-main) and level-4 in-memory store checks
-  are available on `main`. The dispatch relay, deadline scheduler, idempotent adapters, partner ingress and external
-  sources are pending.
+- **The published release claims level 3.** The [saga event stage and dispatch relay](#sagas-on-main) and level-4
+  in-memory store checks are available on `main`. The deadline scheduler, idempotent adapters, partner ingress and
+  external sources are pending.
 - **Level 3 is claimed.** The add-ons' level-3 kit runs and the level-3
   cross-language `stores` interop profile prove it; the level-3 rules the runner does not check yet rest on the
   library's own tests.
