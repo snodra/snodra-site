@@ -1755,8 +1755,8 @@ modes between services over gRPC.
 The TypeScript library (level 3 claimed) has no saga fixture and no in-process hub yet: a test
 builds an `App` with `hubEnabled: false` and its command and query handlers answer in-process, through the same mode
 table, decoding, guards and error mapping a forwarded request goes through, or gives it the in-memory stores to
-publish and consume an event ([TypeScript testing](/docs/messaging/typescript/testing/)). Sagas are outside its
-levels.
+publish and consume an event ([TypeScript testing](/docs/messaging/typescript/testing/)). The unreleased
+[TypeScript saga event stage](/docs/messaging/typescript/api/#sagas-on-main) is available on `main`.
 
 > `hub()` uses the image `snodra-server:dev` locally (override with
 > `SNODRA_SERVER_IMAGE`), not the registry name. The end-to-end test is skipped when the image is

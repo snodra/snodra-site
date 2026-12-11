@@ -647,6 +647,20 @@ The instance answers the hub's `ControlRequest`s off the read loop, one per proc
 instruments report each started processor's state, its assigned segments' lag and its sampled letters
 ([Telemetry](#telemetry)).
 
+## Sagas on `main`
+
+The unreleased saga event stage registers definitions with `app.saga(definition)` before startup. Build a definition
+with `saga(name, { state }).initial(factory)`, then add routes with `.start()` and `.on()`. Each route matches live
+instances by its own event field, header or derived association. If any route matches a live instance, no normal
+start creates another. Otherwise, the first eligible normal start creates one instance. Every eligible `forceNew`
+start creates its own instance independently. A new instance runs the handlers matching its start association in
+registration order. Use `.commandFailed()` for the reserved `snodra.SagaCommandFailed` notice.
+
+The default consumer runs the saga event stage in a separate transaction for each saga type. The marker, state and
+recorded effects commit together, even when ordinary handlers fail or wait behind a dead letter. Replays and
+dead-letter retries skip this stage. An enabled saga requires a saga-capable message store and an event store.
+The event stage records commands, events and deadlines; the background relay and scheduler are still pending.
+
 ## Stores
 
 `new App(settings, { eventStore, store })` takes the two stores a service's events go through. Both ports are declared
@@ -932,7 +946,9 @@ specification yet (`SPEC-GAPS.md`, SG-17).
 
 ## Limits
 
-- **Level 4 is absent.** No sagas, deadlines, idempotent external calls, partner ingress or external sources, and no level-4 kit checks.
+- **The published release claims level 3.** The [saga event stage](#sagas-on-main) and level-4 in-memory store checks
+  are available on `main`. The dispatch relay, deadline scheduler, idempotent adapters, partner ingress and external
+  sources are pending.
 - **Level 3 is claimed.** The add-ons' level-3 kit runs and the level-3
   cross-language `stores` interop profile prove it; the level-3 rules the runner does not check yet rest on the
   library's own tests.

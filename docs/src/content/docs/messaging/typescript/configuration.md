@@ -95,8 +95,9 @@ The published level-3 release reads no other `SNODRA_*` variable of the core. `S
 
 ### Level-4 settings on `main`
 
-The TypeScript source on `main` parses and validates these settings. Saga execution, the dispatch relay,
-deadline scheduling and the external-call adapter will use them as those features land.
+The TypeScript source on `main` parses and validates these settings. The saga event stage uses
+`sagasEnabled` and `sagaMaxAttempts`. The dispatch relay, deadline scheduler and external-call adapter settings
+are reserved for those parts of the runtime as they land.
 
 | Environment variable | `AppSettings` field | Default |
 |---|---|---|
