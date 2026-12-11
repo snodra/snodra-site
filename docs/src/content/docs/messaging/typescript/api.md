@@ -671,6 +671,15 @@ for that deadline name, the scheduler cancels the deadline. A failed firing leav
 be retried. Handler invocation is at least once; any effects outside the transaction need their own idempotency.
 Shutdown waits for an in-flight firing and outstanding store operations.
 
+While the app is started, `app.sagaFailures.list(sagaType?)` lists parked events oldest last failure first.
+`retry(id)` attempts one event and `retryAll(sagaType)` returns the number applied. An incompatible event stays
+parked. A successful retry removes the failure in the same transaction as the saga effects;
+`discard(id)` removes only the failure record. Both leave the original marker in place so ordinary redelivery
+does not apply the event again. Shutdown waits for admitted administration operations before closing the store.
+An active retry handler cannot call `retry` or `retryAll`, even on another app, or stop its own app; those calls
+reject with `SagaError`. If the store still rejects the bookkeeping write after bounded backoff, the retry rejects
+and the attempt may remain unrecorded.
+
 ## Stores
 
 `new App(settings, { eventStore, store })` takes the two stores a service's events go through. Both ports are declared
@@ -950,6 +959,11 @@ series, so an uncounted outbox never reads as an empty one. The consumed counter
 the first consumed record. The three processor instruments appear with the first started processor: its state, its
 assigned segments' lag (unknown reads as -1) and its sampled letters (0 outside the `collection` mode). The saga and
 deadline instruments belong to level 4.
+
+On `main`, custom telemetry can opt in to saga counts with `countsSagas: true` before startup. The core samples
+`sagasActive` and `sagaDispatchPending` at startup and then every 15 seconds, and `deadlinesDue` reuses the
+scheduler's counts. `sagasSampled` indicates whether a live-and-pending sample has succeeded. Collecting the gauges
+does not query the store. The OpenTelemetry add-on does not yet export these saga and deadline series.
 
 The interface's method names, the outcome and result values and the instrument names are not in the library-author
 specification yet (`SPEC-GAPS.md`, SG-17).
