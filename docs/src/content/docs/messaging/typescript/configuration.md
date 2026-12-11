@@ -87,12 +87,33 @@ app its own `instance`.
 | `SNODRA_EVENTS_DEAD_LETTER_MODE` | `deadLetterMode` | `collection` | where a record its processor cannot handle goes: `collection` (the message store's dead letters), `event-store` (the event store's native dead-letter destination, which needs `native-dead-letter`) or `log` |
 | `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS` | `deadLetterRetentionMs` | `2592000000` (30 days) | how long a letter parked in the message store's dead letters is kept; at least 1000 ms |
 
-The library reads no other `SNODRA_*` variable of the core. `SNODRA_SERVER_LOAD_FACTOR`, `SNODRA_SERVER_TAGS`,
-`SNODRA_SERVER_PRIORITIES` and the saga and external-call settings belong to features this library
-does not implement, and are deferred with them. The four store add-ons read their own variables —
+The published level-3 release reads no other `SNODRA_*` variable of the core. `SNODRA_SERVER_LOAD_FACTOR`,
+`SNODRA_SERVER_TAGS` and `SNODRA_SERVER_PRIORITIES` remain deferred. The four store add-ons read their own variables —
 `SNODRA_KAFKA_*`, `SNODRA_RABBITMQ_*`, `SNODRA_STORE_SQL_*` and `SNODRA_STORE_MONGO_*` — which
 [their pages](/docs/add-ons/) list; `SNODRA_STORE_INIT_SCHEMA` above is the core's and applies to any message store. No
 `SNODRA_*` variable configures the shutdown: `stop()` uses the protocol's own bounds.
+
+### Level-4 settings on `main`
+
+The TypeScript source on `main` parses and validates these settings. Saga execution, the dispatch relay,
+deadline scheduling and the external-call adapter will use them as those features land.
+
+| Environment variable | `AppSettings` field | Default |
+|---|---|---|
+| `SNODRA_SAGAS_ENABLED` | `sagasEnabled` | `true` |
+| `SNODRA_SAGAS_MAX_ATTEMPTS` | `sagaMaxAttempts` | `5` |
+| `SNODRA_SAGAS_RELAY_POLL_INTERVAL_MS` | `sagaRelayPollIntervalMs` | `500` ms |
+| `SNODRA_SAGAS_RELAY_LEASE_MS` | `sagaRelayLeaseMs` | `30000` ms |
+| `SNODRA_SAGAS_RELAY_MAX_ATTEMPTS` | `sagaRelayMaxAttempts` | `10` |
+| `SNODRA_SAGAS_RELAY_INITIAL_BACKOFF_MS` | `sagaRelayInitialBackoffMs` | `1000` ms |
+| `SNODRA_SAGAS_RELAY_MAX_BACKOFF_MS` | `sagaRelayMaxBackoffMs` | `300000` ms |
+| `SNODRA_SAGAS_RELAY_SEND_TIMEOUT_MS` | `sagaRelaySendTimeoutMs` | `60000` ms |
+| `SNODRA_DEADLINES_POLL_INTERVAL_MS` | `deadlinePollIntervalMs` | `1000` ms |
+| `SNODRA_DEADLINES_LEASE_MS` | `deadlineLeaseMs` | `30000` ms |
+| `SNODRA_EXTERNAL_CALLS_LEASE_MS` | `externalCallLeaseMs` | `300000` ms |
+
+Attempt counts are integers from `1` to `4294967295`. Poll intervals and the send timeout are integers from `1` to
+`2147483647` ms. Leases are positive safe integers, and either backoff can independently be zero.
 
 ## Events and the outbox
 
