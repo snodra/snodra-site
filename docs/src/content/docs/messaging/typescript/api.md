@@ -680,6 +680,28 @@ An active retry handler cannot call `retry` or `retryAll`, even on another app, 
 reject with `SagaError`. If the store still rejects the bookkeeping write after bounded backoff, the retry rejects
 and the attempt may remain unrecorded.
 
+## Idempotent adapters on `main`
+
+Register an adapter with `app.idempotentCommandHandler(request, reply, handler, options?)` or
+`app.idempotentEventHandler(event, handler, options?)`. Both require a message store with an external-call port.
+Command guards and event `processor` and `replay` options work as they do for ordinary handlers.
+
+The default key comes from the `idempotency-key` header. Use `options.key(payload, context)` to derive a key,
+especially for events. Missing or blank keys fail before the handler runs. A key identifies one call across all
+handlers sharing the store, so distinct calls need distinct keys.
+
+A repeated call replays a recorded success without running the handler, rethrows a stored failure, or reports an
+unknown outcome. A live lease makes the call retryable. After expiry, the adapter records an unknown outcome unless
+`externalIdempotent: true` allows a new owner to try again using the same key. Set that option only when the partner
+deduplicates by that key. Use `retryable(cause?)` to release the record for another attempt and `unknownOutcome(cause?)`
+when the partner may already have acted.
+
+The adapter records the outcome independently of the event handler's transaction. The external-call lease bounds
+the wait for acquisition and settlement; a timed-out acquisition is retryable and does not run the handler. A store
+operation already issued can still finish after a timeout. If a completed effect cannot be recorded, the adapter
+reports an unknown outcome with a separate five-second best-effort write, or reports a retryable failure if the
+partner deduplicates.
+
 ## Stores
 
 `new App(settings, { eventStore, store })` takes the two stores a service's events go through. Both ports are declared
@@ -970,9 +992,9 @@ specification yet (`SPEC-GAPS.md`, SG-17).
 
 ## Limits
 
-- **The published release claims level 3.** The [saga event stage, dispatch relay and deadline scheduler](#sagas-on-main)
-  and level-4 in-memory store checks are available on `main`. Idempotent adapters, partner ingress and external
-  sources are pending.
+- **The published release claims level 3.** The [saga runtime](#sagas-on-main),
+  [idempotent adapters](#idempotent-adapters-on-main), and level-4 in-memory store checks are available on `main`.
+  Partner ingress and external sources are pending.
 - **Level 3 is claimed.** The add-ons' level-3 kit runs and the level-3
   cross-language `stores` interop profile prove it; the level-3 rules the runner does not check yet rest on the
   library's own tests.

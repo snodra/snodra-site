@@ -273,8 +273,8 @@ The library's source, its `SPEC-GAPS.md` (the specification questions the librar
 
 ## Limitations
 
-- The published release claims level 3. On `main`, the saga event stage, dispatch relay and deadline scheduler are
-  available; idempotent adapters are still pending.
+- The published release claims level 3. On `main`, the saga event stage, dispatch relay, deadline scheduler and
+  [idempotent adapters](/docs/messaging/typescript/api/#idempotent-adapters-on-main) are available.
 - Level 3 is claimed: the add-ons' level-3 kit runs and the level-3 cross-language
   `stores` interop profile prove it, while the level-3 rules the runner does not check yet rest on the library's own
   tests.
