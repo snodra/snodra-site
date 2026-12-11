@@ -702,6 +702,34 @@ operation already issued can still finish after a timeout. If a completed effect
 reports an unknown outcome with a separate five-second best-effort write, or reports a retryable failure if the
 partner deduplicates.
 
+## Webhook ingress on `main`
+
+In your HTTP endpoint, call `verifyWebhook(secret, previousSecret, headers, rawBody)` before parsing the body.
+It accepts a matching `X-Snodra-Webhook-Secret` or an `X-Snodra-Signature` containing the HMAC-SHA256 hex digest of
+the raw body, optionally prefixed with `sha256=`. The optional previous secret supports rotation.
+
+After verification and translation, call `app.acceptExternal(source, deliveryId, event, { headers, signal })`
+on a started app with a message store. Use a stable partner delivery ID and build the event with its message
+definition. Ingress waits for local processors and sagas without publishing to the event store. Extra headers
+can route a saga; caller identity is not forwarded.
+Call `acceptExternal` from the external delivery boundary, such as a webhook endpoint. A saga handler cannot use
+it to start a delivery outside its transaction.
+
+Both `'accepted'` and `'duplicate'` let the sender stop retrying. Events with no interested processor or saga,
+or whose version is skipped by all interested processors and sagas, are accepted without reserving the delivery
+ID. If dispatch rejects, the sender can retry. The processor and saga markers protect effects that already committed.
+
+An ingress handler cannot start another delivery of the same key or stop its own app. On cancellation, ingress
+stops waiting for the handler. Tracked operations on the handler's transaction settle before that transaction
+rolls back, and transactions the handler began itself start rolling back at once. Work on other sessions is
+awaited after the delivery's transactions end, before `acceptExternal` settles and before shutdown closes the
+store. A queued SQL connection checkout is dropped without running its statement. Once a SQL transaction starts
+to commit or roll back, its session refuses new statements. Completed idempotent effects are still recorded
+within their own bound.
+
+Direct database-driver calls and uninstrumented custom stores are outside this tracking. A lock held outside the
+app, or a database that stops responding, can still extend shutdown.
+
 ## Stores
 
 `new App(settings, { eventStore, store })` takes the two stores a service's events go through. Both ports are declared
@@ -993,8 +1021,8 @@ specification yet (`SPEC-GAPS.md`, SG-17).
 ## Limits
 
 - **The published release claims level 3.** The [saga runtime](#sagas-on-main),
-  [idempotent adapters](#idempotent-adapters-on-main), and level-4 in-memory store checks are available on `main`.
-  Partner ingress and external sources are pending.
+  [idempotent adapters](#idempotent-adapters-on-main), [webhook ingress](#webhook-ingress-on-main), and level-4
+  in-memory store checks are available on `main`. External sources are pending.
 - **Level 3 is claimed.** The add-ons' level-3 kit runs and the level-3
   cross-language `stores` interop profile prove it; the level-3 rules the runner does not check yet rest on the
   library's own tests.
