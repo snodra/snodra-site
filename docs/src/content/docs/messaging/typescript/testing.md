@@ -237,12 +237,15 @@ service it reports 39 passed, 0 failed, 0 skipped: level 1 reached. The same scr
 against a real hub: start the hub, point `SNODRA_SERVER_ADDRESS` at it, and drive the service through its own types.
 
 Level 2 has a second reference: `examples/store-interop` is the TypeScript probe of the snodra-conformance
-interoperability harness's `stores` profile at levels 2 and 3. It runs one `App` per store family — the in-memory
+interoperability harness's `stores` profile at every level. It runs one `App` per store family — the in-memory
 message store with Kafka and RabbitMQ Streams, and the SQL and MongoDB add-ons — serves the profile's shared
 `orders.interop.*` commands and the level-3 processor-control ones, and consumes `orders.OrderPlaced` in the processor
 the other languages' probes share, so the harness proves that events published here are read elsewhere and the reverse
 through one Kafka consumer group, one RabbitMQ Streams consumer name and one set of shared databases. The level-3
-profile passes in three languages: 21 scenarios. It runs with Docker, the harness's driver and
+profile passes in three languages: 21 scenarios. On `main` the probe also serves the level-4 saga commands, and the
+level-4 profile passes in three languages: 39 scenarios, with TypeScript starting, continuing, leasing, scheduling,
+firing and notifying sagas across languages. CI runs it on every push; it is not a level-4 claim. It runs with Docker,
+the harness's driver and
 `TS_SRC`/`TS_REF`; the library's own tests of the probe need none of them.
 
 ## Trace assertions

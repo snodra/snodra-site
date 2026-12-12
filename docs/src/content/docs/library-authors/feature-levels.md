@@ -24,9 +24,10 @@ nine event-store ids on Kafka and RabbitMQ Streams and the nine message-store id
 and by the cross-language `stores` interop run, while the four level-2 rules the runner does not check yet
 (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`) are proved by its own tests. TypeScript claims level 3, with proof from its
 [tests, add-on kits and interop runs](/docs/messaging/typescript/testing/). `L3-EVENT-STORE-KIT` passes 13 checks per broker (9+4); `L3-STORE-KIT` passes 17 per database (9+8).
-The strict Go, Python and TypeScript stores run passed 21 scenarios across all five services.
+The strict Go, Python and TypeScript stores run passed 21 scenarios across all five services at level 3. On `main`, the
+level-4 profile also runs the TypeScript probe (39 scenarios); that is not a level-4 claim.
 `control.test.mjs`, `consumer.test.mjs` and `app.test.mjs` cover the seven rules beyond the runner:
-`L3-PROCESSORS`, `L3-STATUS`, `L3-CONTROL`, `L3-PAUSE`, `L3-RESET`, `L3-REPLAY` and `L3-DEAD-LETTERS`. Level 4 is not implemented. Go, Python and TypeScript have no event browser, so their event-store
+`L3-PROCESSORS`, `L3-STATUS`, `L3-CONTROL`, `L3-PAUSE`, `L3-RESET`, `L3-REPLAY` and `L3-DEAD-LETTERS`. Level 4 is in progress on `main` and not in a published TypeScript release. Go, Python and TypeScript have no event browser, so their event-store
 add-ons do not declare `browse`. Their kits check `no_browser_without_capability` instead of the four positive
 `browse` checks.
 

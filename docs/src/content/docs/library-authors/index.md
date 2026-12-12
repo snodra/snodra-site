@@ -79,6 +79,12 @@ events published by one language were read by the other two through one Kafka co
 consumer name, and the shared PostgreSQL, MySQL and MongoDB outbox and processed-event markers were written and read
 across the languages. The level-3 profile followed on 2026-12-10: 21 scenarios with the same three probes, the
 processor-control commands served by each and the stores' dead letters and control state shared across the languages.
+On 2026-12-12 the TypeScript probe joined the level-4 profile: 39 scenarios with the three probes. A saga started in
+TypeScript continued in Go and one started in Python continued in TypeScript; TypeScript held the dispatch lease and was
+refused it; TypeScript scheduled deadlines and fired them under another language's scheduler; and TypeScript produced
+the SagaCommandFailed notice. The hub picks each reset's executor, and every language must execute at least one reset
+within 40. The probe running at level 4 is not a level-4 claim: the TypeScript library claims level 3 until its
+level-4 release.
 
 ## Community libraries
 
