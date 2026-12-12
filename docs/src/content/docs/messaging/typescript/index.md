@@ -96,7 +96,7 @@ from the workspace's `node_modules`.
   `snodra.event.handler.duration`, `snodra.outbox.pending` and `snodra.outbox.oldest.age`.
 
 **Level 4 is in progress on `main`.** The [saga event stage, dispatch relay and deadline scheduler](/docs/messaging/typescript/api/#sagas-on-main)
-are available there, and the in-memory and SQL message stores pass the level-4 kit checks there. The published
+are available there, and the in-memory, SQL and MongoDB message stores pass the level-4 kit checks there. The published
 release claims level 3.
 
 ## What level 3 gives you

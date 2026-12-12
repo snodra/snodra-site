@@ -105,8 +105,22 @@ store creates the level-2 indexes and TTLs with the layout's defaults (7 days fo
 markers) and, at level 3, the dead letters' indexes and their per-letter expiry; `processor_control` is created by the
 first control write and has no index besides `_id`. The level-2 surface has no setting for the outbox or marker
 retention, and every instance sharing a database needs the same values. Its tests run against MongoDB 8.0.15 as a
-single-node replica set, on Node 24 and 26, and run the message-store kit at level 3 (the nine checks and the eight
-level-3 ones, seventeen in all) ([TypeScript events](/docs/messaging/typescript/api/#events)).
+single-node replica set, on Node 24 and 26, and the published release runs the message-store kit at level 3 (the nine
+checks and the eight level-3 ones, seventeen in all) ([TypeScript events](/docs/messaging/typescript/api/#events)).
+
+**Changed on `main`: a transaction's body runs once.** The published `0.3.x` runs `store.transaction()` through the
+driver's `withTransaction`, which quietly runs the whole body again on a transient error, in the body or at commit, so
+an event handler inside it could run more times than the consumer's attempts. On `main` a transient error rolls the
+transaction back and surfaces as `MessageStoreConflictError`; only a commit whose outcome is unknown is tried again,
+the commit alone, for up to about 160 s. A service calling `store.transaction` directly must retry the conflict
+itself. `acceptExternal` rejects with it, and a dead-letter retry fails and keeps the letter. The consumer counts it
+as one of its attempts, so under heavy contention on the same documents an event can be dead-lettered. The saga
+stage retries it with its conflict backoff. This matches the Kotlin, Python and Go MongoDB add-ons.
+
+Also on `main` (not yet in a published release), the TypeScript store implements the external-call records and the
+saga records, with the layout's indexes and TTLs, and passes all 28 kit checks through level 4. Their retentions are
+the layout's defaults and cannot be configured. A `sagaFailures.discard` called from inside the retry handler of the
+same parked event blocks until the server's transaction lifetime limit (60 s by default) aborts that retry.
 
 ## Guarantees
 
@@ -136,7 +150,8 @@ level-3 ones, seventeen in all) ([TypeScript events](/docs/messaging/typescript/
   marks and retentions follow the shared layout, and times they stamp themselves come from the application's clock.
 - **Levels 2 and 3 in TypeScript.** The TypeScript store implements the outbox, the processed-event markers, the dead
   letters and the processors' control state, in the same collections and document fields, with the level-2 indexes
-  and TTLs and the dead letters' own; the level-4 ports throw `MessageStoreUnsupportedError` until their level.
+  and TTLs and the dead letters' own. In the published `0.3.0` the level-4 ports throw
+  `MessageStoreUnsupportedError`; on `main` they are implemented.
 
 ## Capabilities
 
@@ -146,8 +161,8 @@ level-3 ones, seventeen in all) ([TypeScript events](/docs/messaging/typescript/
 | Processed events | yes | yes | yes | yes | yes |
 | Dead letters | yes | yes | yes (0.6.0) | yes (0.7.0) | yes |
 | Processor control | yes | yes | yes (0.6.0) | yes (0.7.0) | yes |
-| External calls | yes | yes | yes (0.7.0) | yes (0.8.0) | no: level 4 |
-| Sagas | yes | yes | yes (0.7.0) | yes (0.8.0) | no: level 4 |
+| External calls | yes | yes | yes (0.7.0) | yes (0.8.0) | on `main`, not in `0.3.0` |
+| Sagas | yes | yes | yes (0.7.0) | yes (0.8.0) | on `main`, not in `0.3.0` |
 
 ## Read next
 
