@@ -245,6 +245,10 @@ by default, with its JSON `details`; it answers `UNAUTHENTICATED`, `PERMISSION_D
 names one of those codes. Any other error — a received error that escaped the handler included — is `HANDLER_ERROR`
 with its message on one line. The caller receives the matching class, `RemoteHandlerError` for a `HANDLER_ERROR`.
 
+To refuse a request as invalid, throw `new HandlerError(message, { code: 'INVALID_REQUEST' })`. Throwing
+`InvalidRequestError` from a handler answers `HANDLER_ERROR`, because `InvalidRequestError` is the error a caller
+receives. For a command a saga sent, that makes the saga's failure notice `FAILED` instead of `INVALID`.
+
 A request for a type the instance does not handle answers `NO_HANDLER`. The request's kind and mode are checked too: a
 query sent to a command handler, or a command sent to a query handler, answers `NO_HANDLER`; a streaming or
 subscription request sent to a unary query handler answers `INVALID_REQUEST`; a subscription request for a type the
