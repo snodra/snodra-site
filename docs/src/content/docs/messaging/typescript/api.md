@@ -1043,13 +1043,33 @@ Every hub-client counter series exists at 0 from the start. The outbox counter a
 relay's first count, and both send outcomes are there at 0 then: a service that never counted its outbox has no
 series, so an uncounted outbox never reads as an empty one. The consumed counter and the handler duration appear with
 the first consumed record. The three processor instruments appear with the first started processor: its state, its
-assigned segments' lag (unknown reads as -1) and its sampled letters (0 outside the `collection` mode). The saga and
-deadline instruments belong to level 4.
+assigned segments' lag (unknown reads as -1) and its sampled letters (0 outside the `collection` mode). The published
+release has no saga or deadline instruments.
 
 On `main`, custom telemetry can opt in to saga counts with `countsSagas: true` before startup. The core samples
 `sagasActive` and `sagaDispatchPending` at startup and then every 15 seconds, and `deadlinesDue` reuses the
 scheduler's counts. `sagasSampled` indicates whether a live-and-pending sample has succeeded. Collecting the gauges
-does not query the store. The OpenTelemetry add-on does not yet export these saga and deadline series.
+does not query the store.
+
+On `main` the OpenTelemetry add-on exports the level-4 instruments, with the same names and attributes as the other
+libraries:
+
+| Instrument | Kind | Attributes |
+|---|---|---|
+| `snodra.sagas.started`, `snodra.sagas.ended` | counter | `type` |
+| `snodra.saga.events` | counter | `type`, `outcome` |
+| `snodra.saga.command.failures` | counter | `type`, `reason` |
+| `snodra.deadlines.fired` | counter | `name` |
+| `snodra.external.calls` | counter | `handler` (the handled message type), `outcome` |
+| `snodra.sagas.active` | gauge | `type` |
+| `snodra.saga.dispatch.pending` | gauge | none |
+| `snodra.deadlines.due` | gauge | `name` |
+
+The add-on sets `countsSagas`, so the three gauges appear after the app's first successful saga sample, never before.
+After shutdown the add-on observes no outbox or saga series; a cumulative metric reader may keep exporting the last
+observed value, so a dashboard should rely on the service's liveness, not on the gauge alone.
+The Kotlin and Python libraries name the `handler` of `snodra.external.calls` after the handler function, not the
+message type, so a dashboard that filters on it sees different values per language.
 
 The interface's method names, the outcome and result values and the instrument names are not in the library-author
 specification yet (`SPEC-GAPS.md`, SG-17).

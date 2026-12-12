@@ -207,8 +207,9 @@ The kit omits the four positive browser checks. PostgreSQL, MySQL and MongoDB ea
 checks plus eight for marker ranges, dead letters and processor control.
 
 On `main`, the message-store kit also accepts `runStoreConformance(() => new MemoryStore(), { level: 4 })`.
-That adds the eleven `MESSAGE_STORE_L4_CHECKS` for sagas, deadlines and idempotent external calls. `MemoryStore`
-passes all 28 checks. The published packages and database add-ons are still at level 3.
+That adds the eleven `MESSAGE_STORE_L4_CHECKS` for sagas, deadlines and idempotent external calls. `MemoryStore`,
+the SQL add-on (PostgreSQL and MySQL) and the MongoDB add-on pass all 28 checks on `main`. The published packages
+are still at level 3.
 
 ## The conformance service as the reference
 
@@ -279,7 +280,8 @@ assert.equal(spans[0]?.kind, SpanKind.SERVER);
 
 The OpenTelemetry SDK, the exporter and the context manager are the application's to add; the add-on depends on the
 API only. `AsyncLocalStorageContextManager` must be installed before the app is built if a handler's span is to be
-current across its `await`s. For metrics, the add-on's fourteen instruments are recorded on the meter scope `snodra` —
+current across its `await`s. For metrics, the published add-on's fourteen instruments (twenty-three on `main`, with the
+saga, deadline and idempotent-call ones) are recorded on the meter scope `snodra` —
 the six `snodra.hub.client.*` ones, plus `snodra.outbox.published`, `snodra.events.consumed`,
 `snodra.event.handler.duration` and the `snodra.outbox.pending`/`snodra.outbox.oldest.age` gauges, plus
 `snodra.processor.state`, `snodra.processor.lag` and `snodra.dead.letters` — with `kind`, `type` and `outcome` on the

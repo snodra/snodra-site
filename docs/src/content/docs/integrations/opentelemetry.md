@@ -80,15 +80,17 @@ The TypeScript library's OpenTelemetry add-on (the npm package `snodra-messaging
 through the OpenTelemetry API only. It exports the six `snodra.hub.client.*` instruments, the five
 outbox and event ones (`snodra.outbox.published`, `snodra.events.consumed`, `snodra.event.handler.duration`,
 `snodra.outbox.pending`, `snodra.outbox.oldest.age`) and, level 3 being implemented, the three processor ones
-(`snodra.processor.state`, `snodra.processor.lag`, `snodra.dead.letters`). It has no saga or deadline instruments to
-export until level 4.
+(`snodra.processor.state`, `snodra.processor.lag`, `snodra.dead.letters`). The published release has no saga or
+deadline instruments. On `main` (not yet released) the add-on also exports the nine saga, deadline and idempotent-call
+instruments, with the same names and attributes as the level-4 libraries; their gauges appear only after the app's
+first saga sample.
 
 Where two libraries export the same signal they use the same instrument name. Every library exports the hub-client
 instruments (`snodra.hub.client.*`); the five libraries that implement level 2 or above (Kotlin, Rust, Go, Python
 and TypeScript) also export the outbox and consumed-event instruments; the five also export the processor and
 dead-letter ones (TypeScript's level 3 is implemented), while the saga and deadline ones stay with the four
-level-4 libraries (Kotlin, Rust, Go and Python), so a dashboard built on those is populated by a service on
-any of them.
+level-4 libraries (Kotlin, Rust, Go and Python) in published releases, so a dashboard built on those is populated
+by a service on any of them. TypeScript's add-on exports them too on `main`.
 
 ## Signal names
 
