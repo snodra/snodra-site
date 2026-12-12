@@ -1059,7 +1059,8 @@ specification yet (`SPEC-GAPS.md`, SG-17).
 - **The published release claims level 3.** The [saga runtime](#sagas-on-main),
   [idempotent adapters](#idempotent-adapters-on-main), [webhook ingress](#webhook-ingress-on-main),
   [partner sources](#partner-sources-on-main), the saga test fixture (`sagaFixture` from `snodra-messaging/testing`,
-  described in the repository's README) and level-4 in-memory store checks are available on `main`.
+  described in the repository's README) are available on `main`, where the in-memory and SQL message stores pass the
+  level-4 kit checks.
 - **Level 3 is claimed.** The add-ons' level-3 kit runs and the level-3
   cross-language `stores` interop profile prove it; the level-3 rules the runner does not check yet rest on the
   library's own tests.

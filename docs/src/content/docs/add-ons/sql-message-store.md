@@ -100,10 +100,17 @@ pool below two, with `ConfigurationError` naming the field — never a part of t
 MySQL 8.4 server authenticates with `caching_sha2_password`; over a plaintext connection `mysql2` needs the server's
 public key, which it fetches only with `?allowPublicKeyRetrieval=true` in the URL (or with TLS). The level-2 and
 level-3 surface implements the outbox, the processed-event markers, the dead letters and the processors' control state,
-in the same tables; the external calls and the sagas throw `MessageStoreUnsupportedError` until level 4. `App.start`
-applies the schema (`SNODRA_STORE_INIT_SCHEMA`) or checks it; the tests run against PostgreSQL 17.7 and MySQL 8.4.7,
-on Node 24 and 26, and run the message-store kit at level 3 (the nine checks and the eight level-3 ones, seventeen in
-all) on both ([TypeScript events](/docs/messaging/typescript/api/#events)).
+in the same tables; in the published `0.3.0` the external calls and the sagas throw `MessageStoreUnsupportedError`.
+`App.start` applies the schema (`SNODRA_STORE_INIT_SCHEMA`) or checks it; the tests run against PostgreSQL 17.7 and
+MySQL 8.4.7, on Node 24 and 26, and the published release runs the message-store kit at level 3 (the nine checks and
+the eight level-3 ones, seventeen in all) on both ([TypeScript events](/docs/messaging/typescript/api/#events)).
+
+On `main` (not yet in a published release) the TypeScript store also implements the external-call records and the
+saga records on the same V1 tables, and passes all 28 kit checks through level 4 on both engines. It reads none of
+the `SNODRA_*_RETENTION_MS` settings and purges nothing, so level-4 rows are kept until removed by other means. A
+discard of a parked saga event, or a second instance's retry of it, waits for a retry already running its handler: on
+PostgreSQL with no bound, on MySQL until `innodb_lock_wait_timeout` ends it with a conflict error, as in Kotlin and
+Python.
 
 The schema is the published layout: [`V1__snodra.sql` for PostgreSQL](/docs/library-authors/sql/v1/postgresql/V1__snodra.sql)
 and [`V1__snodra.sql` for MySQL](/docs/library-authors/sql/v1/mysql/V1__snodra.sql), byte-identical in
@@ -133,8 +140,8 @@ every add-on and checked against its published SHA-256.
 - **Every port in Go and Python.** The Go library (from 0.7.0) and the Python library (from 0.8.0) implement the outbox, the processed-event
   markers, the dead letters, the processor control, the external-call records and the saga records, on the shared tables listed above.
 - **Levels 2 and 3 in TypeScript.** The TypeScript store implements the outbox, the processed-event markers, the dead
-  letters and the processors' control state on the same V1 tables, with the shared lock at `initSchema`; the level-4
-  ports throw `MessageStoreUnsupportedError` until their level.
+  letters and the processors' control state on the same V1 tables, with the shared lock at `initSchema`. In the
+  published `0.3.0` the level-4 ports throw `MessageStoreUnsupportedError`; on `main` they are implemented.
 
 The schema files are versioned (`V1__snodra.sql`) and the schema is applied once at startup unless
 the service runs its own migration. The Go store embeds the published files and checks their SHA-256
@@ -149,8 +156,8 @@ apply V1 once.
 | Processed events | yes | yes | yes | yes | yes |
 | Dead letters | yes | yes | yes (0.6.0) | yes (0.7.0) | yes |
 | Processor control | yes | yes | yes (0.6.0) | yes (0.7.0) | yes |
-| External calls | yes | yes | yes (0.7.0) | yes (0.8.0) | no: level 4 |
-| Sagas | yes | yes | yes (0.7.0) | yes (0.8.0) | no: level 4 |
+| External calls | yes | yes | yes (0.7.0) | yes (0.8.0) | on `main`, not in `0.3.0` |
+| Sagas | yes | yes | yes (0.7.0) | yes (0.8.0) | on `main`, not in `0.3.0` |
 
 ## Read next
 
