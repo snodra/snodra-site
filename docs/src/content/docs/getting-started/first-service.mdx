@@ -10,7 +10,7 @@ reference for handlers and buses. All five official libraries cover commands and
 level 4 (Kotlin, Rust, Go and Python) also cover events, processor status, control, reset and replay, dead
 letters, sagas and idempotent external calls. TypeScript claims level 3: commands and
 queries, events through the outbox and the relay, and processors with their control and dead letters, without
-sagas, so this walkthrough stops
+sagas in its published release (level 4 is implemented on `main`, not yet released), so this walkthrough stops
 at the command and the [event](/docs/messaging/typescript/quickstart/#an-event) for it.
 
 ## Before you start
@@ -97,7 +97,8 @@ The TypeScript library is published on npm as `snodra-messaging@0.3.0`;
 [quick start](/docs/messaging/typescript/quickstart/) has a complete service. An `App` registers handlers with
 `commandHandler`, `queryHandler`, `streamHandler`, `subscriptionHandler` and `eventHandler`; `start()` opens the hub
 streams and registers the types. It claims feature level 3: commands and queries, plus
-events through the outbox and the relay, and processors with their control and dead letters, with no sagas yet.
+events through the outbox and the relay, and processors with their control and dead letters, with no sagas yet in its
+published release.
 ```sh
 export SNODRA_SERVICE_NAME=orders
 export SNODRA_SERVER_ADDRESS=static://localhost:7000

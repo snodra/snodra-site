@@ -27,7 +27,10 @@ and by the cross-language `stores` interop run, while the four level-2 rules the
 The strict Go, Python and TypeScript stores run passed 21 scenarios across all five services at level 3. On `main`, the
 level-4 profile also runs the TypeScript probe (39 scenarios); that is not a level-4 claim.
 `control.test.mjs`, `consumer.test.mjs` and `app.test.mjs` cover the seven rules beyond the runner:
-`L3-PROCESSORS`, `L3-STATUS`, `L3-CONTROL`, `L3-PAUSE`, `L3-RESET`, `L3-REPLAY` and `L3-DEAD-LETTERS`. Level 4 is in progress on `main` and not in a published TypeScript release. Go, Python and TypeScript have no event browser, so their event-store
+`L3-PROCESSORS`, `L3-STATUS`, `L3-CONTROL`, `L3-PAUSE`, `L3-RESET`, `L3-REPLAY` and `L3-DEAD-LETTERS`.
+Level 4 is implemented on `main` (the runtime, the saga fixture, the 28-check store kit and the level-4 interop
+profile) and not in a published TypeScript release, so it is not claimed.
+Go, Python and TypeScript have no event browser, so their event-store
 add-ons do not declare `browse`. Their kits check `no_browser_without_capability` instead of the four positive
 `browse` checks.
 

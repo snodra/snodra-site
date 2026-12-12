@@ -6,8 +6,9 @@ The package is `snodra-messaging`, imported by its npm name. Its entry point exp
 `settingsFromEnv`, `RetryPolicy`, the guards (`authenticated`, `role`, `callerMatches`, `messageMatches`), the
 event-store and message-store ports with their errors, `MemoryEventStore` and `MemoryStore`, the `Telemetry` interface
 with `NoTelemetry`, the stable errors and the types their signatures need; the `snodra-messaging/testing` subpath
-exports the two conformance kits. Everything else is internal. This page is the tour; the snippets are checked against
-the built package's declarations, and the fragments below share this preamble:
+exports the two conformance kits (and, on `main`, the saga fixture `sagaFixture`). Everything else is internal. This
+page is the tour; the snippets are checked against the built package's declarations, and the fragments below share this
+preamble:
 
 ```ts
 import {
@@ -739,8 +740,9 @@ app, or a database that stops responding, can still extend shutdown.
 A partner that publishes to a stream of its own is read through a partner source. Register it before `start()` with
 `app.externalSource(name, provider, translate)`. `name` is the source's stable logical name: it prefixes the
 dedupe ids and names the default consumer group. A blank name, surrounding spaces, the reserved names `processor`,
-`saga`, `ingress` and `failed`, a name registered twice, and a provider whose own `name` differs are refused with
-`ConfigurationError`.
+`saga`, `ingress` and `failed`, a name whose first `:`-separated part is one of them (`failed:x`, stricter than the
+other libraries; `SPEC-GAPS.md` SG-41), a name registered twice, and a provider whose own `name` differs are refused
+with `ConfigurationError`. `acceptExternal` refuses such a source the same way, with `InvalidRequestError`.
 
 ```ts
 import { kafkaExternalSource } from 'snodra-messaging-kafka';
@@ -1019,10 +1021,10 @@ OpenTelemetry implementation is the separate package `snodra-messaging-observabi
 const traced = new App(settingsFromEnv(), { telemetry: observability() });
 ```
 
-`observability()` reads the global meter and tracer providers and the globally installed propagator, and writes the
-W3C trace context itself when none is installed; pass `meterProvider`, `tracerProvider` or `propagator` to choose
-them. It records fourteen instruments on the meter scope `snodra` and a server span per handled request, named after
-the message type and parented from its valid `traceparent`. The SDK, its exporters and its
+`observability()` reads the global meter and tracer providers and the globally installed propagator, and writes the W3C
+trace context itself when none is installed; pass `meterProvider`, `tracerProvider` or `propagator` to choose them. It
+records fourteen instruments on the meter scope `snodra` (twenty-three on `main`, below) and a server span per handled
+request, named after the message type and parented from its valid `traceparent`. The SDK, its exporters and its
 `AsyncLocalStorageContextManager` are the application's to install before the app is built: the API's own context
 manager is a no-op, so without it a handler's span is not current across its `await`s.
 
@@ -1082,7 +1084,7 @@ specification yet (`SPEC-GAPS.md`, SG-17).
 
 - **The published release claims level 3.** The [saga runtime](#sagas-on-main),
   [idempotent adapters](#idempotent-adapters-on-main), [webhook ingress](#webhook-ingress-on-main),
-  [partner sources](#partner-sources-on-main), the saga test fixture (`sagaFixture` from `snodra-messaging/testing`,
+  [partner sources](#partner-sources-on-main) and the saga test fixture (`sagaFixture` from `snodra-messaging/testing`,
   described in the repository's README) are available on `main`, where the in-memory, SQL and MongoDB message stores
   pass the level-4 kit checks. On `main` a MongoDB transaction's body also runs once: a transient error surfaces as
   `MessageStoreConflictError` ([MongoDB message store](/docs/add-ons/mongodb-message-store/)).

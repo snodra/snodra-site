@@ -95,9 +95,14 @@ from the workspace's `node_modules`.
 - **The telemetry:** the five level-2 instruments — `snodra.outbox.published`, `snodra.events.consumed`,
   `snodra.event.handler.duration`, `snodra.outbox.pending` and `snodra.outbox.oldest.age`.
 
-**Level 4 is in progress on `main`.** The [saga event stage, dispatch relay and deadline scheduler](/docs/messaging/typescript/api/#sagas-on-main)
-are available there, and the in-memory, SQL and MongoDB message stores pass the level-4 kit checks there. The published
-release claims level 3.
+**Level 4 is implemented on `main`, not claimed.** The
+[saga event stage, dispatch relay and deadline scheduler](/docs/messaging/typescript/api/#sagas-on-main), the
+[idempotent adapters](/docs/messaging/typescript/api/#idempotent-adapters-on-main),
+[webhook ingress](/docs/messaging/typescript/api/#webhook-ingress-on-main),
+[partner sources](/docs/messaging/typescript/api/#partner-sources-on-main), the saga fixture, the nine saga instruments
+and the [eleven level-4 settings](/docs/messaging/typescript/configuration/#level-4-settings-on-main) are there; the
+in-memory, SQL and MongoDB message stores pass all 28 kit checks, and the probe passes the level-4 `stores` interop
+profile (39 scenarios). None of it is in a published release, which claims level 3.
 
 ## What level 3 gives you
 
@@ -238,8 +243,8 @@ and acknowledges it after the handler's transaction committed ([Events](/docs/me
 
 `snodra-messaging-observability` implements the library's `Telemetry` interface on `@opentelemetry/api`: the six
 `snodra.hub.client.*` instruments, the five level-2 ones and the three level-3 processor ones on the meter scope
-`snodra`, and a server span per handled request, named after the message type and parented from the request's valid
-`traceparent`.
+`snodra` (on `main`, also the nine saga, deadline and idempotent-call ones), and a server span per handled request,
+named after the message type and parented from the request's valid `traceparent`.
 
 ```ts
 import { App, settingsFromEnv } from 'snodra-messaging';

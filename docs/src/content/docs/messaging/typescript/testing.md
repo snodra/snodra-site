@@ -19,6 +19,11 @@ work with:
 - `snodra-messaging-observability`, which records a server span per handled request, the call outcome of every call
   through the hub and the outbox and event instruments, for trace and metric assertions.
 
+On `main` (level 4 implemented, not claimed or released), `snodra-messaging/testing` also exports `sagaFixture`, which
+drives one saga step by step in memory over the production saga stage and deadline firing, with no hub, timer or
+background loop: `givenEvents`, `givenCurrentTime`, `whenEvent`, `whenCommandFailed`, `whenTimeElapses` and the
+`expect…` checks, each awaited. Its full rules are in the repository's `packages/snodra-messaging/README.md`.
+
 The library's own tests use an in-memory duplex pair, a fake clock, a scripted hub and a local JWKS fixture
 (`packages/snodra-messaging/tests/memory-duplex.mjs`, `fake-clock.mjs`, `scripted-hub.mjs` and `jwks-fixture.mjs`).
 Those files are internal: they are not exported by the package, and a service cannot import them. `npm test` at the
