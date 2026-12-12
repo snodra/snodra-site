@@ -224,6 +224,23 @@ ExternalSourceConfig(
 )
 ```
 
+TypeScript, on `main` (not yet in a published release), with
+`kafkaExternalSource(name, service, config)` from `snodra-messaging-kafka`, registered with
+`app.externalSource(name, source, translate)` ([TypeScript partner sources](/docs/messaging/typescript/api/#partner-sources-on-main)).
+Both take the same `name`: the app refuses a source whose name differs.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `topic` | required | The partner's topic; create it before the source starts |
+| `groupId` | `<service>.external.<name>` | The consumer group the source reads in |
+| `bootstrapServers` | the service's own Kafka (`SNODRA_KAFKA_BOOTSTRAP`) | The partner's cluster |
+| `startAt` | `earliest` | Where a new group starts: `earliest` or `latest`. A group with a committed offset goes on from it |
+
+The source reads the topic as a processor's subscription reads the events topic: the partition in decimal is the
+segment, the offset in decimal the position, and an offset is committed only after the record was applied, ignored or
+given up. Its consumer runs with `allow.auto.create.topics=false`. The TypeScript source has no TLS or SASL settings
+yet, so a partner cluster that needs authentication cannot be read through it.
+
 ## Capabilities
 
 | Capability | Kotlin | Rust | Go | Python | TypeScript |

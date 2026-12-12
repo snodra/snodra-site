@@ -730,6 +730,42 @@ within their own bound.
 Direct database-driver calls and uninstrumented custom stores are outside this tracking. A lock held outside the
 app, or a database that stops responding, can still extend shutdown.
 
+## Partner sources on `main`
+
+A partner that publishes to a stream of its own is read through a partner source. Register it before `start()` with
+`app.externalSource(name, provider, translate)`. `name` is the source's stable logical name: it prefixes the
+dedupe ids and names the default consumer group. A blank name, surrounding spaces, the reserved names `processor`,
+`saga`, `ingress` and `failed`, a name registered twice, and a provider whose own `name` differs are refused with
+`ConfigurationError`.
+
+```ts
+import { kafkaExternalSource } from 'snodra-messaging-kafka';
+
+app.externalSource(
+  'partner',
+  kafkaExternalSource('partner', 'orders-service', { topic: 'partner.orders' }),
+  (record) => ({ event: OrderPlaced(JSON.parse(new TextDecoder().decode(record.payload))) }),
+);
+```
+
+The translator gets each record's key, headers, raw payload, segment and position, and returns one of the service's
+events, optionally with the partner's own id as `dedupeKey`, or `undefined` to ignore the record. The dedupe id is
+`<name>:<dedupeKey>`, or `<name>:<segment>:<position>` without one. Each event is dispatched locally the way
+`acceptExternal` dispatches it: the ordinary handlers of every processor, then the sagas, never the event store.
+
+One reader per source runs from `start()` to `stop()`, whatever `SNODRA_CONSUMER_ENABLED` says. A translator or
+handler error retries the record up to `SNODRA_CONSUMER_MAX_ATTEMPTS` times, one second apart, then logs it and skips
+it. An `InvalidRequestError` or `MessageStoreInvalidMessageError` skips it at once. An event whose version no
+interested handler or saga consumes is acknowledged without running anything. A record is never dead-lettered. A
+failed subscription is closed and joined again after a backoff. A reader stopped by any other error stays stopped
+and is listed by `app.stoppedSources()`. On stop, the app ends the readers, settles their in-flight dispatch, then
+closes the subscriptions and providers.
+
+The Kafka add-on's `kafkaExternalSource(name, service, { topic, groupId?, bootstrapServers?, startAt? })` reads in
+group `<service>.external.<name>` by default, with the partition as segment and the offset as position. It commits an
+offset only after the core applied, ignored or gave up the record, and never creates the topic. It has no TLS or SASL
+settings yet. The RabbitMQ add-on ships no partner source; neither does any reference library.
+
 ## Stores
 
 `new App(settings, { eventStore, store })` takes the two stores a service's events go through. Both ports are declared
@@ -1021,8 +1057,8 @@ specification yet (`SPEC-GAPS.md`, SG-17).
 ## Limits
 
 - **The published release claims level 3.** The [saga runtime](#sagas-on-main),
-  [idempotent adapters](#idempotent-adapters-on-main), [webhook ingress](#webhook-ingress-on-main), and level-4
-  in-memory store checks are available on `main`. External sources are pending.
+  [idempotent adapters](#idempotent-adapters-on-main), [webhook ingress](#webhook-ingress-on-main),
+  [partner sources](#partner-sources-on-main) and level-4 in-memory store checks are available on `main`.
 - **Level 3 is claimed.** The add-ons' level-3 kit runs and the level-3
   cross-language `stores` interop profile prove it; the level-3 rules the runner does not check yet rest on the
   library's own tests.

@@ -274,8 +274,9 @@ The library's source, its `SPEC-GAPS.md` (the specification questions the librar
 ## Limitations
 
 - The published release claims level 3. On `main`, the saga event stage, dispatch relay, deadline scheduler,
-  [idempotent adapters](/docs/messaging/typescript/api/#idempotent-adapters-on-main), and
-  [webhook ingress](/docs/messaging/typescript/api/#webhook-ingress-on-main) are available.
+  [idempotent adapters](/docs/messaging/typescript/api/#idempotent-adapters-on-main),
+  [webhook ingress](/docs/messaging/typescript/api/#webhook-ingress-on-main) and
+  [partner sources](/docs/messaging/typescript/api/#partner-sources-on-main) are available.
 - Level 3 is claimed: the add-ons' level-3 kit runs and the level-3 cross-language
   `stores` interop profile prove it, while the level-3 rules the runner does not check yet rest on the library's own
   tests.
