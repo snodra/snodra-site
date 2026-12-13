@@ -158,8 +158,25 @@ them. The full tables are on the [add-ons pages](/docs/add-ons/); these are the 
 |---|---|---|---|
 | Kafka | `kafka(kafkaConfigFromEnv())` | `SNODRA_KAFKA_BOOTSTRAP` (and the fields of `KafkaConfig`; on `main`, its `options` carry TLS and SASL in librdkafka's names, set in code) | none: `kafka:19092` by default |
 | RabbitMQ Streams | `rabbitmq(rabbitmqConfigFromEnv())` | `SNODRA_RABBITMQ_HOSTS`, `_PORT`, `_VIRTUAL_HOST`, `_USERNAME`, `_PASSWORD`, `_PASSWORD_FILE`, `_TLS`, `_TLS_CA_FILE`, `_LOAD_BALANCER`, `_OFFSET_STORE_MESSAGES`, `_OFFSET_STORE_INTERVAL_MS`, `_CONFIRM_TIMEOUT_MS`, `_MANAGEMENT_URL`, `_MANAGEMENT_USERNAME`, `_MANAGEMENT_PASSWORD`, `_MANAGEMENT_PASSWORD_FILE`, `_MANAGEMENT_CA_FILE` | none: `rabbitmq:5552` by default; `_TLS_CA_FILE` with TLS |
-| SQL | `sql(sqlConfigFromEnv())` | `SNODRA_STORE_SQL_URL`, `_DRIVER`, `_NOTIFY` | `SNODRA_STORE_SQL_URL` |
-| MongoDB | `mongo(mongoConfigFromEnv())` | `SNODRA_STORE_MONGO_URI`, `_DATABASE` | both |
+| SQL | `sql(sqlConfigFromEnv())` | `SNODRA_STORE_SQL_URL`, `_DRIVER`, `_NOTIFY` (on `main` also `_PURGE_INTERVAL_MS` and the seven retentions below) | `SNODRA_STORE_SQL_URL` |
+| MongoDB | `mongo(mongoConfigFromEnv())` | `SNODRA_STORE_MONGO_URI`, `_DATABASE` (on `main` also the seven retentions below) | both |
+
+On `main` (not yet in a published release) the SQL and MongoDB add-ons read the retentions every released store add-on
+reads, each a positive whole number of milliseconds; a blank variable keeps the default. The SQL store purges by them
+every `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` (60000 by default; 0 or negative turns the purge off); the MongoDB store
+creates each TTL index from its retention in whole seconds, rounded down, and every instance sharing a database needs
+the same values.
+
+| Variable | `SqlConfig` / `MongoConfig` field | Default |
+|---|---|---|
+| `SNODRA_OUTBOX_RETENTION_MS` | `outboxRetentionMs` | 7 days |
+| `SNODRA_IDEMPOTENCY_RETENTION_MS` | `idempotencyRetentionMs` | 30 days |
+| `SNODRA_EXTERNAL_CALLS_RETENTION_MS` | `externalCallsRetentionMs` | 30 days |
+| `SNODRA_SAGAS_ENDED_RETENTION_MS` | `sagasEndedRetentionMs` | 30 days |
+| `SNODRA_SAGAS_DISPATCH_RETENTION_MS` | `sagasDispatchRetentionMs` | 7 days |
+| `SNODRA_SAGAS_FAILED_RETENTION_MS` | `sagasFailedRetentionMs` | 30 days |
+| `SNODRA_DEADLINES_RETENTION_MS` | `deadlinesRetentionMs` | 7 days |
+| `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` (SQL only) | `purgeIntervalMs` | 60000 ms |
 
 An unset variable leaves its default, and a required one that is absent is refused when the store is built; a value the
 add-on cannot read is refused with `ConfigurationError` (or `EventStoreInvalidError` for an event store) naming the

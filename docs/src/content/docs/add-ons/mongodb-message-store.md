@@ -98,13 +98,24 @@ TypeScript, through `mongoConfigFromEnv()` and `mongo()`:
 | `uri` | `SNODRA_STORE_MONGO_URI`, required | The connection string, `mongodb://...` or `mongodb+srv://...`; the database must be a replica set (a single-node one is enough) |
 | `database` | `SNODRA_STORE_MONGO_DATABASE`, required | The service's database, which holds the shared collections |
 | `maxPoolSize` | the driver's `100` | The connection pool's size; TypeScript-only, no environment variable |
+| `outboxRetentionMs` (`SNODRA_OUTBOX_RETENTION_MS`), on `main` | 7d | Sent outbox documents are deleted after this (`sentAt` TTL) |
+| `idempotencyRetentionMs` (`SNODRA_IDEMPOTENCY_RETENTION_MS`), on `main` | 30d | Processed-event markers are deleted after this (`processedAt` TTL) |
+| `externalCallsRetentionMs` (`SNODRA_EXTERNAL_CALLS_RETENTION_MS`), on `main` | 30d | External-call records, after their last update |
+| `sagasEndedRetentionMs` (`SNODRA_SAGAS_ENDED_RETENTION_MS`), on `main` | 30d | Ended sagas |
+| `sagasDispatchRetentionMs` (`SNODRA_SAGAS_DISPATCH_RETENTION_MS`), on `main` | 7d | Dispatched saga entries |
+| `deadlinesRetentionMs` (`SNODRA_DEADLINES_RETENTION_MS`), on `main` | 7d | Fired or cancelled deadlines |
+| `sagasFailedRetentionMs` (`SNODRA_SAGAS_FAILED_RETENTION_MS`), on `main` | 30d | What failed for good |
 
 `mongo()` refuses a blank connection string, a blank database and a `maxPoolSize` that is not a positive whole number,
 with `ConfigurationError` naming the field — never a part of the connection string, which can hold a password. The
-store creates the level-2 indexes and TTLs with the layout's defaults (7 days for sent outbox entries, 30 days for
-markers) and, at level 3, the dead letters' indexes and their per-letter expiry; `processor_control` is created by the
-first control write and has no index besides `_id`. The level-2 surface has no setting for the outbox or marker
-retention, and every instance sharing a database needs the same values. Its tests run against MongoDB 8.0.15 as a
+store creates the level-2 indexes and TTLs and, at level 3, the dead letters' indexes and their per-letter expiry;
+`processor_control` is created by the first control write and has no index besides `_id`. In the published `0.3.x`
+the TTLs are the layout's defaults (7 days for sent outbox entries, 30 days for markers) and have no setting. The rows
+marked on `main` are not in a published release: there `mongoConfigFromEnv()` reads the retentions (each a positive
+whole number of milliseconds; a blank variable keeps the default, and a value it cannot read is a `ConfigurationError`
+naming the variable) and each TTL index takes its retention in whole seconds, rounded down as in Go and Python.
+`initSchema()` leaves an existing index as it is, and `checkSchema()` refuses one whose TTL differs, naming the index
+and the variable: every instance sharing a database needs the same retentions. Its tests run against MongoDB 8.0.15 as a
 single-node replica set, on Node 24 and 26, and the published release runs the message-store kit at level 3 (the nine
 checks and the eight level-3 ones, seventeen in all) ([TypeScript events](/docs/messaging/typescript/api/#events)).
 
@@ -118,8 +129,8 @@ as one of its attempts, so under heavy contention on the same documents an event
 stage retries it with its conflict backoff. This matches the Kotlin, Python and Go MongoDB add-ons.
 
 Also on `main` (not yet in a published release), the TypeScript store implements the external-call records and the
-saga records, with the layout's indexes and TTLs, and passes all 28 kit checks through level 4. Their retentions are
-the layout's defaults and cannot be configured. A `sagaFailures.discard` called from inside the retry handler of the
+saga records, with the layout's indexes and TTLs, and passes all 28 kit checks through level 4; their TTLs come from
+the retentions above. A `sagaFailures.discard` called from inside the retry handler of the
 same parked event blocks until the server's transaction lifetime limit (60 s by default) aborts that retry.
 
 ## Guarantees

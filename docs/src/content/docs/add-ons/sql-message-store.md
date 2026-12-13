@@ -94,9 +94,18 @@ TypeScript, through `sqlConfigFromEnv()` and `sql()`:
 | `driver` | the URL's scheme (`SNODRA_STORE_SQL_DRIVER`) | `postgres` or `mysql`; set it only when the scheme does not say |
 | `notify` | `true` (`SNODRA_STORE_SQL_NOTIFY`) | PostgreSQL: an append's transaction sends `NOTIFY snodra_outbox` and the store listens, so the relay claims at once; turn it off behind PgBouncer in transaction mode. MySQL always polls |
 | `maxConnections` | `10`, at least 2 | The pool: a write that commits on its own inside the service's transaction takes a second connection |
+| `purgeIntervalMs` (`SNODRA_STORE_SQL_PURGE_INTERVAL_MS`), on `main` | 60000 | How often retention runs; the variable at `0` or negative, or a negative field, turns the purge off (a field of `0` is the default) |
+| `outboxRetentionMs` (`SNODRA_OUTBOX_RETENTION_MS`), on `main` | 7d | Sent outbox rows |
+| `idempotencyRetentionMs` (`SNODRA_IDEMPOTENCY_RETENTION_MS`), on `main` | 30d | Processed-event markers |
+| `externalCallsRetentionMs`, `sagasEndedRetentionMs`, `sagasFailedRetentionMs` (`SNODRA_EXTERNAL_CALLS_RETENTION_MS`, `SNODRA_SAGAS_ENDED_RETENTION_MS`, `SNODRA_SAGAS_FAILED_RETENTION_MS`), on `main` | 30d | External calls after their last update, ended sagas, what failed for good |
+| `sagasDispatchRetentionMs`, `deadlinesRetentionMs` (`SNODRA_SAGAS_DISPATCH_RETENTION_MS`, `SNODRA_DEADLINES_RETENTION_MS`), on `main` | 7d | Dispatched saga entries, fired or cancelled deadlines |
 
-`sql()` refuses a blank URL, a driver that is neither `postgres` nor `mysql`, a URL whose scheme names neither, and a
-pool below two, with `ConfigurationError` naming the field — never a part of the URL, which can hold a password. A
+The rows marked on `main` are not in a published release: there `sqlConfigFromEnv()` reads the purge interval and
+the retentions (each a positive whole number of milliseconds; a blank variable keeps the default, and a value it
+cannot read is a `ConfigurationError` naming the variable), and the store's one background loop purges by them, as
+the Go and Python stores do. `sql()` refuses a blank URL, a driver that is neither `postgres` nor `mysql`, a URL whose
+scheme names neither, and a pool below two, with `ConfigurationError` naming the field — never a part of the URL,
+which can hold a password. A
 MySQL 8.4 server authenticates with `caching_sha2_password`; over a plaintext connection `mysql2` needs the server's
 public key, which it fetches only with `?allowPublicKeyRetrieval=true` in the URL (or with TLS). The level-2 and
 level-3 surface implements the outbox, the processed-event markers, the dead letters and the processors' control state,
@@ -106,9 +115,13 @@ MySQL 8.4.7, on Node 24 and 26, and the published release runs the message-store
 the eight level-3 ones, seventeen in all) on both ([TypeScript events](/docs/messaging/typescript/api/#events)).
 
 On `main` (not yet in a published release) the TypeScript store also implements the external-call records and the
-saga records on the same V1 tables, and passes all 28 kit checks through level 4 on both engines. It reads none of
-the `SNODRA_*_RETENTION_MS` settings and purges nothing, so level-4 rows are kept until removed by other means. A
-discard of a parked saga event, or a second instance's retry of it, waits for a retry already running its handler: on
+saga records on the same V1 tables, and passes all 28 kit checks through level 4 on both engines. Its background loop
+purges what the retentions above let go, every `purgeIntervalMs`, with the Go and Python stores' predicates, in batches
+of 1000: a row still in use (an unsent outbox entry, a live saga, a pending dispatch entry, a scheduled deadline) is
+never deleted, nor is a row another transaction makes current again while the purge waits for its lock. Each batch
+waits at most 5 s for a row lock (`lock_timeout` on PostgreSQL, `innodb_lock_wait_timeout` on MySQL); a step that
+meets a longer one is skipped with a warning and tried again at the next purge. A failed purge is reported with
+`process.emitWarning` without ending the loop, and `purgeExpired()` is the same purge as a public call. In the published `0.3.x` the loop sweeps only expired dead letters. A discard of a parked saga event, or a second instance's retry of it, waits for a retry already running its handler: on
 PostgreSQL with no bound, on MySQL until `innodb_lock_wait_timeout` ends it with a conflict error, as in Kotlin and
 Python.
 
