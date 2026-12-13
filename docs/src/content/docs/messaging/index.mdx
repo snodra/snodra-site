@@ -6,13 +6,10 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 This document specifies the messaging layer in Snodra: the wire format, the Kafka layout, the outbox and the hub
 protocol, as the libraries implement them ([Kotlin](/docs/messaging/kotlin/), [Rust](/docs/messaging/rust/),
-[Go](/docs/messaging/go/), [Python](/docs/messaging/python/) at level 4, and
-[TypeScript](/docs/messaging/typescript/) claiming level 3). The four level-4 libraries
+[Go](/docs/messaging/go/), [Python](/docs/messaging/python/) and
+[TypeScript](/docs/messaging/typescript/), all at level 4, TypeScript since 0.4.0). The five libraries
 cover commands, queries, events and processors, sagas, deadlines and idempotent external calls, and run the same saga
-model on the same store records. TypeScript covers the hub client and levels 2 and 3: commands and queries in every
-mode, credentials, several hubs, message and event contracts, events through the outbox and the relay, the processor
-control and the dead letters, and the store ports. Its level 4 (the same saga model, deadlines and idempotent external
-calls on the same store records) is implemented on `main` and not yet released or claimed.
+model on the same store records.
 
 ## The model in one paragraph
 
@@ -622,11 +619,11 @@ against that service's message store and event-store consumer; the hub only carr
 another service. Service authors start with [Sagas](/docs/messaging/kotlin/api/#sagas) in the Kotlin API page
 and the sandbox's postcard saga (`snodra-messaging/examples/README.md`).
 
-The four level-4 libraries (Kotlin, Rust, Go and Python) all have it, on the same collections and document shapes. The
-sections below describe the model with the Kotlin API; Rust gives the crate's API next to it and what differs, and Go
-and Python have their own model pages ([Go](/docs/messaging/go/api/#sagas-and-deadlines),
-[Python](/docs/messaging/python/api/#sagas-and-deadlines)). The same delivery, dispatch and command-failure rules apply
-to all four level-4 libraries; the Go and Python pages note their language-specific limits. The integration toolkit, the
+The five level-4 libraries (Kotlin, Rust, Go, Python and, since 0.4.0, TypeScript) all have it, on the same collections
+and document shapes. The sections below describe the model with the Kotlin API; Rust gives the crate's API next to it
+and what differs, and Go, Python and TypeScript have their own model pages ([Go](/docs/messaging/go/api/#sagas-and-deadlines),
+[Python](/docs/messaging/python/api/#sagas-and-deadlines), [TypeScript](/docs/messaging/typescript/api/#sagas)). The
+same delivery, dispatch and command-failure rules apply to all five level-4 libraries; the Go, Python and TypeScript pages note their language-specific limits. The integration toolkit, the
 parked-events admin API and the saga fixture are described once with the call in every language
 ([Integration toolkit](#integration-toolkit),
 [Failures](#failures-and-the-sagafailures-api), [Testing](#testing)).
@@ -1307,7 +1304,7 @@ Entries of `saga_dispatch` that failed for good (`failedAt` set) and `saga_failu
 ### Testing
 
 Every library ships a saga fixture that drives one saga with events and time, in memory, on the library's own saga runtime:
-no event store, database, hub or Spring context. The steps are the same in all four level-4 libraries (given events and a
+no event store, database, hub or Spring context. The steps are the same in all five level-4 libraries (given events and a
 current time, one event, a command failure, elapsed time; expectations over active sagas, associations, dispatched commands, published events
 and scheduled deadlines). The call:
 
@@ -1332,6 +1329,12 @@ and scheduled deadlines). The call:
 <TabItem label="Python">
 
 `snodra.testing.SagaFixture(SagaClass)` ([Testing a saga](/docs/messaging/python/testing/#testing-a-saga)).
+
+</TabItem>
+<TabItem label="TypeScript">
+
+`sagaFixture(definition, { now })` from `snodra-messaging/testing`, since 0.4.0
+([Testing](/docs/messaging/typescript/testing/)).
 
 </TabItem>
 </Tabs>
@@ -1644,7 +1647,7 @@ before the offset is committed; see [Delivery and consistency](#delivery-and-con
 
 > **Builder call (first version):** no dead-letter topic; failed records are visible as metrics
 > and logs in Grafana. **Reversed since**
-> (all four level-4 libraries): a record that exhausts its attempts is parked as a dead
+> (all five level-4 libraries): a record that exhausts its attempts is parked as a dead
 > letter by default, see [Event processors and dead letters](#event-processors-and-dead-letters).
 
 ## Hub protocol walkthrough
@@ -1753,12 +1756,12 @@ The [Python testing helpers](/docs/messaging/python/testing/) are in `snodra.tes
 with a test clock, `InMemory` runs one service on in-memory stores, and `InProcessHub` routes commands and all query
 modes between services over gRPC.
 
-The TypeScript library (level 3 claimed) has no in-process hub, and its published release no saga fixture: a test
+The TypeScript library (level 4 claimed since 0.4.0) has no in-process hub: a test
 builds an `App` with `hubEnabled: false` and its command and query handlers answer in-process, through the same mode
 table, decoding, guards and error mapping a forwarded request goes through, or gives it the in-memory stores to
-publish and consume an event ([TypeScript testing](/docs/messaging/typescript/testing/)). On `main`, where level 4
-is implemented but not claimed, the unreleased [TypeScript saga runtime](/docs/messaging/typescript/api/#sagas-on-main)
-and its saga fixture (`sagaFixture` from `snodra-messaging/testing`) are available.
+publish and consume an event ([TypeScript testing](/docs/messaging/typescript/testing/)). Its saga fixture,
+`sagaFixture` from `snodra-messaging/testing`, drives one saga of the
+[TypeScript saga runtime](/docs/messaging/typescript/api/#sagas) in memory.
 
 > `hub()` uses the image `snodra-server:dev` locally (override with
 > `SNODRA_SERVER_IMAGE`), not the registry name. The end-to-end test is skipped when the image is

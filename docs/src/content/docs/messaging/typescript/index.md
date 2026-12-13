@@ -7,30 +7,32 @@ commands, queries, streaming queries, subscription queries and events, and sends
 Snodra hub: the library keeps the hub streams, permits, reconnects, credentials, timeouts, the opt-in retry policy, the
 outbox, the relay, the event consumers and the telemetry, and you write async functions.
 
-The library **claims level 3 (processors)** of the Snodra library specification: its level 1 is proved by the conformance runner; its level 2 by the add-on kits (the nine
+The library **claims level 4 (sagas)** of the Snodra library specification as of 0.4.0 (level 2 since 0.2.1, level 3
+since 0.3.1): its level 1 is proved by the conformance runner; its level 2 by the add-on kits (the nine
 event-store ids on Kafka and RabbitMQ Streams; the nine message-store ids on PostgreSQL, MySQL and MongoDB), the
 cross-language `stores` interop run and the library's own tests for the four level-2 rules the runner does not check
-yet (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`); and its level 3 by the add-ons' level-3 kit runs and
-the level-3 `stores` interop profile, with the level-3 rules the runner does not check yet resting on the library's
-own tests. It is published on npm as `snodra-messaging@0.3.0`, `snodra-messaging-observability@0.3.0` and the
-four add-ons, all at `0.3.0`; it is pre-1.0, so its API is not fixed.
+yet (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`); its level 3 by the add-ons' level-3 kit runs and
+the level-3 `stores` interop profile; and its level 4 by the message-store kit's 28 checks on `MemoryStore`, PostgreSQL
+17.7, MySQL 8.4.7 and MongoDB 8.0.15 and the level-4 `stores` interop profile (39 scenarios with Go, Python and TypeScript), with
+the level-3 and level-4 rules the runner does not check yet resting on the library's own tests. It is published on npm
+as `snodra-messaging@0.4.0`, `snodra-messaging-observability@0.4.0` and the four add-ons, all at `0.4.0`; it is pre-1.0, so its API is not fixed.
 [Feature levels](/docs/library-authors/feature-levels/) defines what each level covers.
 
 ## Install
 
 ```sh
-npm install snodra-messaging@0.3.0
-npm install snodra-messaging-observability@0.3.0   # optional: the OpenTelemetry telemetry
+npm install snodra-messaging@0.4.0
+npm install snodra-messaging-observability@0.4.0   # optional: the OpenTelemetry telemetry
 
 # one event store and one message store, chosen from:
-npm install snodra-messaging-kafka@0.3.0      # Kafka event store
-npm install snodra-messaging-rabbitmq@0.3.0   # RabbitMQ Streams event store
-npm install snodra-messaging-sql@0.3.0        # PostgreSQL and MySQL message store
-npm install snodra-messaging-mongo@0.3.0      # MongoDB message store
+npm install snodra-messaging-kafka@0.4.0      # Kafka event store
+npm install snodra-messaging-rabbitmq@0.4.0   # RabbitMQ Streams event store
+npm install snodra-messaging-sql@0.4.0        # PostgreSQL and MySQL message store
+npm install snodra-messaging-mongo@0.4.0      # MongoDB message store
 ```
 
 It needs Node.js 24 or later. Every package ships JavaScript and declarations under `dist/`, which their `exports`
-map points at, and each add-on's `0.3.0` depends on `snodra-messaging@0.3.0`. Six packages are published:
+map points at, and each add-on's `0.4.0` depends on `snodra-messaging@0.4.0`. Six packages are published:
 
 | npm name | What it is |
 |---|---|
@@ -95,15 +97,6 @@ from the workspace's `node_modules`.
 - **The telemetry:** the five level-2 instruments — `snodra.outbox.published`, `snodra.events.consumed`,
   `snodra.event.handler.duration`, `snodra.outbox.pending` and `snodra.outbox.oldest.age`.
 
-**Level 4 is implemented on `main`, not claimed.** The
-[saga event stage, dispatch relay and deadline scheduler](/docs/messaging/typescript/api/#sagas-on-main), the
-[idempotent adapters](/docs/messaging/typescript/api/#idempotent-adapters-on-main),
-[webhook ingress](/docs/messaging/typescript/api/#webhook-ingress-on-main),
-[partner sources](/docs/messaging/typescript/api/#partner-sources-on-main), the saga fixture, the nine saga instruments
-and the [eleven level-4 settings](/docs/messaging/typescript/configuration/#level-4-settings-on-main) are there; the
-in-memory, SQL and MongoDB message stores pass all 28 kit checks, and the probe passes the level-4 `stores` interop
-profile (39 scenarios). None of it is in a published release, which claims level 3.
-
 ## What level 3 gives you
 
 Proved by the add-on kits, cross-language interop and library tests. It adds:
@@ -127,17 +120,33 @@ Proved by the add-on kits, cross-language interop and library tests. It adds:
   processors' control state of the SQL and MongoDB message stores. The RabbitMQ Streams add-on declares no `replay`:
   its client cannot read what a reset needs (`SPEC-GAPS.md`, SG-32).
 
+## What level 4 gives you
+
+Claimed as of 0.4.0, and proved by the message-store kit, the cross-language interop run and the library's tests:
+
+- **Sagas and deadlines:** the [saga event stage, dispatch relay and deadline scheduler](/docs/messaging/typescript/api/#sagas),
+  with the [eleven level-4 settings](/docs/messaging/typescript/configuration/#level-4-settings).
+- **Idempotent external calls, ingress and partner sources:** the
+  [idempotent adapters](/docs/messaging/typescript/api/#idempotent-adapters),
+  [webhook ingress](/docs/messaging/typescript/api/#webhook-ingress) and
+  [partner sources](/docs/messaging/typescript/api/#partner-sources).
+- **The saga fixture and the nine saga instruments:** `sagaFixture` from `snodra-messaging/testing`, and the saga,
+  deadline and idempotent-call instruments of the OpenTelemetry add-on.
+- **The stores' level-4 side:** the in-memory, SQL and MongoDB message stores pass all 28 kit checks, with the SQL
+  purge and the MongoDB TTLs driven by the seven retention settings; the Kafka add-on's `options` carry TLS and SASL.
+- **The interop run:** the probe passes the level-4 `stores` profile with Go, Python and TypeScript, 39 scenarios, in CI.
+
 ## Add-ons
 
 | Add-on | Package | Published |
 |---|---|---|
-| Kafka event store | `snodra-messaging-kafka` | yes, `0.3.0` |
-| RabbitMQ Streams event store | `snodra-messaging-rabbitmq` | yes, `0.3.0` |
-| MongoDB message store | `snodra-messaging-mongo` | yes, `0.3.0` |
-| SQL message store (PostgreSQL, MySQL) | `snodra-messaging-sql` | yes, `0.3.0` |
+| Kafka event store | `snodra-messaging-kafka` | yes, `0.4.0` |
+| RabbitMQ Streams event store | `snodra-messaging-rabbitmq` | yes, `0.4.0` |
+| MongoDB message store | `snodra-messaging-mongo` | yes, `0.4.0` |
+| SQL message store (PostgreSQL, MySQL) | `snodra-messaging-sql` | yes, `0.4.0` |
 
 A service needs one event store and one message store, passed to `new App(settings, { eventStore, store })`. Each
-add-on is a package of its own on npm at `0.3.0`, depending on `snodra-messaging@0.3.0` and on its client; its
+add-on is a package of its own on npm at `0.4.0`, depending on `snodra-messaging@0.4.0` and on its client; its
 capabilities, settings and tested platforms are on the [add-ons pages](/docs/add-ons/).
 
 ## A first handler
@@ -243,7 +252,7 @@ and acknowledges it after the handler's transaction committed ([Events](/docs/me
 
 `snodra-messaging-observability` implements the library's `Telemetry` interface on `@opentelemetry/api`: the six
 `snodra.hub.client.*` instruments, the five level-2 ones and the three level-3 processor ones on the meter scope
-`snodra` (on `main`, also the nine saga, deadline and idempotent-call ones), and a server span per handled request,
+`snodra`, and since 0.4.0 the nine saga, deadline and idempotent-call ones, and a server span per handled request,
 named after the message type and parented from the request's valid `traceparent`.
 
 ```ts
@@ -279,11 +288,9 @@ The library's source, its `SPEC-GAPS.md` (the specification questions the librar
 
 ## Limitations
 
-- The published release claims level 3. On `main`, the saga event stage, dispatch relay, deadline scheduler,
-  [idempotent adapters](/docs/messaging/typescript/api/#idempotent-adapters-on-main),
-  [webhook ingress](/docs/messaging/typescript/api/#webhook-ingress-on-main) and
-  [partner sources](/docs/messaging/typescript/api/#partner-sources-on-main) are available.
-- Level 3 is claimed: the add-ons' level-3 kit runs and the level-3 cross-language
+- Level 4 is claimed as of 0.4.0: the message-store kit's 28 checks and the level-4 cross-language `stores` interop
+  profile prove it, while the ten level-4 rules the runner does not check yet rest on the library's own tests.
+- Level 3 is claimed (since 0.3.1): the add-ons' level-3 kit runs and the level-3 cross-language
   `stores` interop profile prove it, while the level-3 rules the runner does not check yet rest on the library's own
   tests.
 - Level 2 is claimed through the add-on kits, the cross-language stores interop run and the library's own tests; the

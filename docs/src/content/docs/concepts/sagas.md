@@ -73,8 +73,8 @@ type once the cause is fixed, or discard one (its marker keeps the discard final
 - Python: [Python API](/docs/messaging/python/api/#sagas-and-deadlines),
   [Python quick start](/docs/messaging/python/quickstart/) and
   [testing a saga](/docs/messaging/python/testing/#testing-a-saga).
-- TypeScript, on `main` only (level 4 implemented, not yet released or claimed):
-  [TypeScript sagas](/docs/messaging/typescript/api/#sagas-on-main).
+- TypeScript, since 0.4.0: [TypeScript sagas](/docs/messaging/typescript/api/#sagas) and the saga fixture in
+  [TypeScript testing](/docs/messaging/typescript/testing/).
 - The toolkit and the parked-events admin API, with the call in every library:
   [the integration toolkit](/docs/messaging/#integration-toolkit) and
   [failures and the `SagaFailures` API](/docs/messaging/#failures-and-the-sagafailures-api).

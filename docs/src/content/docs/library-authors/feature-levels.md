@@ -17,19 +17,23 @@ whose checks it passes together with every lower level's.
 Commands and queries alone need neither an event store nor a message store: a level 1 library is complete without
 them.
 
-The official libraries claim: **Kotlin 4**, **Rust 4**, **Go 4**, **Python 4** and **TypeScript 3**. Levels 1 and 2 provide the hub client, commands and queries, credentials, several hubs and message contracts, plus events
+The official libraries claim: **Kotlin 4**, **Rust 4**, **Go 4**, **Python 4** and **TypeScript 4**. Levels 1 and 2 provide the hub client, commands and queries, credentials, several hubs and message contracts, plus events
 through the outbox and the relay, the consumer, the two store ports with their in-memory implementations, the four
 store add-ons and the two kits. Its level 1 is proved by the conformance runner; its level 2 by the add-on kits — the
 nine event-store ids on Kafka and RabbitMQ Streams and the nine message-store ids on PostgreSQL, MySQL and MongoDB —
 and by the cross-language `stores` interop run, while the four level-2 rules the runner does not check yet
-(`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`) are proved by its own tests. TypeScript claims level 3, with proof from its
+(`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`) are proved by its own tests. TypeScript claims level 4 as of 0.4.0 (level 2 since 0.2.1, level 3 since 0.3.1), with proof from its
 [tests, add-on kits and interop runs](/docs/messaging/typescript/testing/). `L3-EVENT-STORE-KIT` passes 13 checks per broker (9+4); `L3-STORE-KIT` passes 17 per database (9+8).
-The strict Go, Python and TypeScript stores run passed 21 scenarios across all five services at level 3. On `main`, the
-level-4 profile also runs the TypeScript probe (39 scenarios); that is not a level-4 claim.
-`control.test.mjs`, `consumer.test.mjs` and `app.test.mjs` cover the seven rules beyond the runner:
+`control.test.mjs`, `consumer.test.mjs` and `app.test.mjs` cover the seven level-3 rules beyond the runner:
 `L3-PROCESSORS`, `L3-STATUS`, `L3-CONTROL`, `L3-PAUSE`, `L3-RESET`, `L3-REPLAY` and `L3-DEAD-LETTERS`.
-Level 4 is implemented on `main` (the runtime, the saga fixture, the 28-check store kit and the level-4 interop
-profile) and not in a published TypeScript release, so it is not claimed.
+`L4-STORE-KIT` passes 28 checks (9+8+11) on the in-memory message store, PostgreSQL 17.7, MySQL 8.4.7 and MongoDB 8.0.15. The strict
+Go, Python and TypeScript stores run passes 21 scenarios at level 3 and 39 at level 4, where the TypeScript probe takes
+every cross-language saga role; CI runs the level-4 profile on every push. The library's own tests cover the ten
+level-4 rules beyond the runner: `L4-SAGA-DISPATCH` and `L4-COMMAND-FAILED` (`saga-dispatch.test.mjs`),
+`L4-SAGA-ONCE` and `L4-SAGA-RETRIES` (`saga-stage.test.mjs`), `L4-DEADLINES` (`saga-deadline.test.mjs`),
+`L4-ADAPTER-MARKERS` (`idempotent.test.mjs` and `saga-dispatch.test.mjs`), `L4-INGRESS` (`ingress.test.mjs`), `L4-WEBHOOK` (`webhook.test.mjs`),
+`L4-SOURCES` (`external-source.test.mjs`, in the core and the Kafka add-on) and `L4-SAGA-FIXTURE`
+(`saga-fixture.test.mjs`).
 Go, Python and TypeScript have no event browser, so their event-store
 add-ons do not declare `browse`. Their kits check `no_browser_without_capability` instead of the four positive
 `browse` checks.
@@ -65,8 +69,8 @@ check that proves them. The **Proved by** column says what runs a check today:
   `no_browser_without_capability`. Go's `snodratest.CheckIDs()` and `StoreCheckIDs()` list them; Python's
   `EVENT_STORE_CHECKS`/`EVENT_STORE_L3_CHECKS` and `MESSAGE_STORE_CHECKS`/`MESSAGE_STORE_L3_CHECKS`/
   `MESSAGE_STORE_L4_CHECKS` hold them. The TypeScript event-store kit selects level-2 and level-3 checks by capability
-  as in Go and Python. Its message-store kit runs all 17 checks through level 3 on the published release. On `main`, it
-  adds eleven level-4 checks in `MESSAGE_STORE_L4_CHECKS`, and the in-memory message store passes all 28.
+  as in Go and Python. Its message-store kit runs all 28 checks through level 4 (the eleven level-4 ones are in
+  `MESSAGE_STORE_L4_CHECKS`), and the in-memory message store, PostgreSQL, MySQL and MongoDB pass all 28.
 - **library's own tests**: no language-neutral check runs it yet; each official library's test suite asserts it.
 
 ## Level 1: Core

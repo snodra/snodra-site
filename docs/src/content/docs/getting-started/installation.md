@@ -3,9 +3,9 @@ title: "Installation"
 ---
 
 Snodra has six pieces to install: the server and five client libraries — Kotlin, Rust, Go, Python and TypeScript. A
-service uses one library; the server runs separately and every service connects to it. The first four libraries are
-published at feature level 4; TypeScript claims feature level 3, whose level-2 and level-3
-checks the conformance runner does not run yet.
+service uses one library; the server runs separately and every service connects to it. All five libraries are
+published at feature level 4 (TypeScript since 0.4.0); the conformance runner checks level 1, and levels 2 to 4 rest on
+the add-on kits, the cross-language interop runs and each library's own tests.
 
 ## Server
 
@@ -171,21 +171,21 @@ Next: [the Python quick start](/docs/messaging/python/quickstart/), then
 
 ## TypeScript
 
-The TypeScript library claims feature level 3; it is pre-1.0 and comes from npm:
+The TypeScript library claims feature level 4 as of 0.4.0; it is pre-1.0 and comes from npm:
 
 ```sh
-npm install snodra-messaging@0.3.0
-npm install snodra-messaging-observability@0.3.0   # optional: OpenTelemetry metrics and traces
+npm install snodra-messaging@0.4.0
+npm install snodra-messaging-observability@0.4.0   # optional: OpenTelemetry metrics and traces
 
 # one event store and one message store, chosen from:
-npm install snodra-messaging-kafka@0.3.0      # Kafka event store
-npm install snodra-messaging-rabbitmq@0.3.0   # RabbitMQ Streams event store
-npm install snodra-messaging-sql@0.3.0        # PostgreSQL and MySQL message store
-npm install snodra-messaging-mongo@0.3.0      # MongoDB message store
+npm install snodra-messaging-kafka@0.4.0      # Kafka event store
+npm install snodra-messaging-rabbitmq@0.4.0   # RabbitMQ Streams event store
+npm install snodra-messaging-sql@0.4.0        # PostgreSQL and MySQL message store
+npm install snodra-messaging-mongo@0.4.0      # MongoDB message store
 ```
 
-It needs Node 24 or later. `snodra-messaging-observability@0.3.0` and each add-on at `0.3.0` depend on
-`snodra-messaging@0.3.0`, and all six ship JavaScript and declarations under `dist/`. The library's own repository is a
+It needs Node 24 or later. `snodra-messaging-observability@0.4.0` and each add-on at `0.4.0` depend on
+`snodra-messaging@0.4.0`, and all six ship JavaScript and declarations under `dist/`. The library's own repository is a
 workspace, and building it from source is only for working on it
 ([overview](/docs/messaging/typescript/#from-source)).
 
@@ -193,9 +193,11 @@ Level 1 covers the hub client: commands and queries in every query mode, credent
 contracts of every handled type. Level 2 adds events through the outbox and the relay, the consumer, the event-store
 and message-store ports with their in-memory implementations, the two conformance kits and the four store add-ons
 (Kafka, RabbitMQ Streams, SQL, MongoDB); its claim rests on the add-on kits, the cross-language stores interop
-run and the library's own tests for the four level-2 rules the runner does not check yet. Level 3 is claimed: the processors' control (pause, resume, reset with replay) and the dead letters in their
-three modes, proved by the add-ons' level-3 kit runs and the level-3 cross-language interop profile. Sagas are not in
-it: level 4 is implemented on the repository's `main` and not yet released or claimed.
+run and the library's own tests for the four level-2 rules the runner does not check yet. Level 3 (since 0.3.1) adds the processors' control (pause, resume, reset with replay) and the dead letters in their
+three modes, proved by the add-ons' level-3 kit runs and the level-3 cross-language interop profile. Level 4 (since
+0.4.0) adds sagas, deadlines, idempotent external calls, webhook ingress and partner sources, proved by the
+message-store kit's 28 checks on `MemoryStore`, PostgreSQL, MySQL and MongoDB, the level-4 cross-language interop
+profile (39 scenarios) and the library's own tests.
 
 Next: [the TypeScript overview](/docs/messaging/typescript/) and [quick start](/docs/messaging/typescript/quickstart/),
 then [configuration](/docs/messaging/typescript/configuration/), the [API](/docs/messaging/typescript/api/) and

@@ -9,7 +9,7 @@ work with:
 
 - the public surface itself — a handler is an ordinary function, and an `App` with no hub answers its own unary calls
   in-process, through the same mode table, decoding, guards and error mapping a forwarded request goes through;
-- `MemoryStore` and `MemoryEventStore`, which run the level-2 and level-3 store contract in the process: an `App` with both
+- `MemoryStore` and `MemoryEventStore`, which run the level-2 to level-4 store contract in the process: an `App` with both
   publishes an event, relays it and consumes it, with no broker and no database
   ([A service on the in-memory stores](#a-service-on-the-in-memory-stores));
 - the two kits, `runEventStoreConformance` and `runStoreConformance` from `snodra-messaging/testing`, which prove an
@@ -19,7 +19,7 @@ work with:
 - `snodra-messaging-observability`, which records a server span per handled request, the call outcome of every call
   through the hub and the outbox and event instruments, for trace and metric assertions.
 
-On `main` (level 4 implemented, not claimed or released), `snodra-messaging/testing` also exports `sagaFixture`, which
+Since 0.4.0, `snodra-messaging/testing` also exports `sagaFixture`, which
 drives one saga step by step in memory over the production saga stage and deadline firing, with no hub, timer or
 background loop: `givenEvents`, `givenCurrentTime`, `whenEvent`, `whenCommandFailed`, `whenTimeElapses` and the
 `expect…` checks, each awaited. Its full rules are in the repository's `packages/snodra-messaging/README.md`.
@@ -122,7 +122,7 @@ calls sees only the calls that reached a hub.
 
 ## A service on the in-memory stores
 
-`MemoryStore` and `MemoryEventStore` implement the level-2 and level-3 ports in the process, so a test exercises the real event
+`MemoryStore` and `MemoryEventStore` implement the level-2 to level-4 ports in the process, so a test exercises the real event
 runtime — `publish` into the outbox, the relay, the consumer, the processed-event marker — without a broker, a
 database or a hub:
 
@@ -191,8 +191,8 @@ await runStoreConformance(() => new MemoryStore(), { level: 3 });
 `EVENT_STORE_CHECKS` and `MESSAGE_STORE_CHECKS` are the level-2 lists (`checks.txt` and `store-checks.txt` in the
 source hold the same ids, and a test compares them), and `EVENT_STORE_L3_CHECKS` (six possible ids) and
 `MESSAGE_STORE_L3_CHECKS` (eight) the level-3 ones. A kit runs the checks in order and stops at the first failure,
-naming the check and the store, with the check's own failure as the cause. The published release accepts levels 2
-and 3 for both kits. The ids are the specification's; the two level-2 columns are independent lists, not pairs:
+naming the check and the store, with the check's own failure as the cause. The event-store kit accepts levels 2
+and 3, the message-store kit levels 2 to 4. The ids are the specification's; the two level-2 columns are independent lists, not pairs:
 
 | The nine event-store ids | The nine message-store ids |
 |---|---|
@@ -211,10 +211,29 @@ native dead letters, no browser, and either replay (Kafka) or refusal of replay 
 The kit omits the four positive browser checks. PostgreSQL, MySQL and MongoDB each pass the nine base
 checks plus eight for marker ranges, dead letters and processor control.
 
-On `main`, the message-store kit also accepts `runStoreConformance(() => new MemoryStore(), { level: 4 })`.
-That adds the eleven `MESSAGE_STORE_L4_CHECKS` for sagas, deadlines and idempotent external calls. `MemoryStore`,
-the SQL add-on (PostgreSQL and MySQL) and the MongoDB add-on pass all 28 checks on `main`. The published packages
-are still at level 3.
+Since 0.4.0, the message-store kit also accepts `runStoreConformance(() => new MemoryStore(), { level: 4 })`.
+That adds the eleven `MESSAGE_STORE_L4_CHECKS` for sagas, deadlines and idempotent external calls. `MemoryStore`
+(`packages/snodra-messaging/tests/store-kit.test.mjs`), the SQL add-on on PostgreSQL 17.7 and MySQL 8.4.7
+(`packages/snodra-messaging-sql/tests/sql-kit.test.mjs`) and the MongoDB add-on on MongoDB 8.0.15
+(`packages/snodra-messaging-mongo/tests/mongo-kit.test.mjs`) pass all 28 checks; they are part of the level-4 claim.
+
+The ten level-4 rules the runner does not check yet rest on the library's own tests, under
+`packages/snodra-messaging/tests/`:
+
+| Rule | Proved by |
+|---|---|
+| `L4-SAGA-DISPATCH` | `saga-dispatch.test.mjs`, `saga-stage.test.mjs` |
+| `L4-SAGA-ONCE` | `saga-stage.test.mjs` |
+| `L4-SAGA-RETRIES` | `saga-stage.test.mjs` |
+| `L4-COMMAND-FAILED` | `saga-dispatch.test.mjs` |
+| `L4-DEADLINES` | `saga-deadline.test.mjs` |
+| `L4-ADAPTER-MARKERS` | `idempotent.test.mjs`, `saga-dispatch.test.mjs` |
+| `L4-INGRESS` | `ingress.test.mjs` |
+| `L4-WEBHOOK` | `webhook.test.mjs` |
+| `L4-SOURCES` | `external-source.test.mjs`, and the Kafka add-on's `packages/snodra-messaging-kafka/tests/external-source.test.mjs` |
+| `L4-SAGA-FIXTURE` | `saga-fixture.test.mjs` |
+
+The repository's README maps each rule to what its test asserts.
 
 ## The conformance service as the reference
 
@@ -247,9 +266,9 @@ message store with Kafka and RabbitMQ Streams, and the SQL and MongoDB add-ons �
 `orders.interop.*` commands and the level-3 processor-control ones, and consumes `orders.OrderPlaced` in the processor
 the other languages' probes share, so the harness proves that events published here are read elsewhere and the reverse
 through one Kafka consumer group, one RabbitMQ Streams consumer name and one set of shared databases. The level-3
-profile passes in three languages: 21 scenarios. On `main` the probe also serves the level-4 saga commands, and the
+profile passes in three languages: 21 scenarios. The probe also serves the level-4 saga commands, and the
 level-4 profile passes in three languages: 39 scenarios, with TypeScript starting, continuing, leasing, scheduling,
-firing and notifying sagas across languages. CI runs it on every push; it is not a level-4 claim. It runs with Docker,
+firing and notifying sagas across languages. CI runs it on every push, and it is part of the level-4 claim. It runs with Docker,
 the harness's driver and
 `TS_SRC`/`TS_REF`; the library's own tests of the probe need none of them.
 
@@ -288,11 +307,11 @@ assert.equal(spans[0]?.kind, SpanKind.SERVER);
 
 The OpenTelemetry SDK, the exporter and the context manager are the application's to add; the add-on depends on the
 API only. `AsyncLocalStorageContextManager` must be installed before the app is built if a handler's span is to be
-current across its `await`s. For metrics, the published add-on's fourteen instruments (twenty-three on `main`, with the
-saga, deadline and idempotent-call ones) are recorded on the meter scope `snodra` —
+current across its `await`s. For metrics, the add-on's twenty-three instruments (the nine saga, deadline and idempotent-call
+ones since 0.4.0) are recorded on the meter scope `snodra` —
 the six `snodra.hub.client.*` ones, plus `snodra.outbox.published`, `snodra.events.consumed`,
 `snodra.event.handler.duration` and the `snodra.outbox.pending`/`snodra.outbox.oldest.age` gauges, plus
-`snodra.processor.state`, `snodra.processor.lag` and `snodra.dead.letters` — with `kind`, `type` and `outcome` on the
+`snodra.processor.state`, `snodra.processor.lag` and `snodra.dead.letters`, plus the nine saga ones — with `kind`, `type` and `outcome` on the
 request-duration histogram and `result` on the token counter; an in-memory metric reader asserts on them the same way,
 and an app on the in-memory stores plus a relay produces the outbox and event ones. See
 [Telemetry](/docs/messaging/typescript/api/#telemetry).

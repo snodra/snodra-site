@@ -6,7 +6,7 @@ The package is `snodra-messaging`, imported by its npm name. Its entry point exp
 `settingsFromEnv`, `RetryPolicy`, the guards (`authenticated`, `role`, `callerMatches`, `messageMatches`), the
 event-store and message-store ports with their errors, `MemoryEventStore` and `MemoryStore`, the `Telemetry` interface
 with `NoTelemetry`, the stable errors and the types their signatures need; the `snodra-messaging/testing` subpath
-exports the two conformance kits (and, on `main`, the saga fixture `sagaFixture`). Everything else is internal. This
+exports the two conformance kits and the saga fixture `sagaFixture`. Everything else is internal. This
 page is the tour; the snippets are checked against the built package's declarations, and the fragments below share this
 preamble:
 
@@ -652,9 +652,9 @@ The instance answers the hub's `ControlRequest`s off the read loop, one per proc
 instruments report each started processor's state, its assigned segments' lag and its sampled letters
 ([Telemetry](#telemetry)).
 
-## Sagas on `main`
+## Sagas
 
-The unreleased saga event stage registers definitions with `app.saga(definition)` before startup. Build a definition
+Since 0.4.0, the saga event stage registers definitions with `app.saga(definition)` before startup. Build a definition
 with `saga(name, { state }).initial(factory)`, then add routes with `.start()` and `.on()`. Each route matches live
 instances by its own event field, header or derived association. If any route matches a live instance, no normal
 start creates another. Otherwise, the first eligible normal start creates one instance. Every eligible `forceNew`
@@ -674,18 +674,21 @@ The deadline scheduler claims up to 100 due deadlines per poll. A firing commits
 and recorded effects in one transaction. If the saga instance is missing or ended, or no handler is registered
 for that deadline name, the scheduler cancels the deadline. A failed firing leaves the claim to expire so it can
 be retried. Handler invocation is at least once; any effects outside the transaction need their own idempotency.
-Shutdown waits for an in-flight firing and outstanding store operations.
+Shutdown waits for an in-flight firing and outstanding store operations. A handler that ignores its signal gets
+five seconds, then is abandoned: its firing rolls back and the deadline fires again once its claim expires. A
+deadline handler cannot stop its own app: `stop()` rejects with `SagaError`.
 
 While the app is started, `app.sagaFailures.list(sagaType?)` lists parked events oldest last failure first.
 `retry(id)` attempts one event and `retryAll(sagaType)` returns the number applied. An incompatible event stays
 parked. A successful retry removes the failure in the same transaction as the saga effects;
 `discard(id)` removes only the failure record. Both leave the original marker in place so ordinary redelivery
-does not apply the event again. Shutdown waits for admitted administration operations before closing the store.
+does not apply the event again. Shutdown waits for admitted administration operations before closing the store;
+a retry handler that ignores its signal gets five seconds, then is abandoned and its retry rolls back.
 An active retry handler cannot call `retry` or `retryAll`, even on another app, or stop its own app; those calls
 reject with `SagaError`. If the store still rejects the bookkeeping write after bounded backoff, the retry rejects
 and the attempt may remain unrecorded.
 
-## Idempotent adapters on `main`
+## Idempotent adapters
 
 Register an adapter with `app.idempotentCommandHandler(request, reply, handler, options?)` or
 `app.idempotentEventHandler(event, handler, options?)`. Both require a message store with an external-call port.
@@ -707,7 +710,7 @@ operation already issued can still finish after a timeout. If a completed effect
 reports an unknown outcome with a separate five-second best-effort write, or reports a retryable failure if the
 partner deduplicates.
 
-## Webhook ingress on `main`
+## Webhook ingress
 
 In your HTTP endpoint, call `verifyWebhook(secret, previousSecret, headers, rawBody)` before parsing the body.
 It accepts a matching `X-Snodra-Webhook-Secret` or an `X-Snodra-Signature` containing the HMAC-SHA256 hex digest of
@@ -735,7 +738,7 @@ within their own bound.
 Direct database-driver calls and uninstrumented custom stores are outside this tracking. A lock held outside the
 app, or a database that stops responding, can still extend shutdown.
 
-## Partner sources on `main`
+## Partner sources
 
 A partner that publishes to a stream of its own is read through a partner source. Register it before `start()` with
 `app.externalSource(name, provider, translate)`. `name` is the source's stable logical name: it prefixes the
@@ -803,21 +806,21 @@ tests and local runs.
 `MessageStore` (`store.ts`) is the service's own database: `name`, `transaction(body)` (a nested call joins the bound
 transaction; `begin`/`commit`/`rollback`/`plain` are the manual forms, and `Tx.inner` is the add-on's own session type),
 and the ports `outbox`, `processed`, `deadLetters`, `control`, `external` and `sagas`. The last two belong to level 4
-and throw `MessageStoreUnsupportedError` in the published level-3 release. A store may also implement `StoreLifecycle` (`useClock`,
+(since 0.4.0); a store without them throws `MessageStoreUnsupportedError`. A store may also implement `StoreLifecycle` (`useClock`,
 `initSchema`, `checkSchema`, `background`), which `start()` calls around its life; `SNODRA_STORE_INIT_SCHEMA` decides
 whether the schema is applied or only checked.
 
-`MemoryStore` implements the level-2 and level-3 contract with real transactions: what a transaction writes is visible
+`MemoryStore` implements the level-2 to level-4 contract with real transactions: what a transaction writes is visible
 to others only when it commits and is gone after a rollback, a second live transaction writing one record is a
 `MessageStoreConflictError` at once, a commit is refused when a record it wrote changed meanwhile, and the outbox is
 claimed under a lease with the relay woken after every committed append. One marker per id, the dead letters and the
 processors' control state, the payload check, and `new MemoryStore({ clock })` for a clock of your own. It is not
 durable.
 
-On `main`, `MemoryStore` also implements `external` and `sagas` and passes all 28 message-store conformance checks.
+`MemoryStore` also implements `external` and `sagas` and passes all 28 message-store conformance checks.
 External-call writes, relay operations such as claiming a lease, and scheduler claims commit independently of the
 caller’s transaction. Saga state, dispatch recording and `markDispatched`, deadline scheduling and completion,
-failure records, and saga markers can join it. This is unreleased store support; the library still claims level 3.
+failure records, and saga markers can join it.
 
 ### The add-ons
 
@@ -830,7 +833,7 @@ The four add-ons implement the ports against real infrastructure, and each ships
 | SQL (PostgreSQL, MySQL) | `snodra-messaging-sql` | message store |
 | MongoDB | `snodra-messaging-mongo` | message store |
 
-All four are packages of this library's workspace, and all four are on npm at `0.3.0`. Their settings, guarantees and
+All four are packages of this library's workspace, and all four are on npm at `0.4.0`. Their settings, guarantees and
 tested platforms are on the [add-ons pages](/docs/add-ons/).
 
 ### The conformance kits
@@ -840,7 +843,8 @@ tested platforms are on the [add-ons pages](/docs/add-ons/).
 `runStoreConformance(open)` with `MESSAGE_STORE_CHECKS` (the nine message-store ids). Each also takes `{ level: 3 }`,
 which adds the event store's level-3 capability checks (`EVENT_STORE_L3_CHECKS`, the six possible ids of which a run
 picks the ones its declarations call for) and the message store's eight processor-control ones
-(`MESSAGE_STORE_L3_CHECKS`, seventeen ids in all). Each runs its checks in order and stops at the first failure,
+(`MESSAGE_STORE_L3_CHECKS`, seventeen ids in all); the message store's kit also takes `{ level: 4 }`, which adds the
+eleven external-call and saga checks (`MESSAGE_STORE_L4_CHECKS`, 28 ids in all). Each runs its checks in order and stops at the first failure,
 naming the check and the store. A kit imports Node's standard library and the core only, so an add-on depends on the
 core and never the reverse. [Testing](/docs/messaging/typescript/testing/#proving-an-add-on) shows the two calls.
 
@@ -1026,7 +1030,7 @@ const traced = new App(settingsFromEnv(), { telemetry: observability() });
 
 `observability()` reads the global meter and tracer providers and the globally installed propagator, and writes the W3C
 trace context itself when none is installed; pass `meterProvider`, `tracerProvider` or `propagator` to choose them. It
-records fourteen instruments on the meter scope `snodra` (twenty-three on `main`, below) and a server span per handled
+records twenty-three instruments on the meter scope `snodra` (the nine level-4 ones since 0.4.0, below) and a server span per handled
 request, named after the message type and parented from its valid `traceparent`. The SDK, its exporters and its
 `AsyncLocalStorageContextManager` are the application's to install before the app is built: the API's own context
 manager is a no-op, so without it a handler's span is not current across its `await`s.
@@ -1052,15 +1056,13 @@ Every hub-client counter series exists at 0 from the start. The outbox counter a
 relay's first count, and both send outcomes are there at 0 then: a service that never counted its outbox has no
 series, so an uncounted outbox never reads as an empty one. The consumed counter and the handler duration appear with
 the first consumed record. The three processor instruments appear with the first started processor: its state, its
-assigned segments' lag (unknown reads as -1) and its sampled letters (0 outside the `collection` mode). The published
-release has no saga or deadline instruments.
-
-On `main`, custom telemetry can opt in to saga counts with `countsSagas: true` before startup. The core samples
+assigned segments' lag (unknown reads as -1) and its sampled letters (0 outside the `collection` mode).
+Custom telemetry can opt in to saga counts with `countsSagas: true` before startup. The core samples
 `sagasActive` and `sagaDispatchPending` at startup and then every 15 seconds, and `deadlinesDue` reuses the
 scheduler's counts. `sagasSampled` indicates whether a live-and-pending sample has succeeded. Collecting the gauges
 does not query the store.
 
-On `main` the OpenTelemetry add-on exports the level-4 instruments, with the same names and attributes as the other
+Since 0.4.0 the OpenTelemetry add-on exports the level-4 instruments, with the same names and attributes as the other
 libraries:
 
 | Instrument | Kind | Attributes |
@@ -1085,13 +1087,12 @@ specification yet (`SPEC-GAPS.md`, SG-17).
 
 ## Limits
 
-- **The published release claims level 3.** The [saga runtime](#sagas-on-main),
-  [idempotent adapters](#idempotent-adapters-on-main), [webhook ingress](#webhook-ingress-on-main),
-  [partner sources](#partner-sources-on-main) and the saga test fixture (`sagaFixture` from `snodra-messaging/testing`,
-  described in the repository's README) are available on `main`, where the in-memory, SQL and MongoDB message stores
-  pass the level-4 kit checks. On `main` a MongoDB transaction's body also runs once: a transient error surfaces as
+- **Level 4 is claimed as of 0.4.0 through its kits and tests, not the runner.** The in-memory, SQL and MongoDB
+  message stores pass the 28 level-4 kit checks, the level-4 cross-language `stores` interop profile passes with Go,
+  Python and TypeScript (39 scenarios), and the ten level-4 rules the runner does not check yet rest on the library's
+  own tests. Since 0.4.0 a MongoDB transaction's body runs once: a transient error surfaces as
   `MessageStoreConflictError` ([MongoDB message store](/docs/add-ons/mongodb-message-store/)).
-- **Level 3 is claimed.** The add-ons' level-3 kit runs and the level-3
+- **Level 3 is claimed (since 0.3.1).** The add-ons' level-3 kit runs and the level-3
   cross-language `stores` interop profile prove it; the level-3 rules the runner does not check yet rest on the
   library's own tests.
 - **Level 2 is claimed through its kits and tests, not the runner.** The conformance runner checks level 1 only; the
@@ -1115,6 +1116,6 @@ specification yet (`SPEC-GAPS.md`, SG-17).
 - **A drained `dns:///` address is closed before its in-flight work ends**: calls already written to it fail
   `OUTCOME_UNKNOWN` rather than being awaited (`SPEC-GAPS.md`, SG-15).
 - **No `SNODRA_*` variable configures the shutdown.** `stop()` uses the protocol's own bounds.
-- **Six packages are published, all at `0.3.0`.** `snodra-messaging`, `snodra-messaging-observability` and the four
+- **Six packages are published, all at `0.4.0`.** `snodra-messaging`, `snodra-messaging-observability` and the four
   add-ons (`snodra-messaging-kafka`, `snodra-messaging-rabbitmq`, `snodra-messaging-sql`, `snodra-messaging-mongo`)
   are on npm.

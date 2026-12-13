@@ -16,10 +16,10 @@ use it to get your library listed.
   ([event-store-add-ons.md](/docs/library-authors/event-store-add-ons/#the-conformance-kit),
   [message-store-add-ons.md](/docs/library-authors/message-store-add-ons/#the-conformance-kit)). A library in another language ports them.
   The checks of levels 2 to 4 marked "runner, not checked yet" in [feature-levels.md](/docs/library-authors/feature-levels/) are proved by
-  the library's own tests until a later runner version checks them. The TypeScript add-ons run both kits at level 3 —
-  the event store's nine checks plus the capability ones its declarations pick, and the message store's nine plus the
-  eight processor-control ones — and its probe takes part in the level-3 `stores` interop profile and, on `main`, the
-  level-4 one; the runner itself checks level 1 only.
+  the library's own tests until a later runner version checks them. The TypeScript add-ons run the event-store kit at level 3 —
+  the nine checks plus the capability ones its declarations pick — and the message-store kit at level 4, the nine plus
+  the eight processor-control and the eleven saga and external-call ones (28 checks), and its probe takes part in the
+  level-3 and level-4 `stores` interop profiles; the runner itself checks level 1 only.
 
 ## The conformance service
 

@@ -14,7 +14,7 @@ already owns a relational database and wants the outbox in the same transaction 
 | Rust | `snodra-messaging-sqlx = "0.16"`, with feature `postgres` or `mysql` |
 | Go | `github.com/snodra/snodra-messaging-go/sql` (`go get github.com/snodra/snodra-messaging-go/sql@v0.22`) |
 | Python | `snodra-messaging-sql` (`pip install snodra-messaging-sql~=0.21.0`) |
-| TypeScript | `snodra-messaging-sql@0.3.0` (`npm install snodra-messaging-sql@0.3.0`) |
+| TypeScript | `snodra-messaging-sql@0.4.0` (`npm install snodra-messaging-sql@0.4.0`) |
 
 The Kotlin module runs on the application's `DataSource` through Spring's `JdbcClient`; it needs at
 least two connections in the pool. The Rust crate runs on `sqlx` and takes your pool. The Go module
@@ -23,7 +23,7 @@ least two), and the store is passed to `snodra.New` with `WithStore`
 ([Go events](/docs/messaging/go/api/#events)). The Python package is `snodra-messaging-sql`:
 `SqlStore(SqlConfig.from_env())` owns its connection pool on `asyncpg` (PostgreSQL) or `asyncmy`
 (MySQL), and the store is passed to `snodra.App` with `store=`
-([Python events](/docs/messaging/python/api/#events)). The TypeScript package is `snodra-messaging-sql@0.3.0` on
+([Python events](/docs/messaging/python/api/#events)). The TypeScript package is `snodra-messaging-sql@0.4.0` on
 npm: `sql(sqlConfigFromEnv())` owns its `pg` or `mysql2` pool, and it is passed to
 `new App(settings, { store })` ([TypeScript events](/docs/messaging/typescript/api/#events)).
 
@@ -94,34 +94,34 @@ TypeScript, through `sqlConfigFromEnv()` and `sql()`:
 | `driver` | the URL's scheme (`SNODRA_STORE_SQL_DRIVER`) | `postgres` or `mysql`; set it only when the scheme does not say |
 | `notify` | `true` (`SNODRA_STORE_SQL_NOTIFY`) | PostgreSQL: an append's transaction sends `NOTIFY snodra_outbox` and the store listens, so the relay claims at once; turn it off behind PgBouncer in transaction mode. MySQL always polls |
 | `maxConnections` | `10`, at least 2 | The pool: a write that commits on its own inside the service's transaction takes a second connection |
-| `purgeIntervalMs` (`SNODRA_STORE_SQL_PURGE_INTERVAL_MS`), on `main` | 60000 | How often retention runs; the variable at `0` or negative, or a negative field, turns the purge off (a field of `0` is the default) |
-| `outboxRetentionMs` (`SNODRA_OUTBOX_RETENTION_MS`), on `main` | 7d | Sent outbox rows |
-| `idempotencyRetentionMs` (`SNODRA_IDEMPOTENCY_RETENTION_MS`), on `main` | 30d | Processed-event markers |
-| `externalCallsRetentionMs`, `sagasEndedRetentionMs`, `sagasFailedRetentionMs` (`SNODRA_EXTERNAL_CALLS_RETENTION_MS`, `SNODRA_SAGAS_ENDED_RETENTION_MS`, `SNODRA_SAGAS_FAILED_RETENTION_MS`), on `main` | 30d | External calls after their last update, ended sagas, what failed for good |
-| `sagasDispatchRetentionMs`, `deadlinesRetentionMs` (`SNODRA_SAGAS_DISPATCH_RETENTION_MS`, `SNODRA_DEADLINES_RETENTION_MS`), on `main` | 7d | Dispatched saga entries, fired or cancelled deadlines |
+| `purgeIntervalMs` (`SNODRA_STORE_SQL_PURGE_INTERVAL_MS`), since 0.4.0 | 60000 | How often retention runs; the variable at `0` or negative, or a negative field, turns the purge off (a field of `0` is the default) |
+| `outboxRetentionMs` (`SNODRA_OUTBOX_RETENTION_MS`), since 0.4.0 | 7d | Sent outbox rows |
+| `idempotencyRetentionMs` (`SNODRA_IDEMPOTENCY_RETENTION_MS`), since 0.4.0 | 30d | Processed-event markers |
+| `externalCallsRetentionMs`, `sagasEndedRetentionMs`, `sagasFailedRetentionMs` (`SNODRA_EXTERNAL_CALLS_RETENTION_MS`, `SNODRA_SAGAS_ENDED_RETENTION_MS`, `SNODRA_SAGAS_FAILED_RETENTION_MS`), since 0.4.0 | 30d | External calls after their last update, ended sagas, what failed for good |
+| `sagasDispatchRetentionMs`, `deadlinesRetentionMs` (`SNODRA_SAGAS_DISPATCH_RETENTION_MS`, `SNODRA_DEADLINES_RETENTION_MS`), since 0.4.0 | 7d | Dispatched saga entries, fired or cancelled deadlines |
 
-The rows marked on `main` are not in a published release: there `sqlConfigFromEnv()` reads the purge interval and
+Since 0.4.0 `sqlConfigFromEnv()` reads the purge interval and
 the retentions (each a positive whole number of milliseconds; a blank variable keeps the default, and a value it
 cannot read is a `ConfigurationError` naming the variable), and the store's one background loop purges by them, as
 the Go and Python stores do. `sql()` refuses a blank URL, a driver that is neither `postgres` nor `mysql`, a URL whose
 scheme names neither, and a pool below two, with `ConfigurationError` naming the field — never a part of the URL,
 which can hold a password. A
 MySQL 8.4 server authenticates with `caching_sha2_password`; over a plaintext connection `mysql2` needs the server's
-public key, which it fetches only with `?allowPublicKeyRetrieval=true` in the URL (or with TLS). The level-2 and
-level-3 surface implements the outbox, the processed-event markers, the dead letters and the processors' control state,
-in the same tables; in the published `0.3.0` the external calls and the sagas throw `MessageStoreUnsupportedError`.
+public key, which it fetches only with `?allowPublicKeyRetrieval=true` in the URL (or with TLS). The store
+implements the outbox, the processed-event markers, the dead letters, the processors' control state and, since 0.4.0,
+the external calls and the sagas, in the same tables.
 `App.start` applies the schema (`SNODRA_STORE_INIT_SCHEMA`) or checks it; the tests run against PostgreSQL 17.7 and
-MySQL 8.4.7, on Node 24 and 26, and the published release runs the message-store kit at level 3 (the nine checks and
-the eight level-3 ones, seventeen in all) on both ([TypeScript events](/docs/messaging/typescript/api/#events)).
+MySQL 8.4.7, on Node 24 and 26, and they run the message-store kit at level 4 (the nine checks, the eight level-3 ones
+and the eleven level-4 ones, 28 in all) on both ([TypeScript events](/docs/messaging/typescript/api/#events)).
 
-On `main` (not yet in a published release) the TypeScript store also implements the external-call records and the
-saga records on the same V1 tables, and passes all 28 kit checks through level 4 on both engines. Its background loop
+The external-call records and the saga records are on the same V1 tables, and the store passes all 28 kit checks
+through level 4 on both engines. Its background loop
 purges what the retentions above let go, every `purgeIntervalMs`, with the Go and Python stores' predicates, in batches
 of 1000: a row still in use (an unsent outbox entry, a live saga, a pending dispatch entry, a scheduled deadline) is
 never deleted, nor is a row another transaction makes current again while the purge waits for its lock. Each batch
 waits at most 5 s for a row lock (`lock_timeout` on PostgreSQL, `innodb_lock_wait_timeout` on MySQL); a step that
 meets a longer one is skipped with a warning and tried again at the next purge. A failed purge is reported with
-`process.emitWarning` without ending the loop, and `purgeExpired()` is the same purge as a public call. In the published `0.3.x` the loop sweeps only expired dead letters. A discard of a parked saga event, or a second instance's retry of it, waits for a retry already running its handler: on
+`process.emitWarning` without ending the loop, and `purgeExpired()` is the same purge as a public call. Before 0.4.0 the loop swept only expired dead letters. A discard of a parked saga event, or a second instance's retry of it, waits for a retry already running its handler: on
 PostgreSQL with no bound, on MySQL until `innodb_lock_wait_timeout` ends it with a conflict error, as in Kotlin and
 Python.
 
@@ -152,9 +152,9 @@ every add-on and checked against its published SHA-256.
   fails the startup with a message naming what is supported.
 - **Every port in Go and Python.** The Go library (from 0.7.0) and the Python library (from 0.8.0) implement the outbox, the processed-event
   markers, the dead letters, the processor control, the external-call records and the saga records, on the shared tables listed above.
-- **Levels 2 and 3 in TypeScript.** The TypeScript store implements the outbox, the processed-event markers, the dead
-  letters and the processors' control state on the same V1 tables, with the shared lock at `initSchema`. In the
-  published `0.3.0` the level-4 ports throw `MessageStoreUnsupportedError`; on `main` they are implemented.
+- **Every port in TypeScript.** The TypeScript store implements the outbox, the processed-event markers, the dead
+  letters, the processors' control state and, since 0.4.0, the external-call records and the saga records on the same
+  V1 tables, with the shared lock at `initSchema`.
 
 The schema files are versioned (`V1__snodra.sql`) and the schema is applied once at startup unless
 the service runs its own migration. The Go store embeds the published files and checks their SHA-256
@@ -169,8 +169,8 @@ apply V1 once.
 | Processed events | yes | yes | yes | yes | yes |
 | Dead letters | yes | yes | yes (0.6.0) | yes (0.7.0) | yes |
 | Processor control | yes | yes | yes (0.6.0) | yes (0.7.0) | yes |
-| External calls | yes | yes | yes (0.7.0) | yes (0.8.0) | on `main`, not in `0.3.0` |
-| Sagas | yes | yes | yes (0.7.0) | yes (0.8.0) | on `main`, not in `0.3.0` |
+| External calls | yes | yes | yes (0.7.0) | yes (0.8.0) | yes (0.4.0) |
+| Sagas | yes | yes | yes (0.7.0) | yes (0.8.0) | yes (0.4.0) |
 
 ## Read next
 

@@ -14,13 +14,13 @@ Rust, Go, Python and TypeScript libraries share.
 | Rust | `snodra-messaging-kafka = "0.16"` |
 | Go | `github.com/snodra/snodra-messaging-go/kafka` (`go get github.com/snodra/snodra-messaging-go/kafka@v0.22`) |
 | Python | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka~=0.21.0`) |
-| TypeScript | `snodra-messaging-kafka@0.3.0` (`npm install snodra-messaging-kafka@0.3.0`) |
+| TypeScript | `snodra-messaging-kafka@0.4.0` (`npm install snodra-messaging-kafka@0.4.0`) |
 
 The Kotlin module depends on the core starter; the Rust crate is passed to the builder with
 `.event_store(...)`. The Go module is one add-on module, passed to `snodra.New` with `WithEventStore`
 ([Go events](/docs/messaging/go/api/#events)). The Python package is `snodra-messaging-kafka`, passed
 to `snodra.App` with `event_store=` ([Python events](/docs/messaging/python/api/#events)). The TypeScript
-package is `snodra-messaging-kafka@0.3.0` on npm, passed to `new App(settings, { eventStore: kafka(config) })`
+package is `snodra-messaging-kafka@0.4.0` on npm, passed to `new App(settings, { eventStore: kafka(config) })`
 ([TypeScript events](/docs/messaging/typescript/api/#events)).
 
 ## Configuration
@@ -93,7 +93,7 @@ TypeScript, from the environment and `kafkaConfigFromEnv()`:
 | `maxPollRecords` | 100 | The most records one subscription holds for its processor |
 | `statusRefreshMs` | 1 000 | How often `segments()`'s committed and end offsets are refreshed |
 | `adminTimeoutMs` | 10 000 | How long one acknowledgement's commit or one status refresh's admin reads may take |
-| `options` | none | On `main`, not yet in a published release. Extra librdkafka options for every client the store builds: TLS, SASL (`'security.protocol': 'SASL_SSL'`, `sasl.*`, `ssl.*`). The keys the add-on sets itself (`FIXED_OPTIONS`: servers, client id, group, auto-commit and offset store, topic auto-creation, offset reset, session and request timeouts, partitioner, idempotence and acks, the transactional id (the producer is not transactional), assignor, group protocol, static membership, the client's callbacks and serdes) are refused in any spelling librdkafka takes (aliases, the `topic.` prefix), as are unknown keys, the KafkaJS form and values the client refuses: `EventStoreInvalidError` naming the key, never the value. No secret (`sasl.password`, `ssl.key.password` and the like) appears in an error, a log or `inspect()`; the client library's own log may name a configured file path |
+| `options` | none | Since 0.4.0. Extra librdkafka options for every client the store builds: TLS, SASL (`'security.protocol': 'SASL_SSL'`, `sasl.*`, `ssl.*`). The keys the add-on sets itself (`FIXED_OPTIONS`: servers, client id, group, auto-commit and offset store, topic auto-creation, offset reset, session and request timeouts, partitioner, idempotence and acks, the transactional id (the producer is not transactional), assignor, group protocol, static membership, the client's callbacks and serdes) are refused in any spelling librdkafka takes (aliases, the `topic.` prefix), as are unknown keys, the KafkaJS form and values the client refuses: `EventStoreInvalidError` naming the key, never the value. No secret (`sasl.password`, `ssl.key.password` and the like) appears in an error, a log or `inspect()`; the client library's own log may name a configured file path |
 
 `kafkaConfigFromEnv()` reads `SNODRA_KAFKA_BOOTSTRAP` and leaves the other fields at their defaults; a field passed to
 `kafka(config)` wins over the default. The store connects on its first call and never creates or changes a topic. The
@@ -225,9 +225,9 @@ ExternalSourceConfig(
 )
 ```
 
-TypeScript, on `main` (not yet in a published release), with
+TypeScript, since 0.4.0, with
 `kafkaExternalSource(name, service, config)` from `snodra-messaging-kafka`, registered with
-`app.externalSource(name, source, translate)` ([TypeScript partner sources](/docs/messaging/typescript/api/#partner-sources-on-main)).
+`app.externalSource(name, source, translate)` ([TypeScript partner sources](/docs/messaging/typescript/api/#partner-sources)).
 Both take the same `name`: the app refuses a source whose name differs.
 
 | Setting | Default | Meaning |
@@ -236,7 +236,7 @@ Both take the same `name`: the app refuses a source whose name differs.
 | `groupId` | `<service>.external.<name>` | The consumer group the source reads in |
 | `bootstrapServers` | the service's own Kafka (`SNODRA_KAFKA_BOOTSTRAP`) | The partner's cluster |
 | `startAt` | `earliest` | Where a new group starts: `earliest` or `latest`. A group with a committed offset goes on from it |
-| `options` | none | On `main`, not yet in a published release. Extra librdkafka options for the partner's cluster (TLS, SASL); the event store's options are not taken over. Refused as the store's are; the servers, group, start position and topic creation are the source's own fields, which a refusal names |
+| `options` | none | Since 0.4.0. Extra librdkafka options for the partner's cluster (TLS, SASL); the event store's options are not taken over. Refused as the store's are; the servers, group, start position and topic creation are the source's own fields, which a refusal names |
 
 The source reads the topic as a processor's subscription reads the events topic: the partition in decimal is the
 segment, the offset in decimal the position, and an offset is committed only after the record was applied, ignored or

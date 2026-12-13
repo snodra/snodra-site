@@ -12,10 +12,30 @@ export type Release = {
 export const releases: Release[] = [
   {
     project: "Snodra Messaging for TypeScript",
+    version: "0.4.0",
+    date: "13 Dec 2026",
+    iso: "2026-12-13",
+    summary:
+      "The six TypeScript packages reach level 4: sagas, deadlines, idempotent external calls, webhook ingress and partner sources, plus TLS and SASL options for the Kafka add-on and retention settings for the SQL and MongoDB stores, and a MongoDB transaction's body now runs once.",
+    href: "https://github.com/snodra/snodra-messaging-ts/releases/tag/v0.4.0",
+    accent: "sky",
+  },
+  {
+    project: "Snodra Messaging for TypeScript",
+    version: "0.3.1",
+    date: "10 Dec 2026",
+    iso: "2026-12-10",
+    summary:
+      "The TypeScript packages claim level 3, on the add-ons' level-3 conformance kits and the level-3 stores interop run.",
+    href: "https://github.com/snodra/snodra-messaging-ts/releases/tag/v0.3.1",
+    accent: "sky",
+  },
+  {
+    project: "Snodra Messaging for TypeScript",
     version: "0.3.0",
     date: "10 Dec 2026",
     iso: "2026-12-10",
-    summary: "The core, OpenTelemetry, Kafka, RabbitMQ Streams, SQL and MongoDB packages reach level 3: named processors, status, control, reset, replay and dead letters.",
+    summary: "The core, OpenTelemetry, Kafka, RabbitMQ Streams, SQL and MongoDB packages implement level 3: named processors, status, control, reset, replay and dead letters.",
     href: "https://github.com/snodra/snodra-messaging-ts/releases/tag/v0.3.0",
     accent: "sky",
   },

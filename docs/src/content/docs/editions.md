@@ -10,14 +10,10 @@ open source and stays that way. The paid side is support and the enterprise add-
 Free, for everyone:
 
 - **Snodra Server**: commands, queries, every query mode, several servers, the dashboard, processor control.
-- **Kotlin, Rust, Go and Python libraries**: commands, queries in every mode, events through the outbox, named
+- **Kotlin, Rust, Go, Python and TypeScript libraries**: commands, queries in every mode, events through the outbox, named
   processors with their status, control, reset and replay, dead letters, sagas, deadlines, idempotent external calls
-  and the add-on stores.
-- **TypeScript library**: feature level 3 claimed — the hub client, commands, queries in every
-  mode, credentials, several hubs, message and event contracts, events through the outbox and the relay, named
-  processors with their control and dead letters, and the store ports with their in-memory implementations, published
-  on npm; the four store add-ons (Kafka, RabbitMQ Streams, SQL, MongoDB) are on npm too. Level 4 (sagas, deadlines,
-  idempotent external calls) is implemented on `main`, not yet released or claimed.
+  and the add-on stores. The TypeScript library reaches all of it, feature level 4, with 0.4.0; it and its four store
+  add-ons (Kafka, RabbitMQ Streams, SQL, MongoDB) are on npm.
 - **Snodra Event Browser**: the dashboard's events, records, tails and lag.
 - **Snodra Conformance**: the conformance runner, so anyone can check a new client library.
 - **Documentation, examples and the community issue tracker.**

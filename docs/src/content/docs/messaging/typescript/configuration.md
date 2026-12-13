@@ -87,17 +87,17 @@ app its own `instance`.
 | `SNODRA_EVENTS_DEAD_LETTER_MODE` | `deadLetterMode` | `collection` | where a record its processor cannot handle goes: `collection` (the message store's dead letters), `event-store` (the event store's native dead-letter destination, which needs `native-dead-letter`) or `log` |
 | `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS` | `deadLetterRetentionMs` | `2592000000` (30 days) | how long a letter parked in the message store's dead letters is kept; at least 1000 ms |
 
-The published level-3 release reads no other `SNODRA_*` variable of the core. `SNODRA_SERVER_LOAD_FACTOR`,
+Besides these and the [level-4 settings](#level-4-settings) below, the core reads no other `SNODRA_*` variable. `SNODRA_SERVER_LOAD_FACTOR`,
 `SNODRA_SERVER_TAGS` and `SNODRA_SERVER_PRIORITIES` remain deferred. The four store add-ons read their own variables —
 `SNODRA_KAFKA_*`, `SNODRA_RABBITMQ_*`, `SNODRA_STORE_SQL_*` and `SNODRA_STORE_MONGO_*` — which
 [their pages](/docs/add-ons/) list; `SNODRA_STORE_INIT_SCHEMA` above is the core's and applies to any message store. No
 `SNODRA_*` variable configures the shutdown: `stop()` uses the protocol's own bounds.
 
-### Level-4 settings on `main`
+### Level-4 settings
 
-The TypeScript source on `main` parses and validates these settings. The saga event stage and dispatch relay use
+Since 0.4.0 the library parses and validates these settings. The saga event stage and dispatch relay use
 the saga settings, and the deadline scheduler uses the deadline poll interval and lease. The
-[idempotent adapters](/docs/messaging/typescript/api/#idempotent-adapters-on-main) use the external-call lease to
+[idempotent adapters](/docs/messaging/typescript/api/#idempotent-adapters) use the external-call lease to
 set the record's expiry and bound their waits for acquisition and settlement.
 
 | Environment variable | `AppSettings` field | Default |
@@ -156,12 +156,12 @@ them. The full tables are on the [add-ons pages](/docs/add-ons/); these are the 
 
 | Add-on | Factory | Variables | The one that is required |
 |---|---|---|---|
-| Kafka | `kafka(kafkaConfigFromEnv())` | `SNODRA_KAFKA_BOOTSTRAP` (and the fields of `KafkaConfig`; on `main`, its `options` carry TLS and SASL in librdkafka's names, set in code) | none: `kafka:19092` by default |
+| Kafka | `kafka(kafkaConfigFromEnv())` | `SNODRA_KAFKA_BOOTSTRAP` (and the fields of `KafkaConfig`; since 0.4.0, its `options` carry TLS and SASL in librdkafka's names, set in code) | none: `kafka:19092` by default |
 | RabbitMQ Streams | `rabbitmq(rabbitmqConfigFromEnv())` | `SNODRA_RABBITMQ_HOSTS`, `_PORT`, `_VIRTUAL_HOST`, `_USERNAME`, `_PASSWORD`, `_PASSWORD_FILE`, `_TLS`, `_TLS_CA_FILE`, `_LOAD_BALANCER`, `_OFFSET_STORE_MESSAGES`, `_OFFSET_STORE_INTERVAL_MS`, `_CONFIRM_TIMEOUT_MS`, `_MANAGEMENT_URL`, `_MANAGEMENT_USERNAME`, `_MANAGEMENT_PASSWORD`, `_MANAGEMENT_PASSWORD_FILE`, `_MANAGEMENT_CA_FILE` | none: `rabbitmq:5552` by default; `_TLS_CA_FILE` with TLS |
-| SQL | `sql(sqlConfigFromEnv())` | `SNODRA_STORE_SQL_URL`, `_DRIVER`, `_NOTIFY` (on `main` also `_PURGE_INTERVAL_MS` and the seven retentions below) | `SNODRA_STORE_SQL_URL` |
-| MongoDB | `mongo(mongoConfigFromEnv())` | `SNODRA_STORE_MONGO_URI`, `_DATABASE` (on `main` also the seven retentions below) | both |
+| SQL | `sql(sqlConfigFromEnv())` | `SNODRA_STORE_SQL_URL`, `_DRIVER`, `_NOTIFY` (since 0.4.0 also `_PURGE_INTERVAL_MS` and the seven retentions below) | `SNODRA_STORE_SQL_URL` |
+| MongoDB | `mongo(mongoConfigFromEnv())` | `SNODRA_STORE_MONGO_URI`, `_DATABASE` (since 0.4.0 also the seven retentions below) | both |
 
-On `main` (not yet in a published release) the SQL and MongoDB add-ons read the retentions every released store add-on
+Since 0.4.0 the SQL and MongoDB add-ons read the retentions every released store add-on
 reads, each a positive whole number of milliseconds; a blank variable keeps the default. The SQL store purges by them
 every `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` (60000 by default; 0 or negative turns the purge off); the MongoDB store
 creates each TTL index from its retention in whole seconds, rounded down, and every instance sharing a database needs
