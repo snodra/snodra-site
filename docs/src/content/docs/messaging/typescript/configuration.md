@@ -156,7 +156,7 @@ them. The full tables are on the [add-ons pages](/docs/add-ons/); these are the 
 
 | Add-on | Factory | Variables | The one that is required |
 |---|---|---|---|
-| Kafka | `kafka(kafkaConfigFromEnv())` | `SNODRA_KAFKA_BOOTSTRAP` (and the fields of `KafkaConfig`) | none: `kafka:19092` by default |
+| Kafka | `kafka(kafkaConfigFromEnv())` | `SNODRA_KAFKA_BOOTSTRAP` (and the fields of `KafkaConfig`; on `main`, its `options` carry TLS and SASL in librdkafka's names, set in code) | none: `kafka:19092` by default |
 | RabbitMQ Streams | `rabbitmq(rabbitmqConfigFromEnv())` | `SNODRA_RABBITMQ_HOSTS`, `_PORT`, `_VIRTUAL_HOST`, `_USERNAME`, `_PASSWORD`, `_PASSWORD_FILE`, `_TLS`, `_TLS_CA_FILE`, `_LOAD_BALANCER`, `_OFFSET_STORE_MESSAGES`, `_OFFSET_STORE_INTERVAL_MS`, `_CONFIRM_TIMEOUT_MS`, `_MANAGEMENT_URL`, `_MANAGEMENT_USERNAME`, `_MANAGEMENT_PASSWORD`, `_MANAGEMENT_PASSWORD_FILE`, `_MANAGEMENT_CA_FILE` | none: `rabbitmq:5552` by default; `_TLS_CA_FILE` with TLS |
 | SQL | `sql(sqlConfigFromEnv())` | `SNODRA_STORE_SQL_URL`, `_DRIVER`, `_NOTIFY` | `SNODRA_STORE_SQL_URL` |
 | MongoDB | `mongo(mongoConfigFromEnv())` | `SNODRA_STORE_MONGO_URI`, `_DATABASE` | both |

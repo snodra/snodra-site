@@ -767,10 +767,13 @@ failed subscription is closed and joined again after a backoff. A reader stopped
 and is listed by `app.stoppedSources()`. On stop, the app ends the readers, settles their in-flight dispatch, then
 closes the subscriptions and providers.
 
-The Kafka add-on's `kafkaExternalSource(name, service, { topic, groupId?, bootstrapServers?, startAt? })` reads in
-group `<service>.external.<name>` by default, with the partition as segment and the offset as position. It commits an
-offset only after the core applied, ignored or gave up the record, and never creates the topic. It has no TLS or SASL
-settings yet. The RabbitMQ add-on ships no partner source; neither does any reference library.
+The Kafka add-on's `kafkaExternalSource(name, service, { topic, groupId?, bootstrapServers?, startAt?, options? })`
+reads in group `<service>.external.<name>` by default, with the partition as segment and the offset as position. It
+commits an offset only after the core applied, ignored or gave up the record, and never creates the topic. `options`
+are librdkafka's client options for a partner cluster that needs TLS or SASL (`security.protocol`, `sasl.*`, `ssl.*`),
+the source's own; `kafka({ options })` takes the same for the event store
+([Kafka event store](/docs/add-ons/kafka-event-store/) lists the keys the add-on refuses). The RabbitMQ add-on ships no
+partner source; neither does any reference library.
 
 ## Stores
 

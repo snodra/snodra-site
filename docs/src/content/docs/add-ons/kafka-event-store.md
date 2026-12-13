@@ -93,6 +93,7 @@ TypeScript, from the environment and `kafkaConfigFromEnv()`:
 | `maxPollRecords` | 100 | The most records one subscription holds for its processor |
 | `statusRefreshMs` | 1 000 | How often `segments()`'s committed and end offsets are refreshed |
 | `adminTimeoutMs` | 10 000 | How long one acknowledgement's commit or one status refresh's admin reads may take |
+| `options` | none | On `main`, not yet in a published release. Extra librdkafka options for every client the store builds: TLS, SASL (`'security.protocol': 'SASL_SSL'`, `sasl.*`, `ssl.*`). The keys the add-on sets itself (`FIXED_OPTIONS`: servers, client id, group, auto-commit and offset store, topic auto-creation, offset reset, session and request timeouts, partitioner, idempotence and acks, the transactional id (the producer is not transactional), assignor, group protocol, static membership, the client's callbacks and serdes) are refused in any spelling librdkafka takes (aliases, the `topic.` prefix), as are unknown keys, the KafkaJS form and values the client refuses: `EventStoreInvalidError` naming the key, never the value. No secret (`sasl.password`, `ssl.key.password` and the like) appears in an error, a log or `inspect()`; the client library's own log may name a configured file path |
 
 `kafkaConfigFromEnv()` reads `SNODRA_KAFKA_BOOTSTRAP` and leaves the other fields at their defaults; a field passed to
 `kafka(config)` wins over the default. The store connects on its first call and never creates or changes a topic. The
@@ -235,11 +236,24 @@ Both take the same `name`: the app refuses a source whose name differs.
 | `groupId` | `<service>.external.<name>` | The consumer group the source reads in |
 | `bootstrapServers` | the service's own Kafka (`SNODRA_KAFKA_BOOTSTRAP`) | The partner's cluster |
 | `startAt` | `earliest` | Where a new group starts: `earliest` or `latest`. A group with a committed offset goes on from it |
+| `options` | none | On `main`, not yet in a published release. Extra librdkafka options for the partner's cluster (TLS, SASL); the event store's options are not taken over. Refused as the store's are; the servers, group, start position and topic creation are the source's own fields, which a refusal names |
 
 The source reads the topic as a processor's subscription reads the events topic: the partition in decimal is the
 segment, the offset in decimal the position, and an offset is committed only after the record was applied, ignored or
-given up. Its consumer runs with `allow.auto.create.topics=false`. The TypeScript source has no TLS or SASL settings
-yet, so a partner cluster that needs authentication cannot be read through it.
+given up. Its consumer runs with `allow.auto.create.topics=false`. A partner's cluster with SASL over TLS:
+
+```ts
+kafkaExternalSource('partner', 'orders-service', {
+  topic: 'partner.orders',
+  bootstrapServers: 'partner-kafka:9093',
+  options: {
+    'security.protocol': 'SASL_SSL',
+    'sasl.mechanism': 'SCRAM-SHA-512',
+    'sasl.username': 'orders-service',
+    'sasl.password': partnerPassword,
+  },
+});
+```
 
 ## Capabilities
 
