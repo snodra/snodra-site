@@ -21,8 +21,7 @@ work with:
 
 Since 0.4.0, `snodra-messaging/testing` also exports `sagaFixture`, which
 drives one saga step by step in memory over the production saga stage and deadline firing, with no hub, timer or
-background loop: `givenEvents`, `givenCurrentTime`, `whenEvent`, `whenCommandFailed`, `whenTimeElapses` and the
-`expect…` checks, each awaited. Its full rules are in the repository's `packages/snodra-messaging/README.md`.
+background loop ([Testing sagas](#testing-sagas)).
 
 The library's own tests use an in-memory duplex pair, a fake clock, a scripted hub and a local JWKS fixture
 (`packages/snodra-messaging/tests/memory-duplex.mjs`, `fake-clock.mjs`, `scripted-hub.mjs` and `jwks-fixture.mjs`).
@@ -166,6 +165,46 @@ consumer's marker, the handler's transaction and the duplicate skip. What it doe
 and delivery, a real database's transactions and schema, and the partitions or consumer groups — an add-on's own kit
 run is for those.
 
+## Testing sagas
+
+`sagaFixture(definition, { now? })` from `snodra-messaging/testing` drives one saga step by step, in memory, with no
+hub, timer or background loop. It runs the production saga stage and deadline firing over a `MemoryStore`, with one
+attempt per step, and checks the definition as `app.saga` does (`SagaError`). The clock starts at
+`SAGA_FIXTURE_DEFAULT_TIME` (2026-01-01T00:00:00.000Z) unless `now` is given.
+
+```ts
+import { sagaFixture } from 'snodra-messaging/testing';
+
+const fixture = sagaFixture(orderPayment, { now: new Date('2026-11-03T10:00:00Z') });
+await fixture.whenEvent(OrderPlaced({ orderId: 'o-1', amount: 42 }));
+await fixture.expectDispatchedCommands(ChargeCard({ orderId: 'o-1', paymentRef: 'pay-o-1', amount: 42 }));
+await fixture.expectScheduledDeadline('charge-timeout', new Date('2026-11-03T10:15:00Z'));
+await fixture.whenTimeElapses(15 * 60_000);
+await fixture.expectSagaEnded();
+```
+
+The steps are `givenEvents`, `givenCurrentTime`, `whenEvent`, `whenCommandFailed`, `whenTimeElapses` and the checks
+`expectActiveSagas`, `expectAssociation`, `expectDispatchedCommands`, `expectPublishedEvents`,
+`expectScheduledDeadline`, `expectNoScheduledDeadlines` and `expectSagaEnded`. Every step returns a promise and must
+be awaited. A step called before the previous one settled is refused, so a missing `await` fails the next step; a
+missing `await` on the last step is therefore not detected.
+
+- A step fails with an `Error` naming the saga and the event when a handler throws or the state does not round-trip
+  through its shape. The step's saga state, dispatch entries and deadlines are rolled back and the parked event is
+  removed, but the processed-event marker that parking wrote stays. Each `whenEvent` uses a fresh event id, so this
+  does not affect it. A `whenCommandFailed` notice always has the id `failed:<entryId>`, so calling it again for the
+  same command (after fixing the handler, say) is a duplicate: it resolves without running the handler. Kotlin's
+  fixture behaves the same.
+- `whenCommandFailed(command, reason, message?)` delivers the `snodra.SagaCommandFailed` notice `failed:<entryId>` for
+  the last recorded command of that type and payload. It refuses a command no saga sent.
+- `whenTimeElapses(ms)` fires each due deadline at its own due time, in due order. In the fixture, deadlines due at the
+  same instant fire in the order they were scheduled, as in the Kotlin and Go fixtures; production promises no order
+  for them (the in-memory store claims ties by deadline id, which is random). It fails after 10 000 deadlines in one
+  step.
+- `expectDispatchedCommands` and `expectPublishedEvents` compare type and canonical JSON, in order, with what the
+  `when…` steps recorded since the last `given…` step. Expectations fail with an `AssertionError` saying what was
+  expected and found.
+
 ## Proving an add-on
 
 The two kits under the `snodra-messaging/testing` subpath run the specification's checks against an add-on, with the
@@ -190,7 +229,8 @@ await runStoreConformance(() => new MemoryStore(), { level: 3 });
 
 `EVENT_STORE_CHECKS` and `MESSAGE_STORE_CHECKS` are the level-2 lists (`checks.txt` and `store-checks.txt` in the
 source hold the same ids, and a test compares them), and `EVENT_STORE_L3_CHECKS` (six possible ids) and
-`MESSAGE_STORE_L3_CHECKS` (eight) the level-3 ones. A kit runs the checks in order and stops at the first failure,
+`MESSAGE_STORE_L3_CHECKS` (eight) the level-3 ones (`checks-l3.txt`, `store-checks-l3.txt`); `MESSAGE_STORE_L4_CHECKS`
+(eleven) are the level-4 ones (`store-checks-l4.txt`). A kit runs the checks in order and stops at the first failure,
 naming the check and the store, with the check's own failure as the cause. The event-store kit accepts levels 2
 and 3, the message-store kit levels 2 to 4. The ids are the specification's; the two level-2 columns are independent lists, not pairs:
 
@@ -220,20 +260,25 @@ That adds the eleven `MESSAGE_STORE_L4_CHECKS` for sagas, deadlines and idempote
 The ten level-4 rules the runner does not check yet rest on the library's own tests, under
 `packages/snodra-messaging/tests/`:
 
-| Rule | Proved by |
-|---|---|
-| `L4-SAGA-DISPATCH` | `saga-dispatch.test.mjs`, `saga-stage.test.mjs` |
-| `L4-SAGA-ONCE` | `saga-stage.test.mjs` |
-| `L4-SAGA-RETRIES` | `saga-stage.test.mjs` |
-| `L4-COMMAND-FAILED` | `saga-dispatch.test.mjs` |
-| `L4-DEADLINES` | `saga-deadline.test.mjs` |
-| `L4-ADAPTER-MARKERS` | `idempotent.test.mjs`, `saga-dispatch.test.mjs` |
-| `L4-INGRESS` | `ingress.test.mjs` |
-| `L4-WEBHOOK` | `webhook.test.mjs` |
-| `L4-SOURCES` | `external-source.test.mjs`, and the Kafka add-on's `packages/snodra-messaging-kafka/tests/external-source.test.mjs` |
-| `L4-SAGA-FIXTURE` | `saga-fixture.test.mjs` |
+| Rule | Proved by | What the test asserts |
+|---|---|---|
+| `L4-SAGA-DISPATCH` | `saga-dispatch.test.mjs`, `saga-stage.test.mjs` | sent only after commit, in order per saga, retried; `idempotency-key` `<sagaId>:<seq>` and `saga-id`, no `authorization` (dispatch); recorded in the saga's transaction (stage) |
+| `L4-SAGA-ONCE` | `saga-stage.test.mjs` | the `saga:<type>:<eventId>` marker makes a redelivery a duplicate; a concurrent second event on one instance conflicts and is applied after the first |
+| `L4-SAGA-RETRIES` | `saga-stage.test.mjs` | five conflict attempts with the jittered waits, two handler attempts 50 ms apart, then parked with its marker |
+| `L4-COMMAND-FAILED` | `saga-dispatch.test.mjs` | a command given up reaches the saga as the local `SagaCommandFailed`, never published |
+| `L4-DEADLINES` | `saga-deadline.test.mjs` | two schedulers fire a due deadline once; a cancelled one never fires |
+| `L4-ADAPTER-MARKERS` | `idempotent.test.mjs`, `saga-dispatch.test.mjs` | the adapter writes both markers' exact bytes and the saga relay reads them locally (idempotent); read across the scripted hub (dispatch) |
+| `L4-INGRESS` | `ingress.test.mjs` | id `<source>:<dedupeKey>`, ordinary handlers then sagas, never the event store or the outbox, the `ingress:` marker after a successful dispatch, a repeat answers duplicate, blank and reserved names refused before any marker is read |
+| `L4-WEBHOOK` | `webhook.test.mjs` | both headers, hex in any case with an optional `sha256=`, rotation, case-insensitive names, the timing-safe compare, an empty secret verifying nothing |
+| `L4-SOURCES` | `external-source.test.mjs`, and the Kafka add-on's `packages/snodra-messaging-kafka/tests/external-source.test.mjs` | local dispatch under `<name>:<dedupeKey>` or `<name>:<segment>:<position>`, handlers then sagas, an ignored record, retries then a skip with no dead letter; never republished (every event-store publish and outbox append during source deliveries is recorded, and there are none, and the outbox stays empty); `<name>:<partition>:<offset>` on Kafka |
+| `L4-SAGA-FIXTURE` | `saga-fixture.test.mjs` | events, a current time, a command failure, deadlines fired by moving time, and the expectations on instances, associations, dispatches, deadlines and the end |
 
-The repository's README maps each rule to what its test asserts.
+Where the library departs from the specification or the other libraries at level 4 is recorded in its `SPEC-GAPS.md`:
+SG-17 for the telemetry names, SG-39 to SG-42 for the saga leases, the external calls, the source names and the
+MongoDB commit; SG-24, the retention settings, is settled.
+
+The conformance runner proves level 1: the CI `conformance` job runs it on every push (runner v0.6.0 against
+`snodra/snodra-server:0.8.1`) and fails on any failed or skipped check ([below](#the-conformance-service-as-the-reference)).
 
 ## The conformance service as the reference
 

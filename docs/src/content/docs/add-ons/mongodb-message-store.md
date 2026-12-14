@@ -145,7 +145,8 @@ same parked event blocks until the server's transaction lifetime limit (60 s by 
   `sentAt_1_createdAt_1_seq_1` index orders claims and `sentAt_ttl` removes sent entries after the
   outbox retention.
 - **Markers are in `processed_events`.** `_id` is `processor:<processor>:<eventId>` (the stage-1
-  marker of a handler), with `type`, `processedAt`, `processor`, `source`, `segment` and `position`;
+  marker of a handler), with `type`, `processedAt`, and `processor`, `topic` (the source), `partition` (the segment)
+  and `offset` (the position);
   `processedAt_ttl` removes them after the idempotency retention.
 - **Shared data layout.** The collections and document fields are the ones the Kotlin library has
   always written — `outbox`, `processed_events`, `dead_letters`, `processor_control`,

@@ -141,8 +141,8 @@ every add-on and checked against its published SHA-256.
   transaction runs in a short READ COMMITTED transaction of its own.
 - **One schema per logical service.** The tables are `snodra_outbox`, `snodra_processed_events`,
   `snodra_dead_letters`, `snodra_processor_control`, `snodra_external_calls`, `snodra_sagas`,
-  `snodra_saga_associations`, `snodra_saga_dispatch`, `snodra_deadlines` and `snodra_saga_failures`
-  (plus `snodra_schema`). Every column and stored value is shared with the other libraries, so any
+  `snodra_saga_associations`, `snodra_saga_dispatch`, `snodra_saga_dispatch_leases`, `snodra_deadlines` and
+  `snodra_saga_failures` (plus `snodra_schema`). Every column and stored value is shared with the other libraries, so any
   of them can share one database.
 - **Safe competing relays.** Claims use `SELECT ... FOR UPDATE SKIP LOCKED`; a crashed claimer's rows
   are claimed again after its lease.

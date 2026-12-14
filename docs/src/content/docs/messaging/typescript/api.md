@@ -148,6 +148,9 @@ PlaceOrder.schemaBytes;     // the same document as UTF-8 bytes
 PlaceOrder.schemaOverride;  // false when the document is generated
 ```
 
+A definition given a `responseSchema` carries it the same way, as `responseSchema`, `responseSchemaBytes` and
+`responseSchemaOverride`.
+
 The generated document follows the published rules: the `{"$schema":…,"title":…}` envelope merged with the body,
 `required` sorted by code point and omitted when empty, a nullable field also optional, a nested object without
 `$schema` or `title`, and the field schemas of the specification (timestamp `date-time`, UUID `uuid`, bytes
@@ -159,6 +162,24 @@ hub's local limits are checked without reformatting it: UTF-8 without a byte ord
 object, at most 100 levels, and no repeated key in an object. `responseSchema` describes the whole response of a
 handler whose reply is not a message type of its own: a reply without content, a reply that carries no definition, or
 a subscription's initial-and-update pair. A reply type that carries its own checked-in schema cannot also have one.
+
+## Payload codec
+
+A payload on the wire is a plain UTF-8 JSON object. The library reads and writes it through an internal codec, so a
+JavaScript `number` never rounds an integer on the way:
+
+- An integer field is read from its exact JSON number token, not from the rounded `number` that `JSON.parse` gives.
+  Any form whose value is an integer in the range `-(2^53 - 1)` to `2^53 - 1` is accepted, `1.20e1` and
+  `90071992547409910e-1` included; a value with a fractional part, a string, any other non-number and a value outside
+  that range are refused (`INVALID_REQUEST`), never rounded (`SPEC-GAPS.md`, SG-1 and SG-2).
+- Only a value that already is a safe integer is written for an integer field; anything else is refused.
+- A declared integer field that is absent, or `null`, is left to the shape: refused unless it is optional or
+  nullable.
+- The codec checks the top-level fields; the message layer validates every integer of the shape, nested ones included,
+  before it hands the top-level integer names to the codec.
+- Every other field is left to the JSON encoder and decoder.
+- Malformed UTF-8, malformed JSON, a root that is not an object, and an encoding input that is not a plain object are
+  refused. A leading UTF-8 byte order mark is stripped, and a repeated key keeps its last value, as `JSON.parse` does.
 
 ## Contracts and versions
 
@@ -254,7 +275,7 @@ A request for a type the instance does not handle answers `NO_HANDLER`. The requ
 query sent to a command handler, or a command sent to a query handler, answers `NO_HANDLER`; a streaming or
 subscription request sent to a unary query handler answers `INVALID_REQUEST`; a subscription request for a type the
 instance does not serve answers `INVALID_REQUEST` naming the type; an unknown kind answers `INVALID_REQUEST` naming
-it.
+it, while a mode value hub.proto does not define is served as unary.
 
 ### Guards
 
@@ -329,12 +350,15 @@ The reserved header names are `authorization`, `traceparent`, `tracestate`, `cor
 `snodra-schema-version` and `snodra-response-schema-version`, in any letter case.
 
 Every call is also guarded locally: the hub's own bound for the request plus 1 s, whether or not the call chose a
-timeout. A call that never reached the wire — the wait for an acknowledged stream ran out, or the caller aborted
-before the write — fails `NEVER_SENT`, so sending it again is safe. A request that was written but whose answer never
-arrived fails `OUTCOME_UNKNOWN`.
+timeout. The bound is the hub's per-type override, else the maximum its acknowledgement names, else 60 s. A call that
+never reached the wire — the wait for an acknowledged stream (5 s, or the call's own timeout when shorter) ran out, or
+the caller aborted before the write — fails `NEVER_SENT`, so sending it again is safe. A request that was written but
+whose answer never arrived fails `OUTCOME_UNKNOWN`.
 
 A request sent inside a handler carries the handled request's correlation id, its valid `traceparent` and
-`tracestate`, and, with `SNODRA_FORWARD_JWT` on, its `authorization` header.
+`tracestate`, and, with `SNODRA_FORWARD_JWT` on, its `authorization` header. A valid `traceparent` is a W3C one of
+version `00` in lower-case hex whose trace id and parent id are not all zeros; an invalid one is dropped, never passed
+on. A request sent outside any handling carries neither.
 
 ### Requests answered in-process
 
@@ -351,7 +375,8 @@ The instance answers some calls itself, without going on the wire:
 
 A local call goes through the same mode table, decoding, guards, caller and error mapping a forwarded request goes
 through, with the headers a request through the hub would carry and nothing on the wire: no permit, no routing key,
-no timeout of the library's own and no retry. The caller of a local call made inside a handler is the handled
+no timeout of the library's own and no retry. A point query of a type served by a streaming or subscription handler
+is `INVALID_REQUEST`, as it is through a hub. The caller of a local call made inside a handler is the handled
 request's caller, so its guards see the same identity the hub path would give them. The app must be started: a local
 call before `start()` throws `RegistrationClosedError`.
 
@@ -382,7 +407,8 @@ hub's per-type override or its default request timeout, else 5 s. The wait befor
 `initialBackoffMs × multiplier^(n-2)`, jittered by ±20 %, at the cap downward only (80–100 %), and a retry starts
 only with at least `max(initialBackoffMs, 250 ms)` of the budget left after its wait; otherwise the last error is the
 answer. A gather, a stream and a subscription are bound to the hub they were written to and are never replayed, so
-the policy applies to `send` and `query` (`SPEC-GAPS.md`, SG-18). The outcome the call reports is the one of its last
+the policy applies to `send` and `query` (`SPEC-GAPS.md`, SG-18); the Go, Python and Rust libraries also retry a
+gather, and a stream or subscription before its first part. The outcome the call reports is the one of its last
 attempt, with every attempt in its duration.
 
 ## The four query modes
@@ -587,10 +613,15 @@ check, exported).
 Every instance runs a relay unless `SNODRA_OUTBOX_ENABLED` is false. It claims pending entries under a lease in
 `(createdAt, seq)` order, publishes them to the event store, and marks each sent or failed; a store that wakes the
 relay when an append commits (`MemoryStore` and the SQL and MongoDB add-ons do) is published at once, and the others at
-`SNODRA_OUTBOX_POLL_INTERVAL_MS`. One send may take at most 45 s; an entry the store rejects
-(`EventStoreRejectedError`) is given up at once, and any other failure is one attempt, retried at the next claim up to
+`SNODRA_OUTBOX_POLL_INTERVAL_MS`; the MongoDB wake is in-process, so an append another instance committed waits for
+the poll. One send may take at most 45 s; an entry the store rejects (`EventStoreRejectedError`, or
+`EventStoreInvalidError`) is given up at once, and any other failure is one attempt, retried at the next claim up to
 `SNODRA_OUTBOX_MAX_ATTEMPTS` (`SPEC-GAPS.md`, SG-19 and SG-20). The lease must be longer than one send, or `new App`
 refuses the settings.
+
+The relay publishes at least once: it publishes, then marks the entry sent, so a crash between the two leaves the entry
+pending and another instance publishes it again after the lease, and the consumers skip the duplicate by its marker.
+One relay never sends one entry twice while it runs.
 
 ### The consumer
 
@@ -608,15 +639,18 @@ name when absent) unless `SNODRA_CONSUMER_ENABLED` is false. For every record it
 - **A failing handler is retried.** `SNODRA_CONSUMER_MAX_ATTEMPTS` attempts in all (5), one fixed second apart, then
   the record is parked as a dead letter, or logged and counted `failed` in the `log` mode
   ([Dead letters](#dead-letters); `SPEC-GAPS.md`, SG-23).
-- **A record that cannot be read is not retried.** No `type` header, a payload that is not a JSON object, or a value
-  the handler's message cannot hold (a shape mismatch, an integer above `2^53 - 1`) is logged, counted `failed` and
-  acknowledged at once; no retry can change it (`SPEC-GAPS.md`, SG-1). The decode attempt is timed once, so the
-  handler-duration histogram sees it.
+- **A record that cannot be read is not retried.** No `type` header, a malformed `snodra-schema-version` or a payload
+  that is not a JSON object goes to the dead-letter sink as an `INVALID` letter (no attempts; it never blocks its
+  key), and a JSON object whose value the handler's message cannot hold (a shape mismatch, an integer above
+  `2^53 - 1`) as a `HANDLER_FAILED` letter with one attempt; either is acknowledged once the sink took it, and no retry
+  can change it (`SPEC-GAPS.md`, SG-1). In the `log` mode such a record is logged, counted `failed` and acknowledged.
+  The decode attempt is timed once, so the handler-duration histogram sees it.
 - **A failing subscription is joined again.** A subscription whose read fails is closed and joined again on 1 s
   doubling to 30 s, starting over after a record or 30 s of life.
 
-`stop()` drains the record in hand (at most 5 s) before it closes the subscriptions, so a record is never abandoned
-mid-handling; one that is left unacknowledged comes again to the next subscription of the name.
+A processor handles one record at a time. Its handlers receive the decoded event and a `HandlerContext` filled from
+the record. `stop()` drains the record in hand (at most 5 s) before it closes the subscriptions, so a record is never
+abandoned mid-handling; one that is left unacknowledged comes again to the next subscription of the name.
 
 ### Dead letters
 
@@ -659,84 +693,146 @@ with `saga(name, { state }).initial(factory)`, then add routes with `.start()` a
 instances by its own event field, header or derived association. If any route matches a live instance, no normal
 start creates another. Otherwise, the first eligible normal start creates one instance. Every eligible `forceNew`
 start creates its own instance independently. A new instance runs the handlers matching its start association in
-registration order. Use `.commandFailed()` for the reserved `snodra.SagaCommandFailed` notice.
+registration order. Use `.commandFailed()` for the reserved `snodra.SagaCommandFailed` notice; that type cannot be
+used in `.start()` or `.on()`.
+
+A handler mutates the state and uses its `SagaContext` to add and remove associations, end the instance, and record
+commands, events and deadlines. The `App`'s own `send`, `query`, `publish`, `gather`, `stream` and `subscribe` are
+refused in a saga handler with `SagaError`: an effect is recorded through the context.
 
 The default consumer runs the saga event stage in a separate transaction for each saga type. The marker, state and
 recorded effects commit together, even when ordinary handlers fail or wait behind a dead letter. Replays and
-dead-letter retries skip this stage. An enabled saga requires a saga-capable message store and an event store.
-The dispatch relay sends recorded commands in saga order after commit and appends recorded events to the outbox.
-It delivers permanent command failures as local `snodra.SagaCommandFailed` notices to interested ordinary handlers
-and the originating live saga. Notice attempts use the first half of their reservation; if an attempt times out
-while the reservation is still valid, it counts toward the retry limit. Committed markers deduplicate effects on
-redelivery.
+dead-letter retries skip this stage. An enabled saga requires a saga-capable message store and an event store, and
+consumes in the `default` processor even when the app has no ordinary event handler there. A store conflict is
+retried up to `SNODRA_SAGAS_MAX_ATTEMPTS` attempts in all, with jittered waits from 200 ms doubling to 5 s; a failing
+handler gets two attempts 50 ms apart; then the event is parked with its saga marker. `SNODRA_SAGAS_ENABLED=false`
+still validates the registrations but subscribes to and applies no saga event.
 
-The deadline scheduler claims up to 100 due deadlines per poll. A firing commits the deadline status, saga state
-and recorded effects in one transaction. If the saga instance is missing or ended, or no handler is registered
+The dispatch relay sends recorded commands in saga order after commit, each with the `idempotency-key`
+`<sagaId>:<seq>` and the `saga-id` header and without the caller's credentials, to this instance's own command
+handler when it has one (unless `alwaysRouteThroughHub` is on); it appends recorded events to the outbox in the
+transaction that marks those entries dispatched. A transient error holds back only its own saga; a command given up
+(attempts exhausted, or a permanent failure) is recorded before that saga's later commands run.
+It delivers permanent command failures as local `snodra.SagaCommandFailed` notices (id `failed:<sagaId>:<seq>`) to
+interested ordinary handlers — `app.eventHandler(SagaCommandFailed, handler)` in any processor — and the originating
+live saga's `.commandFailed(...)`. A notice is never published to the event store; when nobody takes it, or its
+delivery runs out of attempts, the relay logs and counts it. A notice retries independently of the failed command.
+Notice attempts use the first half of their reservation, and a transaction checks that deadline again before it
+returns for commit; if an attempt times out while the reservation is still valid, it counts toward the retry limit.
+A delivery a stall carries past the reservation's end is left pending without counting an attempt, for a later poll
+or another relay, so two deliveries may overlap. Committed markers deduplicate effects on redelivery; the store cannot
+fence a bookkeeping write already issued.
+
+At shutdown the saga relay takes no new work and waits up to five seconds for the handlers in flight before it
+signals and abandons them; it still awaits the store operations already issued, so slow store I/O can extend the
+shutdown. An abandoned ordinary notice handler cannot write again through its rolled-back transaction in the bundled
+stores; its explicit plain writes and external side effects are outside that protection.
+
+The deadline scheduler claims up to 100 due deadlines per poll, one at a time. A firing commits the deadline status,
+saga state and recorded effects in one transaction. A `.deadline(...)` handler gets the scheduling message's
+correlation id (or the deadline's id when it had none), empty headers, and the payload decoded by the handler's
+declared definition when both are present. If the saga instance is missing or ended, or no handler is registered
 for that deadline name, the scheduler cancels the deadline. A failed firing leaves the claim to expire so it can
-be retried. Handler invocation is at least once; any effects outside the transaction need their own idempotency.
-Shutdown waits for an in-flight firing and outstanding store operations. A handler that ignores its signal gets
-five seconds, then is abandoned: its firing rolls back and the deadline fires again once its claim expires. A
-deadline handler cannot stop its own app: `stop()` rejects with `SagaError`.
+be retried. The scheduler skips a claim it knows expired or changed owner; the store cannot fence a commit already
+in progress. Handler invocation is at least once; any effects outside the transaction need their own idempotency.
+Shutdown aborts the handler's signal and waits for an in-flight firing, an issued claim and outstanding store
+operations before it stops the consumers; a claim that returns during shutdown is left to expire. A handler that
+ignores its signal gets five seconds, then is abandoned: its firing rolls back and the deadline fires again once its
+claim expires. A deadline handler cannot stop its own app: `stop()` rejects with `SagaError`.
 
 While the app is started, `app.sagaFailures.list(sagaType?)` lists parked events oldest last failure first.
-`retry(id)` attempts one event and `retryAll(sagaType)` returns the number applied. An incompatible event stays
-parked. A successful retry removes the failure in the same transaction as the saga effects;
+`retry(id)` attempts one event and `retryAll(sagaType)` returns the number applied, each to the event's original saga
+type; a retry of a saga type this app does not run is refused (`InvalidRequestError`). An incompatible event — its
+handler gone, or another event version — stays parked unchanged. A successful retry removes the failure in the same
+transaction as the saga effects; a failed one records the latest error and adds its attempts, keeping newer failure
+details, and a replacement with other event data or another first-failure time is left alone.
 `discard(id)` removes only the failure record. Both leave the original marker in place so ordinary redelivery
-does not apply the event again. Shutdown waits for admitted administration operations before closing the store;
-a retry handler that ignores its signal gets five seconds, then is abandoned and its retry rolls back.
-An active retry handler cannot call `retry` or `retryAll`, even on another app, or stop its own app; those calls
-reject with `SagaError`. If the store still rejects the bookkeeping write after bounded backoff, the retry rejects
-and the attempt may remain unrecorded.
+does not apply the event again. Concurrent retries of one row through a shared local store are ordered through the
+failure bookkeeping, and exhausted store conflicts reach the caller while the same parked row still exists.
+Shutdown refuses new administration calls, signals running retries to stop and waits for admitted operations before
+closing the store; a retry handler that ignores its signal gets five seconds, then is abandoned and its retry rolls
+back. An active retry handler cannot call `retry` or `retryAll`, even on another app and for another parked id, or
+stop its own app; those calls reject with `SagaError` (work that runs after the handler returned retries normally).
+The bookkeeping retries a store conflict up to twice with backoff; if the store still rejects the write, the retry
+rejects and the attempt may remain unrecorded.
+
+[Testing sagas](/docs/messaging/typescript/testing/#testing-sagas) drives one saga step by step with `sagaFixture`.
 
 ## Idempotent adapters
 
 Register an adapter with `app.idempotentCommandHandler(request, reply, handler, options?)` or
-`app.idempotentEventHandler(event, handler, options?)`. Both require a message store with an external-call port.
-Command guards and event `processor` and `replay` options work as they do for ordinary handlers.
+`app.idempotentEventHandler(event, handler, options?)`. Both require a message store with an external-call port
+(`MemoryStore` for local runs). Command guards (which run before the record is looked up) and event `processor` and
+`replay` options work as they do for ordinary handlers.
 
-The default key comes from the `idempotency-key` header. Use `options.key(payload, context)` to derive a key,
-especially for events. Missing or blank keys fail before the handler runs. A key identifies one call across all
-handlers sharing the store, so distinct calls need distinct keys.
+The default key comes from the `idempotency-key` header (`IDEMPOTENCY_KEY_HEADER`); a saga's command carries it as
+`<sagaId>:<seq>`. Use `options.key(payload, context)` to derive a key, especially for events. Missing or blank keys
+fail before any record is written. A key identifies one call across all handlers sharing the store, so distinct calls
+need distinct keys; pass the same key to the partner when it deduplicates.
 
-A repeated call replays a recorded success without running the handler, rethrows a stored failure, or reports an
-unknown outcome. A live lease makes the call retryable. After expiry, the adapter records an unknown outcome unless
-`externalIdempotent: true` allows a new owner to try again using the same key. Set that option only when the partner
-deduplicates by that key. Use `retryable(cause?)` to release the record for another attempt and `unknownOutcome(cause?)`
-when the partner may already have acted.
+A repeated call replays a recorded success without running the handler (an event handler's success counts as
+handled), rethrows a stored failure, or reports an unknown outcome. A live lease makes the call retryable. After
+expiry, the adapter records an unknown outcome unless `externalIdempotent: true` allows a new owner to try again using
+the same key. Set that option only when the partner deduplicates by that key. Use `retryable(cause?)` to release the
+record for another attempt and `unknownOutcome(cause?)` when the partner may already have acted; both travel as
+`HANDLER_ERROR` with their marker in `details`, so the saga relay tells the outcomes apart.
 
-The adapter records the outcome independently of the event handler's transaction. The external-call lease bounds
-the wait for acquisition and settlement; a timed-out acquisition is retryable and does not run the handler. A store
-operation already issued can still finish after a timeout. If a completed effect cannot be recorded, the adapter
-reports an unknown outcome with a separate five-second best-effort write, or reports a retryable failure if the
-partner deduplicates.
+The adapter records the outcome independently of the event handler's transaction; the event handler's body itself
+still runs in that transaction. The external-call lease (`SNODRA_EXTERNAL_CALLS_LEASE_MS`) bounds the wait for
+acquisition and settlement; a timed-out acquisition is retryable and does not run the handler. A store operation
+already issued can still finish after a timeout, and a settlement is checked against its owner token. If a completed
+effect cannot be recorded, the adapter reports an unknown outcome with a separate five-second best-effort write, or
+reports a retryable failure if the partner deduplicates.
+
+The caller's cancellation does not cut short the settlement of a completed effect. On shutdown, `stop()` keeps the
+store available for settlement already admitted, that follow-up write included, and waits only within those bounds;
+the ordinary handler drain still applies, so an abandoned handler cannot start bookkeeping after the adapters'
+drain closed. Shutdown does not wait past those bounds for a store operation that cannot be cancelled, and leaves no
+adapter timer running.
 
 ## Webhook ingress
 
 In your HTTP endpoint, call `verifyWebhook(secret, previousSecret, headers, rawBody)` before parsing the body.
 It accepts a matching `X-Snodra-Webhook-Secret` or an `X-Snodra-Signature` containing the HMAC-SHA256 hex digest of
-the raw body, optionally prefixed with `sha256=`. The optional previous secret supports rotation.
+the raw body, optionally prefixed with `sha256=`. The optional previous secret supports rotation. Header names match in
+any letter case, the hex in any case, and the comparison is timing-safe; an empty secret verifies nothing.
+`webhookHmacHex(secret, rawBody)` computes the signature from the same raw bytes (`WEBHOOK_SECRET_HEADER` and
+`WEBHOOK_SIGNATURE_HEADER` name the two headers).
 
 After verification and translation, call `app.acceptExternal(source, deliveryId, event, { headers, signal })`
 on a started app with a message store. Use a stable partner delivery ID and build the event with its message
-definition. Ingress waits for local processors and sagas without publishing to the event store. Extra headers
-can route a saga; caller identity is not forwarded.
+definition. The event's id is `<source>:<deliveryId>`; a blank source or delivery id, and a reserved source name (as
+for [partner sources](#partner-sources)), are refused with `InvalidRequestError` before any marker is read. Ingress
+waits for local processors and sagas without publishing to the event store or the outbox. Extra headers can route a
+saga, but cannot supply a caller or user identity: the app sets the event's id, type, source and schema version
+itself, and its correlation id is the partner's `correlationId` header or else the event id. The `ingress:` marker is
+written only after a successful dispatch.
 Call `acceptExternal` from the external delivery boundary, such as a webhook endpoint. A saga handler cannot use
 it to start a delivery outside its transaction.
 
 Both `'accepted'` and `'duplicate'` let the sender stop retrying. Events with no interested processor or saga,
 or whose version is skipped by all interested processors and sagas, are accepted without reserving the delivery
 ID. If dispatch rejects, the sender can retry. The processor and saga markers protect effects that already committed.
+Concurrent deliveries of one key on one app are ordered; across instances the store's markers protect committed
+effects, and a store conflict can still need a redelivery.
 
-An ingress handler cannot start another delivery of the same key or stop its own app. On cancellation, ingress
+An ingress handler cannot start another delivery of the same key, directly or through another delivery, or stop its
+own app: call `app.stop()` outside the active ingress chain. On cancellation, ingress
 stops waiting for the handler. Tracked operations on the handler's transaction settle before that transaction
 rolls back, and transactions the handler began itself start rolling back at once. Work on other sessions is
 awaited after the delivery's transactions end, before `acceptExternal` settles and before shutdown closes the
-store. A queued SQL connection checkout is dropped without running its statement. Once a SQL transaction starts
-to commit or roll back, its session refuses new statements. Completed idempotent effects are still recorded
-within their own bound.
+store, so a row lock held between the handler's transaction and an independent one cannot hold shutdown open. This
+covers the bundled message-store ports and the calls the library makes through the ports. A queued SQL connection
+checkout is dropped without running its statement, and a late checkout goes back to the pool. Once a SQL transaction
+starts to commit or roll back, its session refuses new statements, so a retained `tx.inner` cannot reach a recycled
+connection. The idempotent adapters' acquisition runs independently of the caller's transaction: a bundled store call
+made inside a custom `ExternalCallStore` follows the caller's cancellation and the lease bound, so a queued pool
+checkout there is dropped without writing; a custom port's own driver promise is not cancelled, and the adapter only
+stops waiting for it. Completed idempotent effects are still recorded within their own bound, until app shutdown
+closes settlement admission.
 
 Direct database-driver calls and uninstrumented custom stores are outside this tracking. A lock held outside the
-app, or a database that stops responding, can still extend shutdown.
+app, or a database that stops responding, can still extend shutdown: the ports cannot cancel it.
 
 ## Partner sources
 
@@ -762,13 +858,19 @@ events, optionally with the partner's own id as `dedupeKey`, or `undefined` to i
 `<name>:<dedupeKey>`, or `<name>:<segment>:<position>` without one. Each event is dispatched locally the way
 `acceptExternal` dispatches it: the ordinary handlers of every processor, then the sagas, never the event store.
 
+The event carries no caller and no user. A source needs a message store (`ConfigurationError` otherwise), and the
+record is acknowledged once it was applied, ignored or given up.
+
 One reader per source runs from `start()` to `stop()`, whatever `SNODRA_CONSUMER_ENABLED` says. A translator or
 handler error retries the record up to `SNODRA_CONSUMER_MAX_ATTEMPTS` times, one second apart, then logs it and skips
-it. An `InvalidRequestError` or `MessageStoreInvalidMessageError` skips it at once. An event whose version no
-interested handler or saga consumes is acknowledged without running anything. A record is never dead-lettered. A
-failed subscription is closed and joined again after a backoff. A reader stopped by any other error stays stopped
-and is listed by `app.stoppedSources()`. On stop, the app ends the readers, settles their in-flight dispatch, then
-closes the subscriptions and providers.
+it. The warning names the source and the position and carries the error's message, never the record's payload as
+such, though an error's own message (a JSON `SyntaxError`, say) can quote part of it. An `InvalidRequestError` or
+`MessageStoreInvalidMessageError` skips it at once. An event whose version no interested handler or saga consumes is
+acknowledged without running anything. A record is never dead-lettered. A failed subscription is closed and joined
+again after a backoff of 1 s doubling to 30 s. A reader ended by an error outside the translator and the handlers, or
+by a provider whose `next()` resolves no event, stays stopped with a warning naming the source and is listed by
+`app.stoppedSources()`. On stop, the app aborts the record in hand (it is not acknowledged and comes again), settles
+the readers' in-flight dispatch, then leaves the subscriptions and closes the providers.
 
 The Kafka add-on's `kafkaExternalSource(name, service, { topic, groupId?, bootstrapServers?, startAt?, options? })`
 reads in group `<service>.external.<name>` by default, with the partition as segment and the offset as position. It
@@ -793,7 +895,9 @@ implementation of each for tests and local runs.
 the group's members, `plan(target)` the ranges to apply and `apply(ranges)` the write, and a store without `replay`
 throws `EventStoreUnsupportedError('replay')` there, so a store declares no capability it does not honour. A publish
 the store will never take is `EventStoreRejectedError` (the relay gives it up at once), any other failure is
-`EventStoreFailedError`, and a subscription or position the store cannot read is `EventStoreInvalidError`.
+`EventStoreFailedError`, a subscription or position the store cannot read is `EventStoreInvalidError`, and an `apply`
+while instances read the subscription is `EventStoreSubscribersActiveError` naming them. `EVENT_HEADERS` names the
+seven standard headers and `snodra-schema-version`, and `segmentOrder` is the order of segments and positions.
 
 `MemoryEventStore` runs the whole contract in one process: one log per source in a fixed number of segments (four by
 default, `new MemoryEventStore({ segments })`), a key placed on one segment so its events keep their order, positions
@@ -815,7 +919,7 @@ to others only when it commits and is gone after a rollback, a second live trans
 `MessageStoreConflictError` at once, a commit is refused when a record it wrote changed meanwhile, and the outbox is
 claimed under a lease with the relay woken after every committed append. One marker per id, the dead letters and the
 processors' control state, the payload check, and `new MemoryStore({ clock })` for a clock of your own. It is not
-durable.
+durable, and unlike `MemoryEventStore` it does not warn.
 
 `MemoryStore` also implements `external` and `sagas` and passes all 28 message-store conformance checks.
 External-call writes, relay operations such as claiming a lease, and scheduler claims commit independently of the
@@ -826,15 +930,15 @@ failure records, and saga markers can join it.
 
 The four add-ons implement the ports against real infrastructure, and each ships its own README:
 
-| Store | Package | Kinds |
-|---|---|---|
-| Kafka | `snodra-messaging-kafka` | event store |
-| RabbitMQ Streams | `snodra-messaging-rabbitmq` | event store |
-| SQL (PostgreSQL, MySQL) | `snodra-messaging-sql` | message store |
-| MongoDB | `snodra-messaging-mongo` | message store |
+| Store | Package | Kinds | Client, its only new dependency |
+|---|---|---|---|
+| Kafka | `snodra-messaging-kafka` | event store; partner source (`kafkaExternalSource`) | `@confluentinc/kafka-javascript` |
+| RabbitMQ Streams | `snodra-messaging-rabbitmq` | event store | `rabbitmq-stream-js-client` |
+| SQL (PostgreSQL, MySQL) | `snodra-messaging-sql` | message store | `pg` and `mysql2` |
+| MongoDB | `snodra-messaging-mongo` | message store | `mongodb` |
 
-All four are packages of this library's workspace, and all four are on npm at `0.4.0`. Their settings, guarantees and
-tested platforms are on the [add-ons pages](/docs/add-ons/).
+All four are packages of this library's workspace, and all four are on npm at `0.4.0`; the core never loads their
+clients. Their settings, guarantees and tested platforms are on the [add-ons pages](/docs/add-ons/).
 
 ### The conformance kits
 
@@ -961,21 +1065,38 @@ app.subscriptionsServed;   // the subscriptions this instance serves now
 still connecting, refused or parked is not listed. `rejection()` keeps the latest refusal even after a later
 acceptance, and `ready()` reports it while it waits.
 
+Each stream follows the protocol's [connection rules](/docs/library-authors/protocol/): the `Register` followed at
+once by the first `Heartbeat`, at most 10 s for the `RegisterAck`, a heartbeat on the acknowledged cadence, and a
+stream closed when the hub stays silent for three unanswered intervals. A request the hub routes before the
+`RegisterAck` is served at once on the stream it arrived on. A lost stream is dialled again after 500 ms doubling to
+5 s, jittered by ±20 % (at the cap downward only), with a fresh `Register`; a stream that reached its acknowledgement
+starts the wait over at 500 ms, and a registration refusal waits 80–100 % of the cap
+([Rejections](/docs/messaging/typescript/configuration/#rejections)). `UNAVAILABLE` and `DEADLINE_EXCEEDED` are
+ordinary closures, not refusals. A finished request gives its permit back on the stream it arrived on, at once while
+the hub holds `min(16, initial_permits / 2)` or fewer, or in a batch of 16 or after 50 ms otherwise; a subscription
+takes no permit.
+
 ## Several hubs
 
 `SNODRA_SERVER_ADDRESS` takes a comma-separated list of `host:port` targets (a `static://` prefix optional), or one
-`dns:///name:port` that is resolved again every 30 s. A `dns:///` target is exclusive: it cannot be mixed with fixed
-targets.
+`dns:///name:port` that is resolved again every 30 s, to its IPv4 addresses when it has any, else its IPv6 ones,
+without repeats. A `dns:///` target is exclusive: it cannot be mixed with fixed targets.
 
 The app opens one `Hub.Connect` stream per hub, all with the identical `Register` except `Register.initial_permits`,
 and knows each hub by its `RegisterAck.hub_id`, or its target as `host:port` for an empty id. A target that answers an
 id another target keeps is closed and parked, out of the routing, the permit split and the status, and connected
-again as soon as no kept target owns that id.
+again as soon as no kept target owns that id: the owner's address leaves a `dns:///` answer, or the owner acknowledges
+another id (even when that makes the owner a parked duplicate itself). A parked address that itself leaves the DNS
+answer is dropped instead. An address that leaves a `dns:///` answer leaves the routing at once, gets the empty
+`Register` and is closed after its acknowledgement; calls already written to it fail `OUTCOME_UNKNOWN` rather than
+being awaited (`SPEC-GAPS.md`, SG-15).
 
 Routing follows the protocol's "Several hubs": an unkeyed request goes round-robin over the acknowledged hubs, a
 reconnecting hub skipped, and a request with a `routingKey` goes to the live hub with the highest
-`fmix64(fnv1a64(hub_id ++ 0x00 ++ key))`, compared as an unsigned 64-bit number, equal scores to the smaller hub id
-as bytes. The function is part of the protocol, so a key keeps one hub whichever instance sends the request.
+`fmix64(fnv1a64(utf8(hub_id) ++ 0x00 ++ utf8(key)))`, compared as an unsigned 64-bit number, equal scores to the
+smaller hub id as bytes. The function is part of the protocol and the same in every official library, so a key keeps
+one hub whichever instance, in whatever language, sends the request; the shared test vectors are pinned in the
+library's `packages/snodra-messaging/tests/hubs.test.mjs`.
 
 Flow control is split: N counts the hubs that are live or still on their first connect attempt, and every stream
 offers `ceil(maxConcurrentHandlers / N)`. When N shrinks every live stream is topped up to the new share with one
@@ -1012,14 +1133,21 @@ implementation must return quickly and never throw.
 
 `requestDone`'s `outcome` is `ok`, `no_handler`, `timeout`, `handler_disconnected`, `resource_exhausted`,
 `handler_error`, `denied`, `invalid_request`, `cancelled`, `unavailable` or `error`. A call that cannot reach a hub is
-reported too: `no_handler` for a hubless app, `unavailable` for a stopped or not-started one and for a wait that ran
-out. A call answered in-process, a call whose options refuse, and a call its caller cancels report nothing.
+reported too: `no_handler` for a hubless app, `unavailable` for a stopped or not-started one, for a wait that ran
+out and for a hub stream that broke before the answer. A call answered in-process, a call whose options refuse (a
+reserved header, a timeout out of range, an unencodable payload), and a call its caller cancels report nothing. The
+app reports each call once, after it settles, not per hop.
 `eventConsumed` reports a record under its type when the processor handles it, else `other`; `eventHandled` gets one
 sample per stage-1 attempt, whether the handlers ran, failed or found the marker, and one for a record whose payload
 its handler's message cannot hold (the decode attempt that fails, which is not retried). `observeGauges`'
 `processors` holds one entry per started processor — its state, its assigned segments' lag and its sampled letters.
-`handle` gets the type, the kind and the request's valid `traceparent`/`tracestate`; `inject` may set only a valid W3C
-`traceparent` and its `tracestate`, and the library takes back only those.
+`handle` gets the type, the kind and the request's valid `traceparent`/`tracestate`, and runs a stream handler's items
+too; a call answered in-process opens its own handling context, a child of the request being handled. `inject` may
+set only a valid W3C `traceparent` and its `tracestate`, and the library takes back only those.
+
+Level 4 adds optional hooks — `sagaStarted`, `sagaEnded`, `sagaEvent`, `sagaCommandFailure`, `deadlineFired` and
+`externalCall` — the `countsSagas` flag, and the saga fields of the gauges' read (`sagasSampled`, `sagasActive`,
+`sagaDispatchPending`, `deadlinesDue`); an implementation written before 0.4.0 may leave the hooks out.
 
 `NoTelemetry` implements every method as a no-op; subclass it to override only the methods a service needs. The
 OpenTelemetry implementation is the separate package `snodra-messaging-observability`:
@@ -1032,8 +1160,20 @@ const traced = new App(settingsFromEnv(), { telemetry: observability() });
 trace context itself when none is installed; pass `meterProvider`, `tracerProvider` or `propagator` to choose them. It
 records twenty-three instruments on the meter scope `snodra` (the nine level-4 ones since 0.4.0, below) and a server span per handled
 request, named after the message type and parented from its valid `traceparent`. The SDK, its exporters and its
-`AsyncLocalStorageContextManager` are the application's to install before the app is built: the API's own context
-manager is a no-op, so without it a handler's span is not current across its `await`s.
+`AsyncLocalStorageContextManager` (from `@opentelemetry/context-async-hooks`) are the application's to install before
+the app is built, with the SDK's `service.name` set to the Snodra service name: the API's own context manager is a
+no-op, so without it a handler's span is not current across its `await`s and the requests it sends carry no trace
+context. The add-on creates no provider, reads no configuration, opens no socket, installs nothing globally and
+creates no span for the connection itself. The providers are taken as they are when the app is built; a `propagator`
+passed to `observability({...})` wins over the global one, and the global propagator is looked up at the first
+handled or sent request, so one installed after that is not seen, while one replaced later is (the API's facade
+delegates to the current global). Without a propagator the add-on writes the W3C `traceparent`/`tracestate` itself,
+version `00` only, as the core does.
+
+One `Observability` serves one app: the gauges it observes are that app's, and nothing unregisters them when the app
+shuts down; from then on its callback observes the hub-client gauges at zero. A call answered in-process gets its own
+handling span, a child of the request being handled (the other libraries open none), and is recorded as a call
+outcome nowhere.
 
 | Instrument | Type | Attributes |
 |---|---|---|
@@ -1048,7 +1188,7 @@ manager is a no-op, so without it a handler's span is not current across its `aw
 | `snodra.event.handler.duration` | histogram, s | `processor`, `type` |
 | `snodra.outbox.pending` | gauge | — |
 | `snodra.outbox.oldest.age` | gauge, s | — |
-| `snodra.processor.state` | gauge | `processor`, `state` |
+| `snodra.processor.state` | gauge | `processor`, `state` (`starting`, `running`, `paused`, `failing`, `stopped`; each 0 or 1) |
 | `snodra.processor.lag` | gauge | `processor`, `segment` |
 | `snodra.dead.letters` | gauge | `processor` |
 
@@ -1056,11 +1196,16 @@ Every hub-client counter series exists at 0 from the start. The outbox counter a
 relay's first count, and both send outcomes are there at 0 then: a service that never counted its outbox has no
 series, so an uncounted outbox never reads as an empty one. The consumed counter and the handler duration appear with
 the first consumed record. The three processor instruments appear with the first started processor: its state, its
-assigned segments' lag (unknown reads as -1) and its sampled letters (0 outside the `collection` mode).
-Custom telemetry can opt in to saga counts with `countsSagas: true` before startup. The core samples
-`sagasActive` and `sagaDispatchPending` at startup and then every 15 seconds, and `deadlinesDue` reuses the
-scheduler's counts. `sagasSampled` indicates whether a live-and-pending sample has succeeded. Collecting the gauges
-does not query the store.
+assigned segments' lag (one series per segment; the interface reports an unknown lag as -1, and such a segment has no
+series, while a segment this instance stopped holding reports 0 once, then its series ends) and its sampled letters
+(0 outside the `collection` mode).
+Custom telemetry can opt in to saga counts with `countsSagas: true` before startup. With enabled saga registrations
+the core samples `sagasActive` and `sagaDispatchPending` at startup and then 15 seconds after each sample settles;
+every registered saga type is there from the first successful sample, even at zero. `deadlinesDue` reuses the
+scheduler's counts, refreshed each poll, and a name once counted stays at zero when nothing is overdue.
+`sagasSampled` indicates whether a live-and-pending sample has succeeded. Collecting the gauges does not query the
+store. Shutdown waits for a sample in progress, then drops the snapshots, so a stopped app reports
+`sagasSampled: false` and no saga or deadline counts.
 
 Since 0.4.0 the OpenTelemetry add-on exports the level-4 instruments, with the same names and attributes as the other
 libraries:
@@ -1068,15 +1213,20 @@ libraries:
 | Instrument | Kind | Attributes |
 |---|---|---|
 | `snodra.sagas.started`, `snodra.sagas.ended` | counter | `type` |
-| `snodra.saga.events` | counter | `type`, `outcome` |
-| `snodra.saga.command.failures` | counter | `type`, `reason` |
+| `snodra.saga.events` | counter | `type`, `outcome` (`handled`, `no_match`, `conflict`, `parked`) |
+| `snodra.saga.command.failures` | counter | `type`, `reason` (`NO_HANDLER`, `DENIED`, `INVALID`, `FAILED`, `UNKNOWN_OUTCOME`, `EXHAUSTED`) |
 | `snodra.deadlines.fired` | counter | `name` |
-| `snodra.external.calls` | counter | `handler` (the handled message type), `outcome` |
+| `snodra.external.calls` | counter | `handler` (the handled message type), `outcome` (`succeeded`, `replayed`, `failed`, `retryable`, `unknown`) |
 | `snodra.sagas.active` | gauge | `type` |
 | `snodra.saga.dispatch.pending` | gauge | none |
 | `snodra.deadlines.due` | gauge | `name` |
 
-The add-on sets `countsSagas`, so the three gauges appear after the app's first successful saga sample, never before.
+The add-on sets `countsSagas`, so `snodra.sagas.active` and `snodra.saga.dispatch.pending` appear after the app's
+first successful saga sample, never before, and `snodra.deadlines.due` per name from the scheduler's first count. The
+six saga counters exist from their first count: `conflict` once per lost attempt, `parked` once per parked event,
+nothing for a duplicate; `snodra.saga.command.failures` also counts an event a saga handler published that the outbox
+refused (`INVALID`, under the event's type). A saga hook that fails inside the meter is dropped, never thrown into
+the app, and the package starts no timer of its own.
 After shutdown the add-on observes no outbox or saga series; a cumulative metric reader may keep exporting the last
 observed value, so a dashboard should rely on the service's liveness, not on the gauge alone.
 The Kotlin and Python libraries name the `handler` of `snodra.external.calls` after the handler function, not the
@@ -1103,16 +1253,21 @@ specification yet (`SPEC-GAPS.md`, SG-17).
 - **No public in-process hub helper.** The library's own tests use fixtures that are not exported
   ([Testing](/docs/messaging/typescript/testing/)).
 - **Retries cover unary calls only.** A gather, a stream and a subscription are bound to the hub they were written to
-  (`SPEC-GAPS.md`, SG-18).
+  (`SPEC-GAPS.md`, SG-18); widening the policy is left to the next parity phase.
+- **The failover candidates are fixed when a call starts.** A hub that joins later is not added (`SPEC-GAPS.md`,
+  SG-16).
+- **Some `SNODRA_*` names are deferred.** `SNODRA_SERVER_LOAD_FACTOR`, `SNODRA_SERVER_TAGS` and
+  `SNODRA_SERVER_PRIORITIES` are not read yet ([Configuration](/docs/messaging/typescript/configuration/#settings)).
 - **A subscription's pair document cannot be overridden.** A checked-in schema on its initial or update type is
   refused (`SPEC-GAPS.md`, SG-11).
 - **Integers stay in the JavaScript safe range.** A wider integer is refused rather than represented, on the read path
   and in an outbox payload (`SPEC-GAPS.md`, SG-1).
 - **The handler's return is checked at run time, not by the compiler**, and a stream handler's items are `unknown`;
   build them with their definitions. `app.send`'s request is `unknown` at the type level, so the request/reply pairing
-  is not checked.
-- **`app.stream` returns `AsyncIterableIterator`**, so `await using` is refused by the compiler even though the object
-  implements `Symbol.asyncDispose`; use `break`, `return()` or an abort.
+  is not checked; a phantom brand on the value `message()` returns is the improvement planned before v1.
+- **`app.stream` returns `AsyncIterableIterator`, and `app.subscribe` a `Subscription` that extends it**, so
+  `await using` on either is refused by the compiler even though the objects implement `Symbol.asyncDispose`; use
+  `break`, `return()`, `sub.cancel()` or an abort.
 - **A drained `dns:///` address is closed before its in-flight work ends**: calls already written to it fail
   `OUTCOME_UNKNOWN` rather than being awaited (`SPEC-GAPS.md`, SG-15).
 - **No `SNODRA_*` variable configures the shutdown.** `stop()` uses the protocol's own bounds.

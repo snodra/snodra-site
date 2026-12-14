@@ -32,7 +32,9 @@ npm install snodra-messaging-mongo@0.4.0      # MongoDB message store
 ```
 
 It needs Node.js 24 or later. Every package ships JavaScript and declarations under `dist/`, which their `exports`
-map points at, and each add-on's `0.4.0` depends on `snodra-messaging@0.4.0`. Six packages are published:
+map points at, and each add-on's `0.4.0` depends on `snodra-messaging@0.4.0`: the six are released together under one
+version. The core's runtime dependencies are `@grpc/grpc-js` and `@bufbuild/protobuf`; the JWKS fetch uses Node's own
+`fetch` and `node:crypto` verifies RS256. Six packages are published:
 
 | npm name | What it is |
 |---|---|

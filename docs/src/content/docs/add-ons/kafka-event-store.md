@@ -121,7 +121,7 @@ the four its declarations pick, thirteen in all). The full TypeScript settings a
 - **Replay, lag and browse.** The Kotlin and Rust stores declare all four capabilities. The Go, Python and
   TypeScript add-ons declare `replay`, `lag` and `native-dead-letter` and no `browse`, because none of the three
   libraries has an event browser.
-- **Group protocol.** The Go and Python add-ons join the classic group protocol with the `range` assignor, and
+- **Group protocol.** The Go, Python and TypeScript add-ons join the classic group protocol with the `range` assignor, and
   a group's committed offset is the next one to read, so the members of every official library meet
   in one group.
 

@@ -289,7 +289,7 @@ the permit split and the failover are in [Several hubs](/docs/messaging/typescri
 ## Rejections
 
 Every refusal of a `Register` — `ALREADY_EXISTS`, `INVALID_ARGUMENT`, `FAILED_PRECONDITION`, `UNAUTHENTICATED`,
-`PERMISSION_DENIED` — is retried at 80–100 % of the reconnect cap, and the registration attempt stays alive. The
-reason stays readable through `app.rejection()`, and `app.ready()` reports it as `Rejected`, or `ContractRejected` for
+`PERMISSION_DENIED` — is retried at 80–100 % of the reconnect cap, and the registration attempt stays alive. A stream
+closed with one of these codes after its acknowledgement is a refusal too. The reason stays readable through `app.rejection()`, and `app.ready()` reports it as `Rejected`, or `ContractRejected` for
 a schema conflict, while the connection keeps retrying. A stream the hub closes with `UNAUTHENTICATED` retires the
 token it presented, so the next attempt registers with a new one; `PERMISSION_DENIED` keeps it.
