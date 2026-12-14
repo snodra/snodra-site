@@ -717,9 +717,9 @@ It delivers permanent command failures as local `snodra.SagaCommandFailed` notic
 interested ordinary handlers — `app.eventHandler(SagaCommandFailed, handler)` in any processor — and the originating
 live saga's `.commandFailed(...)`. A notice is never published to the event store; when nobody takes it, or its
 delivery runs out of attempts, the relay logs and counts it. A notice retries independently of the failed command.
-Notice attempts use the first half of their reservation, and a transaction checks that deadline again before it
-returns for commit; if an attempt times out while the reservation is still valid, it counts toward the retry limit.
-A delivery a stall carries past the reservation's end is left pending without counting an attempt, for a later poll
+Notice attempts use the first half of their reservation (15 ms at the 30 ms minimum lease), and a transaction checks
+that deadline again before it returns for commit; if an attempt times out while the reservation is still valid, it
+counts toward the retry limit. A delivery a stall carries past the reservation's end is left pending without counting an attempt, for a later poll
 or another relay, so two deliveries may overlap. Committed markers deduplicate effects on redelivery; the store cannot
 fence a bookkeeping write already issued.
 
@@ -817,8 +817,8 @@ Concurrent deliveries of one key on one app are ordered; across instances the st
 effects, and a store conflict can still need a redelivery.
 
 An ingress handler cannot start another delivery of the same key, directly or through another delivery, or stop its
-own app: call `app.stop()` outside the active ingress chain. On cancellation, ingress
-stops waiting for the handler. Tracked operations on the handler's transaction settle before that transaction
+own app: call `app.stop()` outside the active ingress chain. On cancellation, ingress stops waiting for the handler
+and refuses new tracked store work. Tracked operations on the handler's transaction settle before that transaction
 rolls back, and transactions the handler began itself start rolling back at once. Work on other sessions is
 awaited after the delivery's transactions end, before `acceptExternal` settles and before shutdown closes the
 store, so a row lock held between the handler's transaction and an independent one cannot hold shutdown open. This
@@ -864,7 +864,8 @@ record is acknowledged once it was applied, ignored or given up.
 One reader per source runs from `start()` to `stop()`, whatever `SNODRA_CONSUMER_ENABLED` says. A translator or
 handler error retries the record up to `SNODRA_CONSUMER_MAX_ATTEMPTS` times, one second apart, then logs it and skips
 it. The warning names the source and the position and carries the error's message, never the record's payload as
-such, though an error's own message (a JSON `SyntaxError`, say) can quote part of it. An `InvalidRequestError` or
+such, though an error's own message (a JSON `SyntaxError`, say) can quote part of it, as in the Go and Python
+libraries, which log the error without the payload too. An `InvalidRequestError` or
 `MessageStoreInvalidMessageError` skips it at once. An event whose version no interested handler or saga consumes is
 acknowledged without running anything. A record is never dead-lettered. A failed subscription is closed and joined
 again after a backoff of 1 s doubling to 30 s. A reader ended by an error outside the translator and the handlers, or
@@ -1070,8 +1071,8 @@ once by the first `Heartbeat`, at most 10 s for the `RegisterAck`, a heartbeat o
 stream closed when the hub stays silent for three unanswered intervals. A request the hub routes before the
 `RegisterAck` is served at once on the stream it arrived on. A lost stream is dialled again after 500 ms doubling to
 5 s, jittered by ±20 % (at the cap downward only), with a fresh `Register`; a stream that reached its acknowledgement
-starts the wait over at 500 ms, and a registration refusal waits 80–100 % of the cap
-([Rejections](/docs/messaging/typescript/configuration/#rejections)). `UNAVAILABLE` and `DEADLINE_EXCEEDED` are
+starts the wait over at 500 ms, and a registration refusal is retried as
+[Rejections](/docs/messaging/typescript/configuration/#rejections) says. `UNAVAILABLE` and `DEADLINE_EXCEEDED` are
 ordinary closures, not refusals. A finished request gives its permit back on the stream it arrived on, at once while
 the hub holds `min(16, initial_permits / 2)` or fewer, or in a batch of 16 or after 50 ms otherwise; a subscription
 takes no permit.
@@ -1110,7 +1111,7 @@ live hubs get the request in turn, each at most once, and when every live hub de
 answer. The candidates are the hubs that were live when the call started; a hub that joins later is not added
 (`SPEC-GAPS.md`, SG-16). A request already written — a unary call, a gather, a stream or a subscription — stays on its
 hub: a lost stream fails it as `OUTCOME_UNKNOWN` (`LOST_PARTS` for a gap), and no new hop starts after the call's
-deadline. A single-hub address keeps the one-stream routing: no split, no top-up and no move.
+deadline (its timeout, else 5 s). A single-hub address keeps the one-stream routing: no split, no top-up and no move.
 
 ## Telemetry
 
@@ -1268,8 +1269,8 @@ specification yet (`SPEC-GAPS.md`, SG-17).
 - **`app.stream` returns `AsyncIterableIterator`, and `app.subscribe` a `Subscription` that extends it**, so
   `await using` on either is refused by the compiler even though the objects implement `Symbol.asyncDispose`; use
   `break`, `return()`, `sub.cancel()` or an abort.
-- **A drained `dns:///` address is closed before its in-flight work ends**: calls already written to it fail
-  `OUTCOME_UNKNOWN` rather than being awaited (`SPEC-GAPS.md`, SG-15).
+- **A drained `dns:///` address is closed before its in-flight work ends** ([Several hubs](#several-hubs);
+  `SPEC-GAPS.md`, SG-15).
 - **No `SNODRA_*` variable configures the shutdown.** `stop()` uses the protocol's own bounds.
 - **Six packages are published, all at `0.4.0`.** `snodra-messaging`, `snodra-messaging-observability` and the four
   add-ons (`snodra-messaging-kafka`, `snodra-messaging-rabbitmq`, `snodra-messaging-sql`, `snodra-messaging-mongo`)
