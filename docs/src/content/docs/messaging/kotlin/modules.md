@@ -76,6 +76,8 @@ Two GitHub Actions workflows. `.github/workflows/ci.yml` runs on every push and 
 
 `.github/workflows/release.yml` checks the tag, creates the GitHub release, publishes every module to Maven Central
 (signed, with sources and javadoc; a version already there is not uploaded again) and attaches the JARs to the release.
+For the highest tag, a last job then writes the version into the install lines of the repository's READMEs
+(`scripts/readme-versions.sh`) and pushes them to `main` as `docs: install lines at X.Y.Z`, which releases nothing.
 It can also be run by hand to publish an existing tag again; nobody pushes tags.
 
 Consumers resolve the artifacts from Maven Central (`mavenCentral()`), as `com.damoreira.snodra:snodra-messaging` and
