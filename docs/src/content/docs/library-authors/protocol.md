@@ -835,6 +835,12 @@ through its subscription), so a later request with that id is routed normally.
   that already ended is ignored.
 - A point query or a command cannot be cancelled: hub.proto has no `Cancel` for them.
 
+The reasons a sender writes in its `Cancel.reason`, the same in every official library: `collector cancelled` (the
+caller stopped reading a stream), `subscriber cancelled` (the caller closed a subscription), `no part within the local
+guard`, `no initial result within the local guard`, the lost-parts text (`stream <type> lost <n> part(s)`,
+`subscription <type> lost <n> part(s)`), and `collector failed: <error>` or `subscriber failed: <error>` when the
+caller's own code failed.
+
 ### A lost stream
 
 When a stream is lost, a library must cancel the streaming handlers and remove the subscriptions that arrived on it
