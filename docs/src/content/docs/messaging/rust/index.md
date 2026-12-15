@@ -10,8 +10,9 @@ runs idempotent handlers, publishes through an outbox, and runs sagas with deadl
 snodra-messaging = "0.16"
 ```
 
-It needs **Snodra Server 0.8 or later**: the hub's schema catalogue is on by default and refuses a `Register` without
-contracts, which this library declares ([Contracts and versions](/docs/messaging/rust/api/#contracts-and-versions)).
+It needs **Snodra Server 0.8 or later**: the library speaks that release's `hub.proto`, and a 0.7 hub reports a
+dead-letter retry the library answers `Skipped` as a failure. The hub's schema catalogue is on by default and refuses a
+`Register` without contracts, which this library declares ([Contracts and versions](/docs/messaging/rust/api/#contracts-and-versions)).
 The library's own end-to-end tests run against the 0.8.0 image.
 
 ## What it gives you

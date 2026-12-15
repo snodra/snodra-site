@@ -280,8 +280,8 @@ acknowledged a registration, else its address. `App.Ready` fails at once with a 
 that has not acknowledged the registration refuses it. Fix the token or the access rules and the next
 attempt succeeds on its own. A `FAILED_PRECONDITION` says "a changed schema needs a new version": give the changed
 message type a new `MessageVersion` ([Contracts and versions](/docs/messaging/go/api/#contracts-and-versions)). The
-library declares contracts for every handled type, so it needs Snodra Server 0.8 or later; the hub's
-`SNODRA_SERVER_CATALOG=off` is for libraries that declare none, not for this one.
+library declares contracts for every handled type, so the hub's `SNODRA_SERVER_CATALOG=off` is for libraries that
+declare none, not for this one.
 
 ## Verifying forwarded tokens
 

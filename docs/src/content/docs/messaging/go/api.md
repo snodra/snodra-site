@@ -18,7 +18,7 @@ type `R` is any type; `snodra.Empty` answers `{}`, and so does a nil pointer.
 ## Contracts and versions
 
 A message type may have a version, a positive integer that is 1 by default. A hub with the
-[schema catalogue](/docs/server/catalog/) on (the default of Snodra Server 0.8) holds one **contract** per handled type,
+[schema catalogue](/docs/server/catalog/) on (the default since Snodra Server 0.7) holds one **contract** per handled type,
 `(type, payload version, response version)` with the JSON Schema of the request and of the response, and routes a
 request only to an instance that serves exactly the contract the request names. The library builds the contracts when
 the handlers are registered and declares them in every `Register`; the rules are the
@@ -74,7 +74,7 @@ func (PlaceOrder) MessageVersion() uint32 { return 2 }   // optional; a type wit
 
 Two versions of one type are served by instances of the same service (a command or query type is owned by one service),
 as in a rolling deploy: the old instances serve `(1, 1)` and the new ones `(2, 2)`, and each request reaches the ones
-that serve the contract it names. The hub needs to be Snodra Server 0.8 or later.
+that serve the contract it names. Hubs route by contract since Snodra Server 0.7; this library needs 0.8 or later.
 
 ## Handlers
 

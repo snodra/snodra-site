@@ -32,10 +32,11 @@ the rules.
 >
 > This library declares contracts from 0.10.0; use the latest release.
 
-A hub with its [schema catalogue](/docs/server/catalog/) on, which is the default of Snodra Server 0.8, keeps one contract
-for each handled type, routes a request only to an instance that serves exactly the contract it names, and refuses a
-`Register` without contracts. The library declares them in every `Register`, so it needs Snodra Server **0.8 or later**;
-the hub's `SNODRA_SERVER_CATALOG=off` is for libraries that declare none, not for this one. Two versions of one type are
+A hub with its [schema catalogue](/docs/server/catalog/) on, which is the default since Snodra Server 0.7, keeps one
+contract for each handled type, routes a request only to an instance that serves exactly the contract it names, and
+refuses a `Register` without contracts. The library declares them in every `Register`, so the hub's
+`SNODRA_SERVER_CATALOG=off` is for libraries that declare none, not for this one (the library itself needs Snodra
+Server **0.8 or later**, whose `hub.proto` it speaks). Two versions of one type are
 served by instances of one service, as in a rolling deploy: the old instances serve `(1, 1)` and the new ones `(2, 2)`,
 and each request reaches the ones that serve the contract it names. One that names a version nobody serves is answered
 `NO_HANDLER`, and the hub's text, which names the live versions, is the `HubError`'s `detail` and ends its message

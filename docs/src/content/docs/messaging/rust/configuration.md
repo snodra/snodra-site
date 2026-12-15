@@ -85,8 +85,8 @@ the message names). A `Register` whose **instance id is held by a session of ano
 also `PERMISSION_DENIED` (`instance id 0190abcd belongs to another service`); the hub refuses that in
 `permissive` mode too, and the holder keeps its session, so give every instance a unique id (the
 default is a random UUID). Like `ALREADY_EXISTS`, `INVALID_ARGUMENT` and `FAILED_PRECONDITION` (a message contract that is live with another schema: the hub's message names the type and the versions, and a changed schema needs a new version), these are registration
-rejections, not outages. The library declares a contract for every handled type, so it needs Snodra Server 0.8 or
-later: the hub's `SNODRA_SERVER_CATALOG=off` is for libraries that declare none, not for this one. A
+rejections, not outages. The library declares a contract for every handled type, so the hub's
+`SNODRA_SERVER_CATALOG=off` is for libraries that declare none, not for this one. A
 `FAILED_PRECONDITION` says "a changed schema needs a new version": give the changed message type a new `version`
 ([Contracts and versions](/docs/messaging/rust/api/#contracts-and-versions)).
 

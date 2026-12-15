@@ -5,7 +5,7 @@ title: "API"
 ## Contracts and versions
 
 A message type may have a version, a positive integer that is 1 by default. A hub with the
-[schema catalogue](/docs/server/catalog/) on (the default of Snodra Server 0.8) holds one **contract** per handled type,
+[schema catalogue](/docs/server/catalog/) on (the default since Snodra Server 0.7) holds one **contract** per handled type,
 `(type, payload version, response version)` with the JSON Schema of the request and of the response, and routes a
 request only to an instance that serves exactly the contract the request names. The library builds the contracts when
 the handlers are registered and declares them in every `Register`; the rules are the

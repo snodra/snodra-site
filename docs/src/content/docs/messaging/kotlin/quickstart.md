@@ -20,7 +20,8 @@ dependencies {
 }
 ```
 
-The hub is **Snodra Server 0.8.0 or later**: the library declares the contract of every handled type and consumed event to the
+The hub is **Snodra Server 0.8.0 or later**, whose `hub.proto` the library speaks (a 0.7 hub reports a dead-letter
+retry the library answers `Skipped` as a failure). The library declares the contract of every handled type and consumed event to the
 server's [schema catalogue](/docs/server/catalog/), which is on by default, so `SNODRA_SERVER_CATALOG=off` is not needed. A `@MessageType`
 gets `version = 1` unless you say otherwise (`@MessageType("orders.PlaceOrder", version = 2)`); see [Contracts](/docs/messaging/kotlin/api/#contracts).
 

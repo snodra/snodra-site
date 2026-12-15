@@ -278,8 +278,8 @@ answers no token is recorded there too. `await app.ready()` waits for every hub 
 at once with `snodra.RegistrationRejected` when a hub refuses while it waits: its `rejection` is the same hub, code
 and reason. Fix the token or the access rules and the next attempt succeeds on its own. A `FAILED_PRECONDITION` says
 "a changed schema needs a new version": give the changed message type a new `version` in `@message_type`
-([Messages](/docs/messaging/python/api/#messages)). The library declares contracts for every handled type, so it needs
-Snodra Server 0.8 or later; the hub's `SNODRA_SERVER_CATALOG=off` is for libraries that declare none, not for this one.
+([Messages](/docs/messaging/python/api/#messages)). The library declares contracts for every handled type, so the
+hub's `SNODRA_SERVER_CATALOG=off` is for libraries that declare none, not for this one.
 
 ## Verifying forwarded tokens
 

@@ -15,8 +15,9 @@ The library is pre-1.0, so the API may still change between minor versions. The 
 `snodra-messaging-observability` and every add-on package share one version; the six distributions are on
 [PyPI](https://pypi.org/project/snodra-messaging/) and the current one is on the
 [releases page](https://github.com/snodra/snodra-messaging-python/releases). It needs Python 3.12 or later, and
-**Snodra Server 0.8 or later**: its schema catalogue is on by default and refuses a `Register` without contracts,
-which this library declares ([Messages](/docs/messaging/python/api/#messages)).
+**Snodra Server 0.8 or later**: the library speaks that release's `hub.proto`, and a 0.7 hub reports a dead-letter
+retry the library answers `Skipped` as a failure. The hub's schema catalogue is on by default and refuses a `Register`
+without contracts, which this library declares ([Messages](/docs/messaging/python/api/#messages)).
 
 ## What it gives you
 

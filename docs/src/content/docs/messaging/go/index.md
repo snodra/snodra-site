@@ -13,8 +13,9 @@ go get github.com/snodra/snodra-messaging-go@latest
 
 The library is pre-1.0, so the API may still change between minor versions. The six modules (the core, the four
 add-ons and `observability`) share one version, each with its own tag; the current one is on the
-[releases page](https://github.com/snodra/snodra-messaging-go/releases). It needs Go 1.26 or later, and **Snodra Server 0.8 or later**: its schema catalogue is on by
-default and refuses a `Register` without contracts, which this library declares
+[releases page](https://github.com/snodra/snodra-messaging-go/releases). It needs Go 1.26 or later, and **Snodra Server 0.8 or later**: the library speaks that release's
+`hub.proto`, and a 0.7 hub reports a dead-letter retry the library answers `Skipped` as a failure. The hub's schema
+catalogue is on by default and refuses a `Register` without contracts, which this library declares
 ([Contracts and versions](/docs/messaging/go/api/#contracts-and-versions)). The library's own end-to-end test runs
 against the 0.8.0 image.
 
