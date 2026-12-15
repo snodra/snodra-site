@@ -209,7 +209,9 @@ carries no `traceparent`. Sending `tracestate` is optional.
 **Telemetry.** Every official library records the same thing when its telemetry is on (Kotlin through Micrometer and
 Micrometer Tracing, the others through their OpenTelemetry package), and a new library does too:
 
-- the instrumentation scope (the tracer's and the meter's name) is `snodra`;
+- the instrumentation scope (the tracer's and the meter's name) is `snodra`, where the tracer has an instrumentation
+  scope: in Kotlin that is OpenTelemetry (an `OpenTelemetry` bean with Micrometer's OpenTelemetry bridge), and a Micrometer
+  tracer without scopes (Brave, for one) produces the span unscoped;
 - **one server span per handled request**, named after the message type (`orders.PlaceOrder`), a child of the
   request's valid `traceparent` (a root span when it has none); the requests and events the handler sends carry that
   span's context as their `traceparent`;

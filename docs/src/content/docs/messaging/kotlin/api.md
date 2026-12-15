@@ -38,7 +38,12 @@ title: "API"
   only `true` or `false`, a `Double` or `Float` only a number (never `"NaN"`), a timestamp only a string with a zone or
   offset (never epoch seconds), an enum only its name, a `Set` no repeated item, a `ByteArray` only padded standard base64.
   A payload it refuses is `INVALID_REQUEST` (`InvalidMessageException`) for a request and the invalid-record path for an
-  event. Encoding a NaN or an infinity fails with `InvalidMessageException`; nothing is sent.
+  event. Encoding a NaN or an infinity fails with `InvalidMessageException`; nothing is sent. Primitive arrays
+  (`LongArray`, `IntArray`, `DoubleArray`, `BooleanArray`, ...), unsigned integers and a `value class` wrapping a number
+  follow the same rules. **Upgrading from 0.12.0 or earlier:** `@JsonFormat(shape = NUMBER)` on an enum or an `Instant`, or
+  `shape = STRING` on a `Long`, writes what the codec can no longer read back (a saga type whose state uses one fails at
+  startup); and saga state stored with a NaN or an infinite `Double` is refused on read, so that saga's event parks in the
+  saga failures.
 - **Handler errors are one line.** `Error.message` is `<ExceptionSimpleName>: <message>` (the message alone for a
   validation error), each line break written as a space.
 - **Durations in texts.** Error and log texts write a duration as an integer and its largest exact unit (`300ms`, `5s`,
