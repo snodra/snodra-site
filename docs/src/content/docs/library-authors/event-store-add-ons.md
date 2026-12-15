@@ -71,7 +71,8 @@ the contract.
   `FIRST_ASSIGNMENT_WITHIN`): an instance that joined and holds nothing is a member, idle, which the core reports
   running, never starting. The bound is the kit's check of an existing source; the core does not enforce it. On a
   source that does not exist yet, the Kafka add-on joins without asking for the topic and gets its first assignment
-  when the topic appears; the RabbitMQ Streams add-on fails the subscribe ([its wire rules](#rabbitmq-streams-wire-rules)). A segment's events come in
+  when the topic appears; the RabbitMQ Streams add-on fails the subscribe ([its wire rules](#rabbitmq-streams-wire-rules)), and the core
+  subscribes again on its re-subscribe backoff until the source exists. A segment's events come in
   their order, each after the assignment naming the segment and before any revocation of it. Every revocation is
   followed by an assignment, an empty one when the instance holds nothing any more: the core reads a revocation alone
   as a reassignment still in progress. Dropping a pending `next()` loses nothing (the core races it with its shutdown
@@ -124,8 +125,10 @@ subscription, which a reset needs ([RabbitMQ Streams wire rules](#rabbitmq-strea
 
 `browse` says the event store can be read by an event browser. A library whose interfaces have no event browser (the
 Kotlin library today) still declares it for a store an event browser can read; the browser itself is then another
-program (today the Rust-based `snodra-event-browser`, which reads every event store with a Rust add-on). So the Kafka
-and RabbitMQ Streams add-ons of every official library always declare `browse`, with or without a management API.
+program (today the Rust-based `snodra-event-browser`, which reads every event store with a Rust add-on). So every
+add-on declares the Kotlin library's capability set, in every library: the in-memory, Kafka and RabbitMQ Streams
+add-ons always declare `browse`, with or without a management API, whether or not the library has a browser interface
+(a kit without one skips the positive `browse` checks).
 
 **What each official add-on declares**, the same in every library:
 
@@ -133,7 +136,7 @@ and RabbitMQ Streams add-ons of every official library always declare `browse`, 
 |---|---|
 | `memory` | `replay`, `browse`, `lag` |
 | `kafka` | `replay`, `browse`, `lag`, `native-dead-letter` |
-| `rabbitmq-streams` with its management API, metrics collection on | `replay`, `browse`, `lag`, `native-dead-letter` |
+| `rabbitmq-streams` with its management API, metrics collection on | `replay`, `browse`, `lag`, `native-dead-letter` (TypeScript: without `replay` until the client release that carries coders51 #329; listed on the differences page) |
 | `rabbitmq-streams` without a management API, or with its metrics off | `browse`, `lag`, `native-dead-letter` |
 
 The RabbitMQ Streams store is opened once at startup (an asynchronous `open` where the language has one): it asks the

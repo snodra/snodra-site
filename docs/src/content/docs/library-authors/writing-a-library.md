@@ -355,7 +355,9 @@ Every official library uses these values; a new library does too:
 - **A failed subscription** is subscribed again after 1 s, doubling up to 30 s: the wait comes first, then it doubles,
   and it goes back to 1 s after a delivery or after 30 s alive.
 - **A new subscription** waits for its first assignment without asking the event store whether the source exists: a
-  source created later is joined when it appears ([event-store-add-ons.md, The operations](/docs/library-authors/event-store-add-ons/#the-operations)).
+  source created later is joined when it appears on Kafka; on RabbitMQ Streams the subscribe fails (*failed*, the
+  source does not exist) and is retried on the re-subscribe backoff above until the source exists
+  ([event-store-add-ons.md, The operations](/docs/library-authors/event-store-add-ons/#the-operations)).
 
 ### Leases and retentions
 
@@ -432,8 +434,11 @@ the answer to reach it.
   `ControlReply.ok`. The lock stays taken: the reset's finish, or its lease running out, releases it, and the consumer
   resumes then. A library never tells the hub "prepared" while it may still read or acknowledge records of the
   subscription.
-- A library that can cancel the handler (a task runtime) may cancel it, roll its transaction back and leave the record
-  unacknowledged, and then answer `ControlReply.ok`, provided all of it happens within the bound.
+- A library may cancel the handler of the record in hand (a task runtime can) and roll its transaction back, leaving
+  the record unacknowledged. The prepare answers `ControlReply.ok` only when, within the 8 s bound, nothing is still
+  running: the reader has stopped and the record in hand has finished, a cancelled handler included once it has
+  returned. A handler still running at 8 s (one that ignores its cancellation, or a runtime that cannot cancel it)
+  means the prepare refuses with `ControlRefusal.CONTROL_REFUSAL_FAILED` and keeps the lock, as above.
 
 ### Resets
 

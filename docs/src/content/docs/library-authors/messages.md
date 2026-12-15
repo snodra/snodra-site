@@ -83,6 +83,8 @@ Never a truncated value.
 | integer, required | `null` | decoding failure |
 | integer, optional | `null` | absent (the field's empty value) |
 | integer (64-bit) | `9223372036854775808` (above 2^63−1) | decoding failure |
+| integer (64-bit) | `-9223372036854775809` (below −2^63) | decoding failure |
+| integer (64-bit) | `1e20` (whole, but above 2^63−1) | decoding failure |
 | integer (32-bit, where the language has one) | `2147483648` (above 2^31−1) | decoding failure |
 | integer, required | the field is missing | decoding failure |
 | integer, optional | the field is missing | absent (the field's empty value or declared default) |

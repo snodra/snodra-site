@@ -358,7 +358,8 @@ A code the library does not know keeps the hub's message and reads as `ErrorCode
 
 **Durations in texts.** Every error and log text a library writes gives a duration as an integer and a unit with no
 space between them, in the largest unit among `ms`, `s`, `m`, `h` and `d` that holds it exactly: `300ms`, `5s`, `2m`,
-`90s` (not `1.5m`), `1d`. Never a language's own form (`PT0.3S`, `0:00:00.3`). This holds for every text on this page
+`90s` (not `1.5m`), `1d`. Zero is `0ms`; a duration below 1 ms is truncated to whole milliseconds, so it is written
+`0ms` too (`0.4ms` never appears). Never a language's own form (`PT0.3S`, `0:00:00.3`). This holds for every text on this page
 (`no hub connected within 300ms`, `no credit within 10m`) and for the texts a library adds.
 
 ### Never sent or outcome unknown

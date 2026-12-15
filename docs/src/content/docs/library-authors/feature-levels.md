@@ -34,9 +34,12 @@ level-4 rules beyond the runner: `L4-SAGA-DISPATCH` and `L4-COMMAND-FAILED` (`sa
 `L4-ADAPTER-MARKERS` (`idempotent.test.mjs` and `saga-dispatch.test.mjs`), `L4-INGRESS` (`ingress.test.mjs`), `L4-WEBHOOK` (`webhook.test.mjs`),
 `L4-SOURCES` (`external-source.test.mjs`, in the core and the Kafka add-on) and `L4-SAGA-FIXTURE`
 (`saga-fixture.test.mjs`).
-Go, Python and TypeScript have no event browser, so their event-store
-add-ons do not declare `browse`. Their kits check `no_browser_without_capability` instead of the four positive
-`browse` checks.
+Every event-store add-on declares the Kotlin library's capability set, in every library
+([event-store-add-ons.md, Capabilities](/docs/library-authors/event-store-add-ons/#capabilities)): the in-memory, Kafka
+and RabbitMQ Streams add-ons declare `browse` though the Kotlin, Go, Python and TypeScript libraries have no event
+browser of their own (the browser is another program). A kit of a library without a browser interface skips the four
+positive `browse` checks for a store that declares `browse`, as the Kotlin kit does; it runs
+`no_browser_without_capability` only for a store that does not declare it.
 
 Message contracts are part of level 1: a library declares the contract of every type it handles and sends the version
 headers, as [Message contracts](/docs/library-authors/contracts/) specifies. A handler passes the version headers
@@ -65,10 +68,12 @@ check that proves them. The **Proved by** column says what runs a check today:
   kits hold the same checks in camelCase, and the message-store page lists the Kotlin names that differ
   ([Check names in both libraries](/docs/library-authors/message-store-add-ons/#check-names-in-both-libraries)). The
   Go and Python kits list 15 possible event-store ids (the nine level-2 checks and the six possible level-3 ids: both
-  forms of `replay` and of `lag`, `dead_letter_source_receives` and `no_browser_without_capability`) and 28
+  forms of `replay` and of `lag`, `dead_letter_source_receives` and `no_browser_without_capability`, the last for a store
+  without `browse`) and 28
   message-store ids (nine level-2, eight level-3 and eleven level-4). A run uses one form of `replay` and of `lag`,
-  adds `dead_letter_source_receives` when the store declares `native-dead-letter`, and always runs
-  `no_browser_without_capability`. Go's `snodratest.CheckIDs()` and `StoreCheckIDs()` list them; Python's
+  adds `dead_letter_source_receives` when the store declares `native-dead-letter`, and runs
+  `no_browser_without_capability` only for a store that does not declare `browse` (every official add-on declares it:
+  the kit skips the four positive `browse` checks, as the Kotlin kit does). Go's `snodratest.CheckIDs()` and `StoreCheckIDs()` list them; Python's
   `EVENT_STORE_CHECKS`/`EVENT_STORE_L3_CHECKS` and `MESSAGE_STORE_CHECKS`/`MESSAGE_STORE_L3_CHECKS`/
   `MESSAGE_STORE_L4_CHECKS` hold them. The TypeScript event-store kit selects level-2 and level-3 checks by capability
   as in Go and Python. Its message-store kit runs all 28 checks through level 4 (the eleven level-4 ones are in
@@ -134,7 +139,7 @@ check that proves them. The **Proved by** column says what runs a check today:
 
 | Id | Check | Proved by |
 |---|---|---|
-| `L3-EVENT-STORE-KIT` | The event-store add-on passes the kit's capability checks: for each capability it declares `replay_from_earliest_redelivers_history` (`replay`), `lag_counts_unacked` (`lag`), `dead_letter_source_receives` (`native-dead-letter`), `search_finds_by_type_key_and_correlation`, `search_stops_at_bounds`, `tail_streams_new_events`, `browser_never_commits_a_position` (`browse`); for each it does not, `admin_without_replay_is_unsupported`, `lag_unknown_without_capability`, `no_browser_without_capability`. | kit: Go, Python and TypeScript select from nine level-2 and six possible level-3 ids. On TypeScript, Kafka and RabbitMQ Streams each pass the nine plus four: `lag_counts_unacked`, `dead_letter_source_receives`, `no_browser_without_capability`, and either `replay_from_earliest_redelivers_history` (Kafka) or `admin_without_replay_is_unsupported` (RabbitMQ Streams). All three libraries omit the four positive `browse` checks because they have no browser. This is a kit difference: for stores declaring `browse`, Go skips the check and Python reports a note. |
+| `L3-EVENT-STORE-KIT` | The event-store add-on passes the kit's capability checks: for each capability it declares `replay_from_earliest_redelivers_history` (`replay`), `lag_counts_unacked` (`lag`), `dead_letter_source_receives` (`native-dead-letter`), `search_finds_by_type_key_and_correlation`, `search_stops_at_bounds`, `tail_streams_new_events`, `browser_never_commits_a_position` (`browse`); for each it does not, `admin_without_replay_is_unsupported`, `lag_unknown_without_capability`, `no_browser_without_capability`. | kit: Go, Python and TypeScript select from nine level-2 and six possible level-3 ids. Every official add-on declares `browse` ([event-store-add-ons.md, Capabilities](/docs/library-authors/event-store-add-ons/#capabilities)), and the kits of the libraries without a browser interface (Kotlin, Go, Python, TypeScript) skip the four positive `browse` checks for it rather than run `no_browser_without_capability`. On TypeScript, RabbitMQ Streams runs `admin_without_replay_is_unsupported` until its client carries the change it needs (coders51 #329), and Kafka `replay_from_earliest_redelivers_history`. |
 | `L3-STORE-KIT` | The message-store add-on passes the kit's processor checks (17 ids: the nine level-2 checks and these eight; the Kotlin, Rust, Go, Python and TypeScript kits run the same 17): `delete_markers_removes_only_the_range`, `dead_letters_sequence_per_key`, `dead_letter_parked_inside_rolled_back_transaction_is_kept`, `dead_letter_deleted_in_a_transaction_goes_with_it`, `control_lock_is_exclusive_until_lease_expires`, `pause_state_round_trips`, `replay_ranges_round_trip`, `processor_control_write_inside_rolled_back_transaction_is_kept`. | kit |
 | `L3-PROCESSORS` | Handlers run in named processors (`default` and names matching `[a-z0-9][a-z0-9-]{0,47}`), each with its own subscription `<service>.<processor>` and markers `processor:<name>:<eventId>`; one event type in two processors reaches both, and a failure in one does not affect the other. | runner, not checked yet |
 | `L3-STATUS` | Every status tick carries one `ProcessorStatus` per started processor, filled as [protocol.md](/docs/library-authors/protocol/#processor-status) says, with the event store's name and capabilities, and the whole list each time. | runner, not checked yet |
