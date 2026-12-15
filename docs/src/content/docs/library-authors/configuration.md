@@ -172,10 +172,10 @@ Durations are written in milliseconds with a readable form in brackets. *Kotlin 
 | `SNODRA_OUTBOX_ENABLED` | — | boolean | `true` | `outbox.enabled` | — | Runs the outbox relay. |
 | `SNODRA_OUTBOX_POLL_INTERVAL_MS` | `SNODRA_OUTBOX_POLL_INTERVAL` | duration | `200` (200ms) | `outbox.poll-interval` | — | |
 | `SNODRA_OUTBOX_BATCH_SIZE` | — | integer | `100` | `outbox.batch-size` | — | |
-| `SNODRA_OUTBOX_RETENTION_MS` | `SNODRA_OUTBOX_RETENTION` | duration | `604800000` (7d) | `outbox.retention` | — | Read by the message store. |
+| `SNODRA_OUTBOX_RETENTION_MS` | `SNODRA_OUTBOX_RETENTION` | duration | `604800000` (7d) | `outbox.retention` | — | Read by the message store; at most 2147483647s on the MongoDB store. |
 | `SNODRA_OUTBOX_MAX_ATTEMPTS` | — | integer | `10` | `outbox.max-attempts` | — | |
 | `SNODRA_OUTBOX_LEASE_MS` | `SNODRA_OUTBOX_LEASE` | duration | `120000` (2m) | `outbox.lease` | — | Longer than one send (45s). |
-| `SNODRA_IDEMPOTENCY_RETENTION_MS` | `SNODRA_IDEMPOTENCY_RETENTION` | duration | `2592000000` (30d) | `idempotency.retention` | — | Processed-event markers; read by the message store. |
+| `SNODRA_IDEMPOTENCY_RETENTION_MS` | `SNODRA_IDEMPOTENCY_RETENTION` | duration | `2592000000` (30d) | `idempotency.retention` | — | Processed-event markers; read by the message store; at most 2147483647s on the MongoDB store. |
 
 ### Security
 
@@ -192,9 +192,9 @@ Durations are written in milliseconds with a readable form in brackets. *Kotlin 
 |---|---|---|---|---|---|---|
 | `SNODRA_SAGAS_ENABLED` | — | boolean | `true` | `sagas.enabled` | — | |
 | `SNODRA_SAGAS_MAX_ATTEMPTS` | — | integer | `5` | `sagas.max-attempts` | — | At least 1. |
-| `SNODRA_SAGAS_ENDED_RETENTION_MS` | `SNODRA_SAGAS_ENDED_RETENTION` | duration | `2592000000` (30d) | `sagas.ended-retention` | — | Positive; read by the message store. |
-| `SNODRA_SAGAS_DISPATCH_RETENTION_MS` | `SNODRA_SAGAS_DISPATCH_RETENTION` | duration | `604800000` (7d) | `sagas.dispatch-retention` | — | Longer than `SNODRA_SAGAS_RELAY_LEASE_MS`; read by the message store. |
-| `SNODRA_SAGAS_FAILED_RETENTION_MS` | `SNODRA_SAGAS_FAILED_RETENTION` | duration | `2592000000` (30d) | `sagas.failed-retention` | — | Positive; read by the message store. |
+| `SNODRA_SAGAS_ENDED_RETENTION_MS` | `SNODRA_SAGAS_ENDED_RETENTION` | duration | `2592000000` (30d) | `sagas.ended-retention` | — | Positive; read by the message store; at most 2147483647s on the MongoDB store. |
+| `SNODRA_SAGAS_DISPATCH_RETENTION_MS` | `SNODRA_SAGAS_DISPATCH_RETENTION` | duration | `604800000` (7d) | `sagas.dispatch-retention` | — | Longer than `SNODRA_SAGAS_RELAY_LEASE_MS`; read by the message store; at most 2147483647s on the MongoDB store. |
+| `SNODRA_SAGAS_FAILED_RETENTION_MS` | `SNODRA_SAGAS_FAILED_RETENTION` | duration | `2592000000` (30d) | `sagas.failed-retention` | — | Positive; read by the message store; at most 2147483647s on the MongoDB store. |
 | `SNODRA_SAGAS_RELAY_POLL_INTERVAL_MS` | `SNODRA_SAGAS_RELAY_POLL_INTERVAL` | duration | `500` (500ms) | `sagas.relay.poll-interval` | — | Positive. |
 | `SNODRA_SAGAS_RELAY_LEASE_MS` | `SNODRA_SAGAS_RELAY_LEASE` | duration | `30000` (30s) | `sagas.relay.lease` | — | Above 10ms, the heartbeat floor. |
 | `SNODRA_SAGAS_RELAY_MAX_ATTEMPTS` | — | integer | `10` | `sagas.relay.max-attempts` | — | At least 1. |
@@ -203,9 +203,9 @@ Durations are written in milliseconds with a readable form in brackets. *Kotlin 
 | `SNODRA_SAGAS_RELAY_SEND_TIMEOUT_MS` | `SNODRA_SAGAS_RELAY_SEND_TIMEOUT` | duration | `60000` (1m) | `sagas.relay.send-timeout` | — | Positive. |
 | `SNODRA_DEADLINES_POLL_INTERVAL_MS` | `SNODRA_DEADLINES_POLL_INTERVAL` | duration | `1000` (1s) | `deadlines.poll-interval` | — | Positive. |
 | `SNODRA_DEADLINES_LEASE_MS` | `SNODRA_DEADLINES_LEASE` | duration | `30000` (30s) | `deadlines.lease` | — | Positive. |
-| `SNODRA_DEADLINES_RETENTION_MS` | `SNODRA_DEADLINES_RETENTION` | duration | `604800000` (7d) | `deadlines.retention` | — | Positive; read by the message store. |
+| `SNODRA_DEADLINES_RETENTION_MS` | `SNODRA_DEADLINES_RETENTION` | duration | `604800000` (7d) | `deadlines.retention` | — | Positive; read by the message store; at most 2147483647s on the MongoDB store. |
 | `SNODRA_EXTERNAL_CALLS_LEASE_MS` | `SNODRA_EXTERNAL_CALLS_LEASE` | duration | `300000` (5m) | `external.calls.lease` | — | Positive. |
-| `SNODRA_EXTERNAL_CALLS_RETENTION_MS` | `SNODRA_EXTERNAL_CALLS_RETENTION` | duration | `2592000000` (30d) | `external.calls.retention` | — | Longer than `SNODRA_EXTERNAL_CALLS_LEASE_MS`; read by the message store. |
+| `SNODRA_EXTERNAL_CALLS_RETENTION_MS` | `SNODRA_EXTERNAL_CALLS_RETENTION` | duration | `2592000000` (30d) | `external.calls.retention` | — | Longer than `SNODRA_EXTERNAL_CALLS_LEASE_MS`; read by the message store; at most 2147483647s on the MongoDB store. |
 
 The floors every lease must stay above, and the retentions that must be longer than the lease they guard, are part
 of the processing rules ([writing-a-library.md, Leases and retentions](/docs/library-authors/writing-a-library/#leases-and-retentions)); the notes above sum them up.
@@ -268,7 +268,9 @@ variables are the client's SASL settings (`sasl.jaas.config` for the Java client
 ## SQL and MongoDB add-ons
 
 The retentions the stores apply are the core's (`SNODRA_OUTBOX_RETENTION_MS`, `SNODRA_IDEMPOTENCY_RETENTION_MS`, the
-saga, deadline and external-call retentions above), wherever a library reads them.
+saga, deadline and external-call retentions above), wherever a library reads them. On the MongoDB store each of them becomes a TTL index,
+whose `expireAfterSeconds` is a 32-bit integer: a retention above 2^31−1 seconds (2147483647s, about 68 years) fails
+the startup naming the variable.
 
 | Variable | Unit form | Type | Default | Kotlin property | Refused old names | Notes |
 |---|---|---|---|---|---|---|

@@ -370,6 +370,11 @@ A library must tell a caller apart whether a failed request was **never sent** o
   library's own outbound buffer when the stream broke). The handler never saw it: a retry is safe, even for a command.
   The outbound buffer of a stream has no size bound of its own: a request is queued at once, and the call's deadline
   bounds how long it waits there.
+- **After shutdown began**: a call made once the library has begun to shut down (or found still waiting for a hub, or
+  for room in a stream's buffer, when it begins) fails before anything is sent, as never sent, with the message
+  `'<type>' not sent: the app is shutting down`. Every library raises its never-sent error for it (Kotlin
+  `com.damoreira.snodra.messaging.HubUnavailableException`, Python `snodra.NeverSent`), the one it raises for "no hub connected within ...", so a caller
+  tells it apart from an unknown outcome the same way everywhere.
 - **Outcome unknown**: the request was handed to the transport and the stream broke before the answer. It may be on
   the wire, handled or not. Treat it like `ErrorCode.TIMEOUT`.
 

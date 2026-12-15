@@ -546,6 +546,10 @@ retention included ([message-store-add-ons.md](/docs/library-authors/message-sto
 | `saga_dispatch` `failedAt_ttl`, `saga_failures` `lastFailedAt_ttl` | `snodra.messaging.sagas.failed-retention` | `sagas_failed_retention` (`SNODRA_SAGAS_FAILED_RETENTION_MS`) | 30 days |
 | `deadlines` `finishedAt_ttl` | `snodra.messaging.deadlines.retention` | `deadlines_retention` (`SNODRA_DEADLINES_RETENTION_MS`) | 7 days |
 
+Every retention a TTL index takes, in whole seconds rounded down, must be at most 2^31−1 seconds, MongoDB's bound for
+`expireAfterSeconds`; the store refuses a longer one at startup, naming the setting
+([message-store-add-ons.md](/docs/library-authors/message-store-add-ons/#the-schema-at-startup)).
+
 A dead letter's retention is not an index setting: the library computes each letter's `expireAt` from it
 (`snodra.messaging.events.dead-letter.retention`, `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS`, 30 days by default). The
 TTL indexes with `expireAfterSeconds: 0` (`dead_letters_expire`, `until_ttl`) have no setting. MongoDB's TTL monitor

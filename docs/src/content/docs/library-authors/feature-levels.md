@@ -38,8 +38,10 @@ Go, Python and TypeScript have no event browser, so their event-store
 add-ons do not declare `browse`. Their kits check `no_browser_without_capability` instead of the four positive
 `browse` checks.
 
-Message contracts are part of level 1: a library declares the contract of every type it handles, sends the version
-headers and refuses a version it does not serve, as [Message contracts](/docs/library-authors/contracts/) specifies. The
+Message contracts are part of level 1: a library declares the contract of every type it handles and sends the version
+headers, as [Message contracts](/docs/library-authors/contracts/) specifies. A handler passes the version headers
+through and refuses no version itself: keeping a request from an instance that does not serve its version is the
+hub's routing ([Message contracts](/docs/library-authors/protocol/#message-contracts)). The
 checks are `L1-CONTRACTS` and the ones after it in the table below (conformance contract version 2, runner v0.6.0 or
 later), and every official library passes them. Libraries in different languages that serve one type must declare the
 same checked-in schema for it

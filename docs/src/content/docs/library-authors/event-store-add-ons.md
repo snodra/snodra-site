@@ -47,12 +47,12 @@ the contract.
   key; none spreads events as the event store does), the headers (UTF-8 text, one value per name) and the payload (JSON
   bytes, carried as given). Fails with *rejected* when the event store will never take this event (too large, not
   authorized, a destination it cannot have: the relay gives it up at once), or *failed* when another try may succeed.
-  An event with an empty source is *invalid* (`the event has no source`); the relay gives it up at once, as a
-  *rejected* one. A source that does not exist fails with *failed*, naming it.
+  An event with an empty source is *invalid* (`the event has no source`), on every add-on, the in-memory one
+  included; the relay gives it up at once, as a *rejected* one. A source that does not exist fails with *failed*, naming it.
 - **subscribe(name, source)**: joins the subscription `name` (`<service>.<processor>`, the service name or a configured
   prefix) on `source` as one more instance. The subscription returned is the caller's to close; an add-on whose
   subscribe is cancelled after it built one closes it itself. An empty name or source is *invalid* (`a subscription
-  needs a name and a source`), and so is an admin of one.
+  needs a name and a source`), and so is an admin of one, on every add-on, the in-memory one included.
 - **admin(name, source)**: the reset side of a subscription, for a reset run while no instance reads it; *unsupported*
   without `replay`.
 - **compare(a, b)**: the order of two positions of one segment. The core orders positions only through it. A position
@@ -138,7 +138,8 @@ and RabbitMQ Streams add-ons of every official library always declare `browse`, 
 
 The RabbitMQ Streams store is opened once at startup (an asynchronous `open` where the language has one): it asks the
 management API's overview once. When the API does not answer, the open fails and the service does not start; when the
-API answers that it collects no metrics (`disable_stats` true), the store is opened
+API answers that it collects no metrics (`disable_stats` or `disable_metrics_collector` true: every library reads
+both, and either is enough), the store is opened
 without `replay`, and a warning says why (its consumer list would be empty whoever reads, so a reset could not see the
 members).
 

@@ -93,6 +93,28 @@ Never a truncated value.
 
 An encoder writes an integer without a fraction or an exponent (`100`, never `1e2` or `100.0`).
 
+The other field types, by the same rule. *Written* is what every library's encoder writes, the Kotlin library's default
+Jackson output; *read* is what every decoder accepts, Kotlin's acceptance except where JSON or the type's schema
+([contracts.md, The generated schema](/docs/library-authors/contracts/#the-generated-schema)) forbids it. The cells
+marked **Kotlin changes** are where the Kotlin library's default codec accepts or writes something else today and
+moves to the rule.
+
+| Field | Written | Read |
+|---|---|---|
+| timestamp ([contracts.md, Timestamps](/docs/library-authors/contracts/#timestamps-and-other-time-types)) | RFC 3339 in UTC with `Z`, the fraction in groups of three digits: none for a whole second, else 3, 6 or 9 digits (`2026-10-28T14:03:22Z`, `2026-10-28T14:03:22.120Z`, `2026-10-28T14:03:22.000001Z`), as Kotlin writes a `java.time.Instant` | a string with `Z` or a numeric offset (`+02:00`), with 0 to 9 fraction digits; more than 9 digits is a decoding failure |
+| timestamp | — | a date-time without a zone or offset (`2026-10-28T14:03:22`): decoding failure, never read as UTC or local time |
+| timestamp | — | a JSON number (epoch seconds or milliseconds): decoding failure (**Kotlin changes**: Jackson reads a number as epoch seconds) |
+| enum | the constant's name, as the codec writes it (`"RED"`; a constant given another wire name writes that) | that string exactly, letter case included; another string is a decoding failure |
+| enum | — | a JSON number (the constant's index): decoding failure (**Kotlin changes**: Jackson reads `0` as the first constant) |
+| set | a JSON array in the set's own iteration order, without repeats; the order carries no meaning, and a reader never relies on it | an array in any order |
+| set | — | an array with a repeated item: decoding failure, as the schema's `uniqueItems` says (**Kotlin changes**: Jackson drops the repeat) |
+| floating-point number | the JSON number (`1.5`) | a JSON number, an integer one included |
+| floating-point number | NaN, Infinity or -Infinity: an **encoding failure**, nothing is sent (**Kotlin changes**: Jackson writes the strings `"NaN"`, `"Infinity"`) | the bare tokens NaN and Infinity (`{"x":NaN}`): decoding failure (not JSON); the strings `"NaN"`, `"Infinity"`, `"-Infinity"`: decoding failure, a string is never a number (**Kotlin changes**: Jackson reads them) |
+| bytes | a string in standard base64 with padding (`"AQIDBA=="`) | standard base64 with padding; without its padding, the URL-safe alphabet or white space in it: decoding failure |
+| bytes | — | a JSON array of numbers: decoding failure, the schema is a base64 string (**Kotlin changes**: Jackson reads the array) |
+| optional field without a value | `null`, the field written (`"opt":null`), unless the type asks its codec to leave such fields out | `null` and a missing field alike: absent |
+
+
 **64-bit integers in TypeScript.** A JavaScript `number` holds integers exactly only up to 2^53−1. The TypeScript library
 reads and writes the full signed 64-bit range of a field declared 64-bit (an opt-in field type held as a `bigint`), with
 the same bytes on the wire as every other library; a field declared as a plain number refuses an integer beyond
@@ -246,7 +268,9 @@ subscription target), with `Error.request_id` the request's id ([protocol.md, Ha
   A validation error the handler raises (Kotlin `java.lang.IllegalArgumentException` or a constraint violation, the
   "invalid request" error of another library) is the handler's failure too: `ErrorCode.HANDLER_ERROR`, never
   `ErrorCode.INVALID_REQUEST`, which only the library itself answers for a payload it cannot decode.
-- `Error.message`: a short human-readable text, safe to log, never a stack trace. The Kotlin library writes `<ExceptionSimpleName>: <message>`, and for a validation error the
+- `Error.message`: a short human-readable text, safe to log, never a stack trace, on one line: every library writes
+  each line break of it (CR, LF or CRLF) as one space (`L1-HANDLER-ERRORS` checks a message without a line break). The
+  Kotlin library writes `<ExceptionSimpleName>: <message>`, and for a validation error the
   message alone.
 - `Error.details`: optional machine-readable JSON. The Kotlin library puts a JSON array of the violation messages there
   for a validation failure. Two values are reserved by the saga runtime:

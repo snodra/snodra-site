@@ -139,7 +139,9 @@ Every store checks, the MongoDB one included:
   the collection and the index; a TTL that differs from the configured retention (another instance's retention, or
   a retention that changed) fails it too, naming the retention setting, both values and the index.
 
-A retention given with a fraction of a second becomes a TTL index of whole seconds, rounded down. A library runs this
+A retention given with a fraction of a second becomes a TTL index of whole seconds, rounded down. The MongoDB store
+refuses at startup, in every library, a retention above 2^31−1 seconds (about 68 years): MongoDB's
+`expireAfterSeconds` is a 32-bit integer. The error names the retention setting, its value and the bound. A library runs this
 once, at startup; a store created later is the service's to prepare.
 
 ## The conformance kit
