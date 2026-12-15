@@ -25,15 +25,21 @@ package is `snodra-messaging-kafka@0.4.0` on npm, passed to `new App(settings, {
 
 ## Configuration
 
-Kotlin, under `snodra.messaging.kafka.*`:
+Kotlin reads the shared variables ([Configuration](/docs/library-authors/configuration/#kafka-add-on)); the property
+under `snodra.messaging.kafka.` is Kotlin's own form of each:
 
-| Key | Default | Meaning |
-|---|---|---|
-| `bootstrap-servers` | `broker:19092` | Kafka bootstrap servers |
-| `client-properties` | none | Extra producer, consumer and admin properties, for example `client-properties[security.protocol]=SASL_SSL`; never logged |
-| `admin-timeout` | `10s` | The most one admin call, commit or offset read waits |
-| `status-refresh` | `1s` | How often a subscription refreshes the end offsets it counts lag against |
-| `max-poll-records` | `100` | Records one subscription poll takes at most |
+| Variable | Kotlin property | Default | Meaning |
+|---|---|---|---|
+| `SNODRA_KAFKA_BOOTSTRAP_SERVERS` | `bootstrap-servers` | `broker:19092` | Kafka bootstrap servers |
+| `SNODRA_KAFKA_SECURITY_PROTOCOL` | `security-protocol` | the client's | `PLAINTEXT`, `SSL`, `SASL_PLAINTEXT` or `SASL_SSL` |
+| `SNODRA_KAFKA_SASL_MECHANISM` | `sasl.mechanism` | the client's | `PLAIN`, `SCRAM-SHA-256` or `SCRAM-SHA-512` |
+| `SNODRA_KAFKA_SASL_USERNAME` / `_PASSWORD` / `_PASSWORD_FILE` | `sasl.username` / `password` / `password-file` | none | The client's `sasl.jaas.config`; the file wins; never logged |
+| `SNODRA_KAFKA_TLS_CA_FILE` | `tls.ca-file` | the client's | PEM CA certificates of the brokers |
+| `SNODRA_KAFKA_TLS_CLIENT_CERT_FILE` / `_KEY_FILE` | `tls.client-cert-file` / `client-key-file` | none | PEM client certificate and key, both or neither |
+| `SNODRA_KAFKA_ADMIN_TIMEOUT_MS` | `admin-timeout` | `10s` | The most one admin call, commit or offset read waits |
+| `SNODRA_KAFKA_STATUS_REFRESH_MS` | `status-refresh` | `1s` | How often a subscription refreshes the end offsets it counts lag against |
+| `SNODRA_KAFKA_MAX_POLL_RECORDS` | `max-poll-records` | `100` | Records one subscription poll takes at most |
+| — | `client-properties` | none | Any other Java client property, for example `client-properties[client.id]=orders`; never logged. One a security variable covers, set here too, fails the startup naming both |
 
 Choose the store with `snodra.messaging.event-store=kafka` when another event store is on the
 classpath too, or pass it to `snodra.New` with `WithEventStore` in Go. The source topic and the

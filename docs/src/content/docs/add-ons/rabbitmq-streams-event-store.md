@@ -43,24 +43,27 @@ backoff), naming the command above.
 
 ## Configuration
 
-Kotlin, under `snodra.messaging.rabbitmq.*`; the Rust crate reads the same settings as
-`SNODRA_RABBITMQ_*`:
+Kotlin reads the shared variables ([Configuration](/docs/library-authors/configuration/#rabbitmq-streams-add-on)), as the
+Rust crate does; the property under `snodra.messaging.rabbitmq.` is Kotlin's own form of each:
 
-| Key | Default | Meaning |
-|---|---|---|
-| `hosts` | `rabbitmq` | Nodes to try first, `host` or `host:port`, comma-separated |
-| `port` | `5552` (`5551` with TLS) | Port of a host given without one |
-| `virtual-host` | `/` | Virtual host |
-| `username` | `guest` | User |
-| `password` / `password-file` | `guest` | Password, or a file holding it; the file wins and is never logged |
-| `tls` | `false` | TLS to every node, with host name verification |
-| `tls-ca-file` | none | PEM CA certificates; required with TLS |
-| `load-balancer` | `false` | The hosts are a load balancer; keep trying until the needed node answers |
-| `offset-store-messages` | `10000` | Store a position every so many acknowledgements |
-| `offset-store-interval` | `5s` | Or this often, whichever comes first |
-| `confirm-timeout` | `30s` | The longest a publish waits for the broker's confirm |
-| `management.url` | none | The management API; declares `replay` and shows live subscriptions |
-| `management.username` / `password` / `password-file` / `ca-file` | the stream user's | The management API's own login and CA |
+| Variable | Kotlin property | Default | Meaning |
+|---|---|---|---|
+| `SNODRA_RABBITMQ_HOSTS` | `hosts` | `rabbitmq` | Nodes to try first, `host` or `host:port`, comma-separated |
+| `SNODRA_RABBITMQ_PORT` | `port` | `5552` (`5551` with TLS) | Port of a host given without one |
+| `SNODRA_RABBITMQ_VIRTUAL_HOST` | `virtual-host` | `/` | Virtual host |
+| `SNODRA_RABBITMQ_USERNAME` | `username` | `guest` | User |
+| `SNODRA_RABBITMQ_PASSWORD` / `_PASSWORD_FILE` | `password` / `password-file` | `guest` | Password, or a file holding it; the file wins and is never logged |
+| `SNODRA_RABBITMQ_TLS` | `tls` | `false` | TLS to every node, with host name verification |
+| `SNODRA_RABBITMQ_TLS_CA_FILE` | `tls-ca-file` | none | PEM CA certificates; required with TLS |
+| `SNODRA_RABBITMQ_LOAD_BALANCER` | `load-balancer` | `false` | The hosts are a load balancer; keep trying until the needed node answers |
+| `SNODRA_RABBITMQ_OFFSET_STORE_MESSAGES` | `offset-store-messages` | `10000` | Store a position every so many acknowledgements |
+| `SNODRA_RABBITMQ_OFFSET_STORE_INTERVAL_MS` | `offset-store-interval` | `5s` | Or this often, whichever comes first |
+| `SNODRA_RABBITMQ_CONFIRM_TIMEOUT_MS` | `confirm-timeout` | `30s` | The longest a publish waits for the broker's confirm |
+| `SNODRA_RABBITMQ_REQUEST_TIMEOUT_MS` | `request-timeout` | `10s` | The longest one request on a stream connection waits |
+| `SNODRA_RABBITMQ_STATUS_REFRESH_MS` | `status-refresh` | `5s` | How often a subscription reads the end of each active partition |
+| `SNODRA_RABBITMQ_MANAGEMENT_URL` | `management.url` | none | The management API; declares `replay` and shows live subscriptions |
+| `SNODRA_RABBITMQ_MANAGEMENT_USERNAME` / `_PASSWORD` / `_PASSWORD_FILE` / `_CA_FILE` | `management.username` / `password` / `password-file` / `ca-file` | the stream user's | The management API's own login and CA |
+| `SNODRA_RABBITMQ_MANAGEMENT_TIMEOUT_MS` | `management.timeout` | `5s` | The longest one management API request waits |
 
 The Rust crate also reads `SNODRA_RABBITMQ_KNOWN_SUBSCRIPTIONS`: subscription names the browser's lag view always
 lists, even without the management API.

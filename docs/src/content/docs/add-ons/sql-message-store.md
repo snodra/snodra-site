@@ -29,16 +29,17 @@ npm: `sql(sqlConfigFromEnv())` owns its `pg` or `mysql2` pool, and it is passed 
 
 ## Configuration
 
-Kotlin:
+Kotlin reads the shared variables ([Configuration](/docs/library-authors/configuration/#sql-and-mongodb-add-ons)) onto
+its own properties:
 
-| Key | Default | Meaning |
-|---|---|---|
-| `snodra.messaging.store.type` | the only one | `jdbc` chooses this store when another message store is on the classpath |
-| `snodra.messaging.store.init-schema` | `true` | Apply the schema at startup; `false` checks version 1 or later is present |
-| `snodra.messaging.store.jdbc.dialect` | detected | `postgresql` or `mysql`; override only for a compatible database |
-| `snodra.messaging.store.jdbc.notify` | `true` | PostgreSQL: appends wake the relay with `LISTEN`/`NOTIFY`; turn it off behind PgBouncer in transaction mode |
-| `snodra.messaging.store.jdbc.purge-interval` | `1m` | How often retention runs; `0` turns the purge off |
-| `spring.datasource.*` | required | The service's normal Spring Boot connection settings |
+| Variable | Kotlin property | Default | Meaning |
+|---|---|---|---|
+| — | `snodra.messaging.store.type` | the only one | `jdbc` chooses this store when another message store is on the classpath |
+| `SNODRA_STORE_INIT_SCHEMA` | `snodra.messaging.store.init-schema` | `true` | Apply the schema at startup; `false` checks version 1 or later is present |
+| `SNODRA_STORE_SQL_DIALECT` | `snodra.messaging.store.jdbc.dialect` | detected | `postgresql` or `mysql`; override only for a compatible database |
+| `SNODRA_STORE_SQL_NOTIFY` | `snodra.messaging.store.jdbc.notify` | `true` | PostgreSQL: appends wake the relay with `LISTEN`/`NOTIFY`; turn it off behind PgBouncer in transaction mode |
+| `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` | `snodra.messaging.store.jdbc.purge-interval` | `1m` | How often retention runs; `0` turns the purge off |
+| `SNODRA_STORE_SQL_URL` | `spring.datasource.url` | required | The connection; the rest of `spring.datasource.*` is the service's normal Spring Boot settings |
 
 Rust: `SNODRA_STORE_SQL_NOTIFY`, `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` and
 `SNODRA_STORE_INIT_SCHEMA`; the purge keeps what the `SNODRA_*_RETENTION_MS` variables of `Config::from_env` say

@@ -90,9 +90,9 @@ seconds. Docker's default 10-second grace period is enough for the server; a ser
 streams may need more. Use `stop_grace_period`/`terminationGracePeriodSeconds` if its handlers are
 long.
 
-Prefer `_FILE` settings for every secret: `SNODRA_SERVER_DASHBOARD_TOKEN_FILE`,
-`SNODRA_MESSAGING_HUB_TOKEN_FILE`, `SNODRA_MESSAGING_HUB_OAUTH2_CLIENT_SECRET_FILE`,
-`SNODRA_SERVER_OAUTH2_CLIENT_SECRET_FILE`, `SNODRA_RABBITMQ_PASSWORD_FILE`. An environment variable
+Prefer `_FILE` settings for every secret: `SNODRA_SERVER_DASHBOARD_TOKEN_FILE` on the server, and in every
+library `SNODRA_SERVER_TOKEN_FILE`, `SNODRA_SERVER_OAUTH2_CLIENT_SECRET_FILE`, `SNODRA_KAFKA_SASL_PASSWORD_FILE` and
+`SNODRA_RABBITMQ_PASSWORD_FILE`. An environment variable
 shows in `docker inspect` and `/proc`.
 
 ## Read next

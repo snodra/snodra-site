@@ -28,17 +28,19 @@ is passed to `new App(settings, { store })` ([TypeScript events](/docs/messaging
 
 ## Configuration
 
-Kotlin:
+Kotlin reads the shared variables ([Configuration](/docs/library-authors/configuration/#sql-and-mongodb-add-ons)) onto
+its own properties:
 
-| Key | Default | Meaning |
-|---|---|---|
-| `snodra.messaging.store.type` | the only one | `mongo` chooses this store when another message store is on the classpath; naming another makes it step back |
-| `snodra.messaging.store.init-schema` | `true` | Create the indexes at startup; `false` checks they are there |
-| `spring.mongodb.uri` | required | The database, for example `mongodb://mongo:27017/orders?replicaSet=rs0` (Spring Boot 4 key) |
-| `snodra.messaging.outbox.retention` | `7d` | Sent outbox entries are deleted after this |
-| `snodra.messaging.idempotency.retention` | `30d` | Processed-event markers are deleted after this |
-| `snodra.messaging.events.dead-letter.retention` | `30d` | Dead letters are deleted after this |
-| `snodra.messaging.sagas.ended-retention` | `30d` | Ended sagas are deleted after this |
+| Variable | Kotlin property | Default | Meaning |
+|---|---|---|---|
+| — | `snodra.messaging.store.type` | the only one | `mongo` chooses this store when another message store is on the classpath; naming another makes it step back |
+| `SNODRA_STORE_INIT_SCHEMA` | `snodra.messaging.store.init-schema` | `true` | Create the indexes at startup; `false` checks they are there |
+| `SNODRA_STORE_MONGO_URI` | `spring.mongodb.uri` | required | The database, for example `mongodb://mongo:27017/orders?replicaSet=rs0` (Spring Boot 4 key) |
+| `SNODRA_STORE_MONGO_DATABASE` | `spring.mongodb.database` | the URI's | The database, when the URI names none or another |
+| `SNODRA_OUTBOX_RETENTION_MS` | `snodra.messaging.outbox.retention` | `7d` | Sent outbox entries are deleted after this |
+| `SNODRA_IDEMPOTENCY_RETENTION_MS` | `snodra.messaging.idempotency.retention` | `30d` | Processed-event markers are deleted after this |
+| `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS` | `snodra.messaging.events.dead-letter.retention` | `30d` | Dead letters are deleted after this |
+| `SNODRA_SAGAS_ENDED_RETENTION_MS` | `snodra.messaging.sagas.ended-retention` | `30d` | Ended sagas are deleted after this |
 
 The same retentions exist for external calls, deadlines, saga dispatch and failures. They map to TTL
 indexes, so MongoDB's TTL monitor (about every 60 seconds) does the deleting.
