@@ -20,7 +20,7 @@ requests, and the dashboard page, JSON API and gRPC service that show it.
 > A release between the two declares contracts and is accepted by the hub, but has gaps: the earliest ones send no
 > version headers, and a request for a version nobody serves is answered without the hub's list of live versions. Use
 > the latest release of each library. The [event browser](/docs/tools/event-browser/) declares its query contracts from
-> 0.3.4 and the [conformance runner](/docs/tools/conformance-runner/) from v0.5.0 (the current runner is v0.6.1).
+> 0.3.4 and the [conformance runner](/docs/tools/conformance-runner/) from v0.5.0 (the current runner is v0.9.0).
 >
 > A service or tool on an earlier release (a library before the first column, an event browser up to 0.3.3, a runner up to
 > v0.4.x) is refused by a hub with the catalogue on. Upgrade it, or run the hub with `SNODRA_SERVER_CATALOG=off`; see
