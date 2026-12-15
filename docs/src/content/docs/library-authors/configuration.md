@@ -69,7 +69,7 @@ secret: a password, a token, a client secret or a connection string).
   unit: `ms`, `s`, `m`, `h` or `d` (`SNODRA_OUTBOX_POLL_INTERVAL=200ms`, `SNODRA_OUTBOX_RETENTION=7d`). A bare integer
   there is milliseconds. Any other form (`1.5s`, `PT5S`, `5 s`) is refused. The restriction is on the shared names
   only: Kotlin's own Spring properties (`snodra.messaging.outbox.lease` in `application.yaml`, or
-  `SNODRA_MESSAGING_OUTBOX_LEASE`) still accept every format of Spring's `Duration` binding, ISO-8601 `PT5S` included.
+  `SNODRA_MESSAGING_OUTBOX_LEASE`) still accept every format of Spring's `java.time.Duration` binding, ISO-8601 `PT5S` included.
 - **Both forms set → the startup fails naming both variables**, even when they agree
   (`SNODRA_OUTBOX_LEASE_MS=120000` with `SNODRA_OUTBOX_LEASE=2m`).
 - In code, each library keeps its own duration type: Kotlin `java.time.Duration`, Rust `std::time::Duration`, Go
