@@ -193,10 +193,10 @@ Durations are written in milliseconds with a readable form in brackets. *Kotlin 
 | `SNODRA_SAGAS_ENABLED` | — | boolean | `true` | `sagas.enabled` | — | |
 | `SNODRA_SAGAS_MAX_ATTEMPTS` | — | integer | `5` | `sagas.max-attempts` | — | At least 1. |
 | `SNODRA_SAGAS_ENDED_RETENTION_MS` | `SNODRA_SAGAS_ENDED_RETENTION` | duration | `2592000000` (30d) | `sagas.ended-retention` | — | Positive; read by the message store. |
-| `SNODRA_SAGAS_DISPATCH_RETENTION_MS` | `SNODRA_SAGAS_DISPATCH_RETENTION` | duration | `604800000` (7d) | `sagas.dispatch-retention` | — | Positive; read by the message store. |
+| `SNODRA_SAGAS_DISPATCH_RETENTION_MS` | `SNODRA_SAGAS_DISPATCH_RETENTION` | duration | `604800000` (7d) | `sagas.dispatch-retention` | — | Longer than `SNODRA_SAGAS_RELAY_LEASE_MS`; read by the message store. |
 | `SNODRA_SAGAS_FAILED_RETENTION_MS` | `SNODRA_SAGAS_FAILED_RETENTION` | duration | `2592000000` (30d) | `sagas.failed-retention` | — | Positive; read by the message store. |
 | `SNODRA_SAGAS_RELAY_POLL_INTERVAL_MS` | `SNODRA_SAGAS_RELAY_POLL_INTERVAL` | duration | `500` (500ms) | `sagas.relay.poll-interval` | — | Positive. |
-| `SNODRA_SAGAS_RELAY_LEASE_MS` | `SNODRA_SAGAS_RELAY_LEASE` | duration | `30000` (30s) | `sagas.relay.lease` | — | Positive. |
+| `SNODRA_SAGAS_RELAY_LEASE_MS` | `SNODRA_SAGAS_RELAY_LEASE` | duration | `30000` (30s) | `sagas.relay.lease` | — | Above 10ms, the heartbeat floor. |
 | `SNODRA_SAGAS_RELAY_MAX_ATTEMPTS` | — | integer | `10` | `sagas.relay.max-attempts` | — | At least 1. |
 | `SNODRA_SAGAS_RELAY_INITIAL_BACKOFF_MS` | `SNODRA_SAGAS_RELAY_INITIAL_BACKOFF` | duration | `1000` (1s) | `sagas.relay.initial-backoff` | — | Not negative; zero is allowed. Grows by the relay's multiplier, fixed at 2 (a multiplier is at least 1). |
 | `SNODRA_SAGAS_RELAY_MAX_BACKOFF_MS` | `SNODRA_SAGAS_RELAY_MAX_BACKOFF` | duration | `300000` (5m) | `sagas.relay.max-backoff` | — | Not negative; zero is allowed. |
@@ -205,10 +205,10 @@ Durations are written in milliseconds with a readable form in brackets. *Kotlin 
 | `SNODRA_DEADLINES_LEASE_MS` | `SNODRA_DEADLINES_LEASE` | duration | `30000` (30s) | `deadlines.lease` | — | Positive. |
 | `SNODRA_DEADLINES_RETENTION_MS` | `SNODRA_DEADLINES_RETENTION` | duration | `604800000` (7d) | `deadlines.retention` | — | Positive; read by the message store. |
 | `SNODRA_EXTERNAL_CALLS_LEASE_MS` | `SNODRA_EXTERNAL_CALLS_LEASE` | duration | `300000` (5m) | `external.calls.lease` | — | Positive. |
-| `SNODRA_EXTERNAL_CALLS_RETENTION_MS` | `SNODRA_EXTERNAL_CALLS_RETENTION` | duration | `2592000000` (30d) | `external.calls.retention` | — | Positive; read by the message store. |
+| `SNODRA_EXTERNAL_CALLS_RETENTION_MS` | `SNODRA_EXTERNAL_CALLS_RETENTION` | duration | `2592000000` (30d) | `external.calls.retention` | — | Longer than `SNODRA_EXTERNAL_CALLS_LEASE_MS`; read by the message store. |
 
 The floors every lease must stay above, and the retentions that must be longer than the lease they guard, are part
-of the processing rules ([writing-a-library.md](/docs/library-authors/writing-a-library/)), not of this table.
+of the processing rules ([writing-a-library.md, Leases and retentions](/docs/library-authors/writing-a-library/#leases-and-retentions)); the notes above sum them up.
 
 ## Kafka add-on
 

@@ -59,6 +59,46 @@ interfaces as JSON bytes, never as a database's own document format.
 The owning service publishes the shape of each type: the `*-api` module of a Kotlin service, the documented contract
 of a Rust one.
 
+### Decoding a field
+
+A library's default codec decodes every payload by one table, so a payload one library refuses no other accepts.
+**Nothing is coerced**: an integer field takes only a JSON number whose value is a whole number (a fraction or an
+exponent is fine when it does not change that, `1.0` and `1e2` are whole), a string field only a JSON string, a
+boolean field only `true` or `false`. A string is never read as a number, a number never as a string. Anything the
+table refuses is a **decoding failure**: a request answered `ErrorCode.INVALID_REQUEST`
+([protocol.md, Handling a request](/docs/library-authors/protocol/#handling-a-request)), an event record that takes the
+consumer's invalid-record path ([writing-a-library.md, Level 2](/docs/library-authors/writing-a-library/#level-2-events)).
+Never a truncated value.
+
+| Field | JSON value | Outcome |
+|---|---|---|
+| integer (64-bit) | `1` | 1 |
+| integer | `1.0` | 1 |
+| integer | `1e2` | 100 |
+| integer | `1.20e1` | 12 |
+| integer | `1.5` | decoding failure (never truncated to 1) |
+| integer | `1.5e0` | decoding failure |
+| integer | `"3"` | decoding failure (never coerced to 3) |
+| integer | `true` | decoding failure |
+| integer, required | `null` | decoding failure |
+| integer, optional | `null` | absent (the field's empty value) |
+| integer (64-bit) | `9223372036854775808` (above 2^63−1) | decoding failure |
+| integer (32-bit, where the language has one) | `2147483648` (above 2^31−1) | decoding failure |
+| integer, required | the field is missing | decoding failure |
+| integer, optional | the field is missing | absent (the field's empty value or declared default) |
+| string | `3` | decoding failure (never coerced to `"3"`) |
+| string | `"3"` | `"3"` |
+| any | a field the type does not declare | ignored |
+| the whole payload | `null` | decoding failure |
+
+An encoder writes an integer without a fraction or an exponent (`100`, never `1e2` or `100.0`).
+
+**64-bit integers in TypeScript.** A JavaScript `number` holds integers exactly only up to 2^53−1. The TypeScript library
+reads and writes the full signed 64-bit range of a field declared 64-bit (an opt-in field type held as a `bigint`), with
+the same bytes on the wire as every other library; a field declared as a plain number refuses an integer beyond
+±(2^53−1) as a decoding failure rather than rounding it. This is a language-specific difference, not a different
+behaviour on the wire.
+
 ## Request headers
 
 `Request.headers` is a map of strings, forwarded by the hub unchanged. hub.proto names the known keys:
@@ -122,6 +162,9 @@ carry it on (`L1-PROPAGATION`):
 - a request or an event sent while a request or an event is being handled carries that message's `correlationId`;
   when the message being handled carries none, its own id stands in: `Request.id` for a request, the event id (header
   `id`) for an event;
+- **a present but empty `correlationId` is no correlation id**, wherever it is read: a handled request's or event's
+  header, the library's own correlation context, a stored record. It is never carried on as an empty text; the rule
+  above applies as if the header were absent;
 - one sent outside any handling gets a new UUID;
 - a saga's commands carry the correlation id of the message that caused them, a deadline's work the one of the message
   that scheduled it; a deadline with an empty correlation id is stored and read as one without, on every store, and its
@@ -137,18 +180,22 @@ message's trace, either the incoming one or one of a child span of it (`L1-PROPA
 forwarded: version `00`, lower-case hex (`00-<32 hex>-<16 hex>-<2 hex>`), neither the trace id nor the parent id all
 zeros; an invalid one is dropped, never passed on, and the message is sent without one. A saga's commands and events
 carry the `traceparent` of the event that caused them. A deadline keeps no headers, so the work a deadline handler sends
-carries no `traceparent`. Sending `tracestate` and creating spans are optional. The reference implementations differ
-above that floor:
+carries no `traceparent`. Sending `tracestate` is optional.
 
-- the Kotlin library, with Micrometer Tracing on the classpath and configured, writes the current trace context through
-  its propagator (`traceparent`, and `tracestate` when the propagator emits it); without it, it forwards the valid
-  `traceparent` of the message being handled, unchanged;
-- the Go library forwards the valid `traceparent` of the message being handled, unchanged, and with the `observability`
-  module installed creates a server span named after the message type;
-- the Python library forwards the valid `traceparent` of the message being handled, unchanged, and with
-  `snodra-messaging-observability` installed creates a server span named after the message type;
-- the Rust library forwards the valid `traceparent` of the message being handled, unchanged, and creates no span of its
-  own.
+**Telemetry.** Every official library records the same thing when its telemetry is on (Kotlin through Micrometer and
+Micrometer Tracing, the others through their OpenTelemetry package), and a new library does too:
+
+- the instrumentation scope (the tracer's and the meter's name) is `snodra`;
+- **one server span per handled request**, named after the message type (`orders.PlaceOrder`), a child of the
+  request's valid `traceparent` (a root span when it has none); the requests and events the handler sends carry that
+  span's context as their `traceparent`;
+- the instruments and their attributes are the shared list of
+  [Monitoring, What the libraries export](/docs/operations/monitoring/#what-the-libraries-export), with these series
+  rules: a gauge a library knows from the start (the saga types' `snodra.sagas.active`, `snodra.saga.dispatch.pending`)
+  exists at 0 from the start, before its first sample; the `handler` attribute of `snodra.external.calls` is the
+  handler's name as the library names it (Kotlin `<class>.<function>`), never the message type.
+
+With its telemetry off, a library still forwards the valid `traceparent` of the message being handled, unchanged.
 
 ## Forwarded identity
 
@@ -178,7 +225,8 @@ The acting user's JWT travels in the
       (`L1-IDENTITY`): no identity, for a handler that requires one, is `ErrorCode.UNAUTHENTICATED`. The handler's
       rule (a role, a given caller) is applied once the payload is decoded, since a rule may read the message: an
       authenticated caller it refuses is `ErrorCode.PERMISSION_DENIED`, and a payload that does not decode is
-      `ErrorCode.INVALID_REQUEST` for any authenticated caller, also one with the wrong role.
+      `ErrorCode.INVALID_REQUEST` for any authenticated caller, also one with the wrong role. A rule grants only when
+      it yields a real boolean true; anything else it yields, and a rule that fails, refuses.
 - **A request answered in-process** ([protocol.md, Requests a service answers itself](/docs/library-authors/protocol/#requests-a-service-answers-itself))
   shows its handler the caller the hub path would carry (the token the library would forward, for example that of the
   request being handled), else an anonymous caller.
@@ -195,8 +243,11 @@ subscription target), with `Error.request_id` the request's id ([protocol.md, Ha
   decode or a request in the wrong mode; `ErrorCode.NO_HANDLER` for a type this instance does not serve. A failure of a
   call the handler made itself is the handler's `ErrorCode.HANDLER_ERROR`, never passed through with its own code
   (`L1-HANDLER-ERRORS`).
-- `Error.message`: a short human-readable text, safe to log, never a stack trace. The Kotlin library writes
-  `<ExceptionSimpleName>: <message>`.
+  A validation error the handler raises (Kotlin `java.lang.IllegalArgumentException` or a constraint violation, the
+  "invalid request" error of another library) is the handler's failure too: `ErrorCode.HANDLER_ERROR`, never
+  `ErrorCode.INVALID_REQUEST`, which only the library itself answers for a payload it cannot decode.
+- `Error.message`: a short human-readable text, safe to log, never a stack trace. The Kotlin library writes `<ExceptionSimpleName>: <message>`, and for a validation error the
+  message alone.
 - `Error.details`: optional machine-readable JSON. The Kotlin library puts a JSON array of the violation messages there
   for a validation failure. Two values are reserved by the saga runtime:
   `{"snodra":"retryable"}` (an adapter asks for a later attempt) and `{"snodra":"unknown-outcome"}` (an adapter cannot

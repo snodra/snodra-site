@@ -47,12 +47,18 @@ the contract.
   key; none spreads events as the event store does), the headers (UTF-8 text, one value per name) and the payload (JSON
   bytes, carried as given). Fails with *rejected* when the event store will never take this event (too large, not
   authorized, a destination it cannot have: the relay gives it up at once), or *failed* when another try may succeed.
+  An event with an empty source is *invalid* (`the event has no source`); the relay gives it up at once, as a
+  *rejected* one. A source that does not exist fails with *failed*, naming it.
 - **subscribe(name, source)**: joins the subscription `name` (`<service>.<processor>`, the service name or a configured
   prefix) on `source` as one more instance. The subscription returned is the caller's to close; an add-on whose
-  subscribe is cancelled after it built one closes it itself.
+  subscribe is cancelled after it built one closes it itself. An empty name or source is *invalid* (`a subscription
+  needs a name and a source`), and so is an admin of one.
 - **admin(name, source)**: the reset side of a subscription, for a reset run while no instance reads it; *unsupported*
   without `replay`.
-- **compare(a, b)**: the order of two positions of one segment. The core orders positions only through it.
+- **compare(a, b)**: the order of two positions of one segment. The core orders positions only through it. A position
+  the add-on cannot read (on Kafka, RabbitMQ Streams and in memory: anything but a decimal number) is *invalid*, never
+  ordered by a fallback; the core takes an *invalid* answer as "order unknown" (a replay range it cannot place is not
+  treated as passed).
 - **browser()**: its event browser, present exactly when it declares `browse`. Only the Rust interface has this
   operation today; see [Capabilities](#capabilities) for what `browse` means in a library without it.
 
@@ -63,15 +69,23 @@ the contract.
   is called, and the core keeps calling it while paused: that keeps the membership alive. A new subscription's first
   event is an assignment, an empty one when it holds no segment, within a bound of its joining (10 s in both libraries,
   `FIRST_ASSIGNMENT_WITHIN`): an instance that joined and holds nothing is a member, idle, which the core reports
-  running, never starting. A segment's events come in
+  running, never starting. The bound is the kit's check of an existing source; the core does not enforce it. On a
+  source that does not exist yet, the Kafka add-on joins without asking for the topic and gets its first assignment
+  when the topic appears; the RabbitMQ Streams add-on fails the subscribe ([its wire rules](#rabbitmq-streams-wire-rules)). A segment's events come in
   their order, each after the assignment naming the segment and before any revocation of it. Every revocation is
   followed by an assignment, an empty one when the instance holds nothing any more: the core reads a revocation alone
   as a reassignment still in progress. Dropping a pending `next()` loses nothing (the core races it with its shutdown
   and its timers). An error ends the subscription: the core closes it and subscribes again after a backoff.
 - **ack(segment, position)**: acknowledges that delivery and every earlier one of the segment; a later subscription of
-  the name resumes after it. It may reach the event store after the call returns; close flushes it.
+  the name resumes after it. It may reach the event store after the call returns; close flushes it. A position at or
+  past the segment's head (one the segment does not have yet) is *invalid* and changes nothing; an ack for a segment
+  this instance no longer holds is dropped.
 - **redeliver(segment, position)**: hands that delivery and the segment's later ones out again without leaving the
-  subscription (what the core does with an event it could not finish).
+  subscription (what the core does with an event it could not finish). **A redelivery only ever moves the position
+  back**: a position before the subscription's next one moves it back there; the next one itself changes nothing; a
+  position ahead of the next one is *invalid* and changes nothing (never a seek forward, which would skip the events in
+  between), and so is one at or past the segment's head; for a segment this instance no longer holds it changes
+  nothing. Every add-on, Kafka included, follows this.
 - **pause() / resume()**: stop and restart delivery without losing the place; a segment assigned while paused is paused
   at once; both idempotent.
 - **segments()**: the assigned segments with their position (the next one delivered), committed position, head and lag,
@@ -109,8 +123,24 @@ declares `replay` only when its management API is configured, because only that 
 subscription, which a reset needs ([RabbitMQ Streams wire rules](#rabbitmq-streams-wire-rules)).
 
 `browse` says the event store can be read by an event browser. A library whose interfaces have no event browser (the
-Kotlin library today) may still declare it for a store an event browser can read; the browser itself is then another
-program (today the Rust-based `snodra-event-browser`, which reads every event store with a Rust add-on).
+Kotlin library today) still declares it for a store an event browser can read; the browser itself is then another
+program (today the Rust-based `snodra-event-browser`, which reads every event store with a Rust add-on). So the Kafka
+and RabbitMQ Streams add-ons of every official library always declare `browse`, with or without a management API.
+
+**What each official add-on declares**, the same in every library:
+
+| Add-on | Declares |
+|---|---|
+| `memory` | `replay`, `browse`, `lag` |
+| `kafka` | `replay`, `browse`, `lag`, `native-dead-letter` |
+| `rabbitmq-streams` with its management API, metrics collection on | `replay`, `browse`, `lag`, `native-dead-letter` |
+| `rabbitmq-streams` without a management API, or with its metrics off | `browse`, `lag`, `native-dead-letter` |
+
+The RabbitMQ Streams store is opened once at startup (an asynchronous `open` where the language has one): it asks the
+management API's overview once. When the API does not answer, the open fails and the service does not start; when the
+API answers that it collects no metrics (`disable_stats` true), the store is opened
+without `replay`, and a warning says why (its consumer list would be empty whoever reads, so a reset could not see the
+members).
 
 The hub and the dashboard offer only what an event store declares, and an instance answers a control action its event
 store cannot do with `ControlRefusal.CONTROL_REFUSAL_UNSUPPORTED` and a reason. Dead letters stay in the message store
@@ -121,6 +151,10 @@ by default (mode `collection`), so they work on every event store. An add-on may
 A **segment** is a unit of the event store's order per key (a Kafka partition, a RabbitMQ partition stream, a segment
 of the in-memory log); a **position** is a record's place in its segment. Both are opaque strings that only the add-on
 reads (a decimal number on every store today: Kafka, RabbitMQ Streams, in-memory).
+
+- A position is at most 2^63−1 (9223372036854775807) on every official add-on. A RabbitMQ Streams offset is an
+  unsigned 64-bit number on the wire, but no add-on accepts one above 2^63−1: every add-on refuses a larger position
+  given to it (an ack, a redelivery, a reset target, a compare) as *invalid*, the same way, and none orders it by text.
 
 - At most 128 bytes each: the hub drops a segment named in more than 128 bytes and reads a longer position as
   unknown. An empty position means unknown or none.
@@ -186,7 +220,11 @@ it is the contract with nothing else in the way.
 
 - Every source is a log of a fixed number of segments (4 by default), named `0` to `n - 1`; an event goes to the
   segment of its key (FNV-1a 64 of the key's UTF-8 bytes, unsigned, modulo the segments), an event without a key to the
-  next segment in turn. A position is the event's index in its segment.
+  next segment in turn, one counter for the whole store starting at segment 0. A position is the event's index in its
+  segment.
+- An event's time is the clock's time at its append, as it is, even when the clock stepped back (no clamp to the
+  segment's last time); a reset to a time takes the first position whose time is at or after it.
+- An ack or a redelivery follows [the operations](#the-operations): a position at or past the head is *invalid*.
 - A subscription name keeps one committed position per segment; the instances of one name in the process share its
   segments, and a segment changes hands only once its holder gave it up, so two never read one segment at once.
 - Capabilities `replay`, `browse` and `lag`; not `native-dead-letter`. Not durable: a startup warning says so.
@@ -228,7 +266,10 @@ the dead-letter mode `event-store`).
 | Segment, position, time | the segment is the partition number in decimal, the position the offset in decimal; an event's time is the record's timestamp |
 | Consumer group | `<prefix>.<processor>` for every processor, `default` included; the prefix is the service name (Kotlin: or `snodra.messaging.events.subscription-prefix`). Offsets are committed by the group, never automatically, and **the committed offset is the next one to read** (the acknowledged offset plus one), as Kafka clients do; a new group starts at the earliest offset |
 | Dead letter | the topic `<source>.dlt`, holding what the core publishes there: the original key, payload and headers plus the `snodra-dlt-*` headers ([messages.md](/docs/library-authors/messages/#event-headers)) |
-| Group protocol | the official add-ons set neither the group protocol nor the partition assignor: each client's default. A Kotlin and a Rust instance form one group on the classic protocol with the assignor `range`, the one both clients' defaults share; a third-party member must offer it too |
+| Group protocol | the classic group protocol with the assignor `range`, which every member must offer. The Kotlin and Rust add-ons get it from their clients' defaults; an add-on whose client defaults to another assignor sets `range` explicitly |
+| Reset apply | every range is validated first, the group must have no member (else *subscribers active*), then all offsets are committed in one call; nothing is rolled back |
+| A group the brokers do not know | has no members and no committed offsets (an add-on whose client fails to describe it treats it so) |
+| A paused subscription | stays a member of its group: the add-on keeps the client's bound on the time between polls from expiring while it is paused (the Java client by polling with paused partitions; a client that cannot, by raising that bound) |
 
 **Confirmed across the two libraries** (Kafka 4.4.0, one broker, 2026-11-15): events published by one library are read
 by the other with identical key, headers, payload and id; the pinned partitions hold for both publishers; a Kotlin and
@@ -248,20 +289,24 @@ library creates no stream: the infrastructure does (`rabbitmq-streams add_super_
 |---|---|
 | Source | a super stream named as the events source (`snodra.events` by default), partitions `<source>-0` to `<source>-(N-1)` with binding keys `0` to `N-1`; a plain stream (the dead-letter source `<source>.dlt`) is one partition |
 | Routing | murmur3 x86_32 of the routing key's UTF-8 bytes, seed 104729, taken **unsigned**, modulo N, over the partitions in the broker's order (the stream clients' hash routing). The routing key is the event key, else the event id. Pinned values for 6 partitions: `order-1` → 0, `order-2` → 2, `customer-123` → 5, `order-7` → 3 (a signed modulo gets it wrong), `""` → 4 |
-| Message | one AMQP 1.0 message per event, published with protocol version 1, **no sub-entry batching and no compression** (the Rust client cannot decode such chunks); exactly one `data` section, the JSON payload; `properties.message-id` the event id (an AMQP string); `properties.content-type` the symbol `application/json`; the message annotation `x-routing-key` (symbol key) holding the event key as a string, absent for an unkeyed event; every header an application property with an AMQP string value |
+| Message | one AMQP 1.0 message per event, published with protocol version 1, **no sub-entry batching and no compression** (the Rust client cannot decode such chunks); exactly one `data` section, the JSON payload; `properties.message-id` the event id (an AMQP string); `properties.content-type` the symbol `application/json`; the message annotation `x-routing-key` (symbol key) holding the event key as a string, absent for an unkeyed event and an empty string for an empty key (an empty key is a key); every header an application property with an AMQP string value, an empty value too (never an AMQP null). A reader reads every AMQP property by its format code, and reads an AMQP null header value as the empty string |
 | Publisher | no producer name (no broker deduplication: the processed-event markers skip a republished event); each event waits for its publish confirm; `access_refused` or a frame over the limit is *rejected* (never retried), anything else *failed* |
 | Segment, position, time | the segment is the partition's suffix after `<source>-` (`3`), `0` for a plain stream; the position is the offset in decimal; an event's time is its chunk's timestamp |
 | Consumer | the name `<service>.<processor>` on **every** partition stream, with the subscribe properties `single-active-consumer=true`, `name=<service>.<processor>`, `super-stream=<source>` (omitted on a plain stream) and `snodra-member=<a random id per subscription instance>`, which lets the management API tell the instances apart |
 | Offset tracking | per partition stream under the consumer name; **the stored value is the next offset to read** (the acknowledged offset plus one), not the "last processed" offset some clients store, which cannot express a reset to offset 0; none stored means the first offset. On activation the consumer answers the broker's consumer update with the stored offset (or the first) and skips the messages of the first chunk below it; on deactivation it stores what was acknowledged, reads it back, then answers. Positions are stored every 10 000 acknowledgements or 5 s, and at close. Never a client's automatic tracking |
-| Reads that decide | offset reads, read-backs and a reset's stores go to each stream's leader |
-| Replay | needs the management API (`GET /api/stream/consumers/{vhost}`, metrics collection on): the members of a subscription are the distinct `snodra-member` values of the consumers of that name on the source's partitions; a reset is refused while there is one, then stores each range's `from` |
+| Reads that decide | offset reads, read-backs and a reset's stores go to each stream's leader; so does every subscription, on the leader's connection (never a replica a client picks) |
+| A stream's first offset and head | read on the leader: first the stream's statistics (the stream protocol's StreamStats command); no first chunk means empty, with no read. Otherwise one read of the first chunk and one of the last, each quiet for at most 1.5 s: both quiet is empty, one quiet and not the other is *failed*. A stream found empty is not read again while its statistics are unchanged |
+| Replay | needs the management API (`GET /api/stream/consumers/{vhost}`, metrics collection on): the members of a subscription are the distinct `snodra-member` values of the consumers of that name on the source's partitions, a consumer without one counting as the member `<connection name>:<subscription id>` and a consumer without a `name` property being no member; a reset is refused while there is a member, then validates every range against the stream's bounds, stores each range's `from`, reads it back (*subscribers active* when it reads otherwise) and rolls nothing back |
+| A source that does not exist | neither a super stream nor a stream of that name: subscribe and publish fail with *failed*, naming it and how to create it |
 | Dead letter | the plain stream `<source>.dlt`, holding what the core publishes there: the original key, payload and headers plus the `snodra-dlt-*` headers |
 | Revocation | a partition that stops being active is a revocation followed by an assignment (possibly empty) |
 | Connection names | `snodra-messaging` for a store, `snodra-event-browser` for a browser |
 
 The official add-ons pin their clients (Rust `rabbitmq-stream-client` `=0.11.0`, Java `com.rabbitmq:stream-client`
-1.13.1) and use each client's low-level client class: the high-level APIs can neither set `snodra-member` nor answer a
-consumer update with a stored offset.
+1.13.1) and use each client's low-level client class, or speak the stream protocol's commands themselves where the
+client exposes none: a high-level producer and consumer API usually can neither set `snodra-member` nor answer a
+consumer update with a stored offset, so an add-on needs a client that exposes the low-level commands, or its own code
+for them.
 
 **Hand-over and node loss**, the same in both libraries: an instance that stops or crashes hands its partitions over
 at once (the broker activates another consumer of the name). Both add-ons subscribe to each partition on its leader's

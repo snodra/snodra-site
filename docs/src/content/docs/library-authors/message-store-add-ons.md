@@ -87,10 +87,60 @@ The operations' guarantees, each proved by a kit check ([The conformance kit](#t
   if the retry commits.
 - **Processor control.** A reset lock is held by one operation until its lease passes; only its holder releases it,
   and an expiry clears it only past the lease. A pause does not touch the lock and the lock does not touch the pause.
+  A renewal matches the processor and the operation id only, not the lease: a holder whose lease lapsed, with nobody
+  else taking the lock meanwhile, still renews it.
+
+### Rules every store follows
+
+What one store does, every store does, the in-memory one included:
+
+- **Outbox append of an existing id** is a conflict, and nothing is appended. An entry's created time is kept to the
+  millisecond.
+- **An empty claim owner** is refused: a claim, a mark or a lease of the outbox, of a saga's dispatch lease, of a
+  deadline or of a failure notice with an empty owner is invalid, before anything is read or written.
+- **Two live writers of one record**: the second is refused at its write with the store's conflict (in a transaction,
+  the transaction can then only roll back), never made to wait for the first to end.
+- **Every transaction ends**: a library commits or rolls back every transaction it begins, on every path. A
+  transaction left open holds what it wrote (an in-memory store keeps its reservations, a database its locks) until it
+  ends; a language without destructors rolls it back in a deferred or finally step.
+- **A transaction of another store** handed to a store (another store object, or another add-on's transaction or
+  session) is refused, as the SQL add-ons refuse a transaction that does not hold their connection: a write that ran
+  outside the caller's transaction would break [the rule](#the-rule). The MongoDB add-on refuses a session or
+  transaction that is not its own the same way. Where a language carries a transaction in a context the store cannot
+  see into, the library's core gives every store one shared marker, so a store sees that a foreign transaction is
+  active and refuses it.
+- **A connection the service binds itself** (Python's `transaction(conn=...)`, Go's WithConn; a language-specific
+  API, absent in Kotlin, where writes join the thread's transaction): the store uses that connection and never begins
+  or commits on it. Its transaction state is the service's.
+- **Ordering opaque positions** in a replay range or a dead letter: decimal positions by value, other text by its
+  bytes, and a decimal position never against a text one ("earlier" holds only within one kind).
+- **Dead-letter expiry is inclusive**: a letter whose `expireAt` is at or before now is gone. Every read of dead
+  letters (head of a key, an earlier letter, parked keys, list, summaries, count, get) excludes such letters by
+  `expireAt`, on every store, the MongoDB one included: a letter past its retention never blocks its key, whenever the
+  database's own expiry (a TTL monitor, a purge) gets to it.
+- **The purge deletes only what still matches.** A purge removes rows in batches; each batch deletes a row only if it
+  still matches the purge's condition at the moment of the delete. A row updated after the batch chose it (an external
+  call settled, a dispatch entry reset) is kept. On PostgreSQL the batched `DELETE ... WHERE key IN (SELECT key ...
+  LIMIT n)` repeats the condition outside the subquery; MySQL's `DELETE ... WHERE condition LIMIT n` has it already.
 
 **Identifiers the stores hold**, the same in every add-on and both libraries: markers `processor:<name>:<eventId>`
 ([stage 1](#stage-1-marker) of a processor), `saga:<sagaType>:<eventId>`, `ingress:<source>:<key>`, `failed:<sagaId>:<seq>`; dead letters
 as above; saga dispatch entries `<sagaId>:<seq>` (also the command's `idempotency-key`).
+
+### The schema at startup
+
+With `SNODRA_STORE_INIT_SCHEMA` on (the default) a store creates its schema; off, it
+checks it and fails the startup naming what differs ([configuration.md](/docs/library-authors/configuration/#events)).
+Every store checks, the MongoDB one included:
+
+- SQL: the schema version (below V1 fails);
+- MongoDB: every index of [mongodb-layout.md](/docs/library-authors/mongodb-layout/), by name, with its keys, its
+  uniqueness, its partial filter and its TTL. A missing index, or one whose options differ, fails the startup naming
+  the collection and the index; a TTL that differs from the configured retention (another instance's retention, or
+  a retention that changed) fails it too, naming the retention setting, both values and the index.
+
+A retention given with a fraction of a second becomes a TTL index of whole seconds, rounded down. A library runs this
+once, at startup; a store created later is the service's to prepare.
 
 ## The conformance kit
 
@@ -175,10 +225,10 @@ database add-ons and passes the kit: read it first.
 
 The MongoDB add-on (both libraries) keeps the libraries' collections (`outbox`, `processed_events`, `dead_letters`,
 `processor_control`, `external_calls`, the saga collections) and needs a replica set for its transactions. **A reader
-must accept the absence of every optional field**: the Rust store leaves out a field it has no value for, except an
-outbox entry's `key`, `sentAt` and `failedAt`, which it writes as `null` where the Kotlin store leaves them out
-([the differences](/docs/library-authors/mongodb-layout/#where-the-two-add-ons-differ-today)), so a third-party store sharing the
-collections reads a missing or `null` optional field as none. The fields the Rust store omits: `sagas` `startKey`, `endedAt`; `saga_dispatch` `routingKey`, `dispatchedAt`,
+must accept the absence of every optional field**: a store leaves out a field it has no value for, an outbox entry's
+`key`, `sentAt` and `failedAt` included (never written as `null`), and a store sharing the collections reads a
+missing or `null` optional field as none (the Rust store still writes those three as `null` today:
+[the differences](/docs/library-authors/mongodb-layout/#where-the-two-add-ons-differ-today)). The fields the Rust store omits: `sagas` `startKey`, `endedAt`; `saga_dispatch` `routingKey`, `dispatchedAt`,
 `nextAttemptAt`, `failedAt`, `failureReason`, `failureMessage`, `noticePending`, `noticeAttempts`, `noticeNextAt`;
 `deadlines` `payload`, `payloadType`, `claimedBy`, `claimedUntil`, `finishedAt`, `correlationId`; `outbox` `owner`,
 `leaseUntil`; `dead_letters` `key`, `eventId`, `eventType`, `payload`, `payloadBinary`, `blockedBy`, `replay` (absent is
@@ -213,7 +263,9 @@ SQL add-on that shares a database with them follows it.
   or later. Applied at startup by default under a database lock; with that off, the startup refuses a database below
   V1. The lock is the same in every library, so instances in different languages never apply the schema at once: on
   PostgreSQL the session advisory lock `pg_try_advisory_lock(6002810473706375245)` (`0x534E44525343484D`, retried
-  until it is taken, at most 60 s), on MySQL the named lock `GET_LOCK('snodra_schema', 60)`. Run with Flyway, the library's files keep a history table of their own (`snodra_schema_history`), apart from the
+  until it is taken, at most 60 s), on MySQL the named lock `GET_LOCK('snodra_schema', 60)`. PostgreSQL applies a
+  version in one transaction; MySQL commits each DDL statement on its own, so there the script is applied statement by
+  statement, each one idempotent, and a run that stopped part way is completed by the next. Run with Flyway, the library's files keep a history table of their own (`snodra_schema_history`), apart from the
   application's migrations.
 - **Hashes**: a value without a bound that must be unique or looked up (a processed-event marker id, an idempotency
   key, a saga failure id, a saga start key, an association, a dead letter's record key) goes through a `CHAR(64)`

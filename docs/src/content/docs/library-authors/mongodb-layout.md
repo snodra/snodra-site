@@ -28,7 +28,8 @@ The page states what the two official add-ons both do: the Kotlin module `snodra
   default). Creating the indexes also creates the collections, before any transaction writes to them: a transaction
   must not be the first write of a collection. Neither add-on changes an index that exists, and MongoDB refuses an
   index under an existing name with other options: give every instance sharing a database the same retentions
-  ([Retentions](#retentions)).
+  ([Retentions](#retentions)). With `init-schema` off the store checks the indexes instead ([Transactions](#transactions),
+  the schema check).
 - **Index keys are ascending** (`1`, an int) everywhere, and every index has the name given in its table. Create
   them under these names: MongoDB refuses a second index with the same keys and the same options under another name.
 
@@ -52,7 +53,8 @@ Types below are the aliases MongoDB's `$type` uses: `string`, `int` (32-bit), `l
 ### Absent, null and extra fields
 
 - **An optional field without a value is absent**, never `null`, except where a table says the field is written
-  as `null` (the `processor_control` document, and three outbox fields in one add-on: see the differences).
+  as `null` (the `processor_control` document). An outbox entry's `key`, `sentAt` and `failedAt` are left out too
+  (the Rust add-on still writes them as `null`: see the differences).
 - **A reader treats `null` and absent the same.** Both add-ons query "no value" as `{field: null}`, which matches
   both, and so must a third add-on.
 - **A reader ignores fields it does not know.** Both add-ons read by field name and ignore the rest, including the
@@ -213,7 +215,7 @@ both libraries' contract tests share:
 | `attempts` | `int` | always | Handler attempts made (`0` for `SEQUENCED` and `INVALID`). |
 | `parkedAt` | `date` | always | When it was parked. |
 | `lastAttemptAt` | `date` | always | The last attempt; `parkedAt` when parked. |
-| `expireAt` | `date` | always | `parkedAt` plus the dead-letter retention: the TTL index removes it then. |
+| `expireAt` | `date` | always | `parkedAt` plus the dead-letter retention: the TTL index removes it then, and every read leaves it out from then (below). |
 | `replay` | `bool` | optional | `true` when parked while its processor replayed the record; written only when true, absent is false. |
 
 | Index | Keys | Options |
@@ -223,6 +225,10 @@ both libraries' contract tests share:
 | `dead_letters_expire` | `expireAt: 1` | TTL, `expireAfterSeconds: 0` (each letter carries its own expiry) |
 
 Every write commits on its own, outside the caller's transaction, except a retry's delete.
+
+**Every read** below (head of a key, an earlier letter, parked keys, list, summaries, count, get) adds `expireAt:
+{$gt: <now>}` to its filter: a letter is gone at its `expireAt` (inclusive), whenever the TTL monitor deletes it
+([message-store-add-ons.md, Rules every store follows](/docs/library-authors/message-store-add-ons/#rules-every-store-follows)).
 
 - **Park**: `insertOne`; a duplicate key error means "already parked", and the first letter stays as it is.
 - **Head of a key**: the first `_id` of `{processor, key, reason: {$ne: "INVALID"}}` sorted `{offset: 1, _id: 1}`.
@@ -520,6 +526,14 @@ commits on its own; the Kotlin add-on lets more of these join a transaction that
 Inside a transaction, a write that conflicts with another transaction fails at once with a write conflict instead of
 waiting: the store reports it as the retryable conflict, with the Kotlin exceptions given under [sagas](#sagas).
 
+A commit whose outcome MongoDB reports as unknown (the UnknownTransactionCommitResult label) is an ordinary failure
+of the transaction, unless the error is also a write conflict (code 112) or labelled TransientTransactionError,
+which is the retryable conflict. A store does not commit again on its own.
+
+**The schema check.** With `init-schema` off, the store checks every index of this page, by name, with its keys,
+uniqueness, partial filter and TTL, and fails the startup naming what differs, a TTL that differs from the configured
+retention included ([message-store-add-ons.md](/docs/library-authors/message-store-add-ons/#the-schema-at-startup)).
+
 ## Retentions
 
 | TTL index | Kotlin property | Rust `snodra_messaging::Config` field | Default |
@@ -543,7 +557,8 @@ What the two official add-ons do not yet do the same, with what each does. None 
 each other's documents today; each is a choice to settle before a third add-on copies one side.
 
 - **Outbox fields without a value.** On append, Rust writes `key: null` for an event without a key, and `sentAt:
-  null` and `failedAt: null`; Kotlin leaves all three out. Every query uses `{field: null}`, which matches both.
+  null` and `failedAt: null`; Kotlin leaves all three out, which is the rule ([Absent, null and extra fields](#absent-null-and-extra-fields)):
+  Rust is to follow it. Every query uses `{field: null}`, which matches both.
 - **Integers in the outbox payload.** Rust stores every JSON integer as a `long` (`{"n":1}` holds a `long`);
   Kotlin, whose conversion is the Java driver's JSON reader, stores an integer that fits in 32 bits as an `int` and a
   larger one as a `long`. Both read either back as the same number.

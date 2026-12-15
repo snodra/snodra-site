@@ -90,6 +90,11 @@ The document describes the pair, not one type, so its title is always `<request 
 `title`). The response version is the version of the initial type. `initial` and `update` describe the value, never
 `null`: a nullable initial or update type is written without its nullability.
 
+A library lets a service override this document as a whole: an [override](#overrides) for the title
+`<request type>.Response` at the response version, holding the pair. An override declared for the initial or the
+update type alone cannot apply (the two are nested in one document) and is a registration error naming the type and
+the whole-document override to write instead; so is an override of the pair given twice.
+
 ## Event contracts
 
 A library declares one `EventContract` for **each event type consumed by any of its processors and sagas**, once per
@@ -332,6 +337,9 @@ Every request a library sends carries both headers, **always explicit**, also fo
   path**, where a handler of the same instance answers without the hub, with the same versions.
 - A saga records both headers with the dispatch when it records the typed command, and the **relay forwards** them
   unchanged when it sends the command later.
+- A handler does not check them: it decodes the request and encodes its reply with its own definitions and passes the
+  headers to the handler unchanged. The hub's routing by version is what keeps a handler from a version it does not
+  serve ([the hub protocol, Message contracts](/docs/library-authors/protocol/#message-contracts)).
 - The two names are **reserved**: a call that sets either through the generic header option, in any letter case
   (`Snodra-Schema-Version` included), is refused before anything is sent, not silently overwritten
   ([messages.md, Request headers](/docs/library-authors/messages/#request-headers)).

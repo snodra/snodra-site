@@ -105,6 +105,12 @@ confirms nothing (`L1-HANDSHAKE-ACK`). The ack carries what the client aligns wi
 | `RegisterAck.default_timeout_ms`, `RegisterAck.max_timeout_ms`, `RegisterAck.type_timeouts_ms` | the request timeout rules ([Timeouts](#timeouts)) |
 | `RegisterAck.context` | always `default` until contexts ship |
 
+**Waiting for the registration.** A library offers its application a wait for the registration (Kotlin
+`awaitRegistered(timeout)`): it ends true once every hub connection has its ack, ends false at its timeout while any
+has not (also when the library has not started, has stopped or has no connection at all: the wait does not fail for
+those, it times out), and fails at once with the refusal when a hub refused the registration (or no access token
+could be had) while waiting.
+
 **Requests may arrive before the ack.** The hub may route requests to a new instance as soon as its `Register` is
 processed, so a `ServerMessage.request` can come before the `RegisterAck`. A library must serve such requests and count
 them against its permits like any other (`L1-EARLY-REQUESTS`).
@@ -121,7 +127,10 @@ them against its permits like any other (`L1-EARLY-REQUESTS`).
 A refusal is a deployment problem, not a crash: a library must keep the service running, keep retrying at its backoff
 cap (no tight loop: after a refused `Register` it waits at least 1 s, and at most its backoff cap of at most 5 s,
 before the next attempt to that hub) and expose the reason (the official libraries log it once per distinct message and keep it as the
-connection's last rejection) (`L1-REJECTION`). These bounds are those of the default backoff: the official libraries
+connection's last rejection) (`L1-REJECTION`). A library keeps two refusals: the connection's last rejection, cleared
+once a stream of that connection is acknowledged, and the application's latest refusal, the last hub refusal of any of
+its connections, never cleared. Only a hub's refusal goes into the application's latest refusal; a failure to get an
+access token does not ([Credentials](#credentials)). These bounds are those of the default backoff: the official libraries
 accept a configured backoff outside them, and then wait 80 to 100 % of its maximum after a refusal. A stream closed
 with one of these codes after its ack (access revoked on a live session, for example) is a refusal too, with one
 exception: the hub's close of a certificate session at the certificate's end, `UNAUTHENTICATED` "certificate expired",
@@ -203,8 +212,17 @@ configuration that combines them):
   with `UNAUTHENTICATED` "credentials expired". A hub that has no JWT issuer configured refuses a JWT with
   `UNAUTHENTICATED`. When no token can be had at all (the token endpoint refuses, fails or cannot be reached), the
   official libraries open no stream, keep the failure as the connection's last rejection (`UNAUTHENTICATED`, naming
-  the access token; it is not a hub's refusal) and try again at the ordinary backoff, not at a refusal's wait; a failed
+  the access token; it is not a hub's refusal, so it never becomes the application's latest refusal, see
+  [Refusals](#connect-and-register)) and try again at the ordinary backoff, not at a refusal's wait; a failed
   renewal while a stream is registered keeps the current token and is tried again after 1 s, doubling up to 30 s.
+  There is no other least wait between two renewals: a renewal is due when the margin above is reached, however short
+  the token's lifetime.
+- **The token endpoint** (RFC 6749 client credentials). One exchange is bounded at 10 s, follows no redirect and
+  refuses an answer over 1 MiB. Only HTTP 200 is a success; any other status is a failure, which carries the
+  endpoint's `error` and `error_description` when the body has them, else the status. The answer must be a JSON object
+  with a non-blank string `access_token`; a `token_type` other than Bearer (any letter case) is refused; `expires_in`
+  must be a positive JSON number (a numeric string is refused): absent, the token lives 60 s (logged once), and a
+  lifetime is never taken longer than 10 years.
 - **A client certificate** (mutual TLS): no field in hub.proto, the certificate comes from the connection. It must carry
   exactly one URI SAN `snodra://service/<name>` naming the service of `Register.service_name`. The hub closes the
   session at the certificate's `notAfter` with `UNAUTHENTICATED` "certificate expired", with no grace, so a library must
@@ -212,8 +230,38 @@ configuration that combines them):
   the normal backoff, not a registration refusal (`L1-MTLS`). A `ClientMessage.credentials` on a certificate session is
   ignored.
 
+**Renewing a client certificate.** The official libraries roll a renewed pair over the same way, and a new library
+does too:
+
+- The files are read at startup (an unreadable or empty file, a key that does not match, a certificate without exactly
+  one `snodra://service/<name>` URI SAN or naming another service, an expired certificate: the startup fails naming the
+  setting) and then checked every 3 s.
+- A changed pair is adopted only when it is valid: the same checks, not expired and already valid (its `notBefore`
+  passed). A pair that is not valid is kept out and logged at error once per distinct problem, so a half-written
+  replacement is adopted once it is complete. A library never presents a pair it knows has expired.
+- A library warns once per certificate when less than a tenth of its lifetime (at most 24 hours) is left and no renewed
+  pair has appeared.
+- Once a valid new pair is adopted, the library waits a random delay in [0, min(30 s, a tenth of the time the current
+  certificate has left)], once per pair, so the replicas of a service do not all leave at once. Then it rolls its hubs
+  over **one at a time**: the hub leaves the routing, its streams end what is in flight (at most 10 s), the stream is
+  closed and a new one opened with the new pair (at most 30 s to its ack), then the next hub. The permit split during a
+  roll is in [Several hubs](#several-hubs).
+
 **TLS.** A hub with TLS on accepts TLS only; plain text to it fails the handshake. A library must offer TLS with a CA
-of the operator's choice and the server name to verify (`L1-TLS`).
+of the operator's choice and the server name to verify (`L1-TLS`). TLS is on or off for every hub address at once,
+from one setting (`SNODRA_SERVER_TLS_ENABLED`, [configuration.md](/docs/library-authors/configuration/#hub-credentials-and-tls));
+nothing in an address turns it on ([Addresses](#addresses)).
+
+**The JWKS that verifies forwarded tokens.** A service with a JWKS ([messages.md, Forwarded identity](/docs/library-authors/messages/#forwarded-identity))
+fetches the issuer's keys the same way in every library:
+
+- one fetch is bounded at 5 s and follows no redirect;
+- the keys are kept once loaded; a token whose `kid` the kept keys do not hold makes the library fetch again, at most
+  once per 30 s (a token arriving sooner is checked against the keys it has, and fails);
+- a first load that fails is tried again on the reconnect backoff: 500 ms, doubling up to 5 s. Until a load succeeds,
+  every token fails verification (`ErrorCode.UNAUTHENTICATED`).
+
+The Kotlin library configures Spring Security's `org.springframework.security.oauth2.jwt.JwtDecoder` to these values.
 
 **Requests the access control refuses.** A request for a type the service's ACL entry does not let it send is answered
 before routing with `Error{PERMISSION_DENIED}`, in every request mode; a request after the service's credential left
@@ -295,6 +343,24 @@ How the hub decides each case (queues, grace periods, reconnects) is in
 [Connection lifecycle, Failure modes](/docs/server/lifecycle/#failure-modes). Nothing is retried by the hub: retries
 are the sender's.
 
+**The texts a caller reads.** For the codes no handler produces, every official library gives its caller the same
+text, whatever the hub's `Error.message` says:
+
+| Code | Text |
+|---|---|
+| `ErrorCode.NO_HANDLER` | `No handler registered for '<type>'`; when the hub's message names the live contracts (`; live: ...`), it follows after `: ` |
+| `ErrorCode.TIMEOUT` | `Timed out waiting for reply to '<type>'` |
+| `ErrorCode.HANDLER_DISCONNECTED` | `Handler for '<type>' disconnected` |
+| `ErrorCode.RESOURCE_EXHAUSTED` | `Handler for '<type>' is busy: <detail>`, the detail being the hub's reason, else `its hub queue or session buffer is full` |
+| `ErrorCode.CANCELLED` | the hub's message, else `cancelled by the hub` |
+
+A code the library does not know keeps the hub's message and reads as `ErrorCode.HANDLER_ERROR`.
+
+**Durations in texts.** Every error and log text a library writes gives a duration as an integer and a unit with no
+space between them, in the largest unit among `ms`, `s`, `m`, `h` and `d` that holds it exactly: `300ms`, `5s`, `2m`,
+`90s` (not `1.5m`), `1d`. Never a language's own form (`PT0.3S`, `0:00:00.3`). This holds for every text on this page
+(`no hub connected within 300ms`, `no credit within 10m`) and for the texts a library adds.
+
 ### Never sent or outcome unknown
 
 A library must tell a caller apart whether a failed request was **never sent** or has an **unknown outcome**
@@ -302,6 +368,8 @@ A library must tell a caller apart whether a failed request was **never sent** o
 
 - **Never sent**: no handshaken stream, or the request was never handed to the transport (it still sat in the
   library's own outbound buffer when the stream broke). The handler never saw it: a retry is safe, even for a command.
+  The outbound buffer of a stream has no size bound of its own: a request is queued at once, and the call's deadline
+  bounds how long it waits there.
 - **Outcome unknown**: the request was handed to the transport and the stream broke before the answer. It may be on
   the wire, handled or not. Treat it like `ErrorCode.TIMEOUT`.
 
@@ -311,11 +379,19 @@ after an unknown outcome, `ErrorCode.TIMEOUT` or `ErrorCode.HANDLER_DISCONNECTED
 those. Each attempt gets a fresh `Request.id`, all attempts share the caller's time budget, and each attempt sends what
 is left of it as `Request.timeout_ms`, never 0 (0 would let the hub apply its default) (`L1-RETRY`). The budget is the
 caller's timeout (or the library's configured default timeout); without one, the hub's per-type override for the type
-(`RegisterAck.type_timeouts_ms`), else `RegisterAck.default_timeout_ms` of a live hub, else 5 s. A retry starts only
+(`RegisterAck.type_timeouts_ms`), else `RegisterAck.default_timeout_ms`, both read from the ack of the first live hub
+(not of the hub the request will go to: the hubs of a deployment are configured alike), else 5 s. A retry starts only
 when at least `max(initial backoff, 250 ms)` of the budget is left after its wait; otherwise the call ends with the
-last error. A streaming query is retried only until its first part, and each attempt sends the caller's chosen idle
-timeout again (the budget only bounds when an attempt may start); a subscription is retried only until its initial
-result, each attempt sending what is left of the budget. Nothing is retried after the first part.
+last error. The policy applies to every call kind, not to unary calls only:
+
+- a command and a point query: every attempt, by the rules above;
+- a scatter-gather: the whole gather is retried, until it returns; a scatter-gather read part by part is retried only
+  until its first part reached the caller;
+- a streaming query: only until its first part, and each attempt sends the caller's chosen idle timeout again (the
+  budget only bounds when an attempt may start);
+- a subscription: only until its initial result, each attempt sending what is left of the budget.
+
+Nothing is retried after a part reached the caller.
 
 ### Handling a request
 
@@ -361,9 +437,19 @@ request's mode and the handler the type has on this instance (`L1-HANDLER-ERRORS
   subscription request always looks for the query handler, and its kind is not read. Any other mode value is served
   as unary.
 - A unary request is answered with one `Reply`, a streaming or subscription request with one `ReplyEnd` and no part.
-- The texts name the type and the mode to use, for example `<type> is a streaming query: send it with ... (mode
-  STREAMING)` and `<type> is not a subscription query handler (it answers mode UNARY)`; a type not served is
-  `no handler for type <type>`.
+- The texts name the type, and the mode to use or the mode the handler really answers, never a fixed one:
+    - a request in the mode of another handler kind: `<type> is a streaming query: send it with <API> (mode
+      STREAMING)`, `<type> is a subscription query: send it with <API> (mode SUBSCRIPTION)`, `<API>` being the
+      library's call for that mode (Kotlin `queryBus.stream`, `queryBus.subscribe`);
+    - a handler that does not answer the request's mode: `<type> is not a streaming query handler (it answers mode
+      <MODE>)` and `<type> is not a subscription query handler (it answers mode <MODE>)`, `<MODE>` being the mode the
+      handler serves: `UNARY` for a command or query handler, `STREAMING` for a streaming handler, `SUBSCRIPTION` for
+      a subscription handler. A library may name its handler before the text (Kotlin: `handler <name> for `);
+    - a type not served: `no handler for type <type>`.
+- A handler's own failure is answered as [messages.md, Handler errors](/docs/library-authors/messages/#handler-errors)
+  says: a validation error the handler raises (Kotlin `java.lang.IllegalArgumentException`, Python `snodra.InvalidRequest` raised by the
+  handler, and their kin) is `ErrorCode.HANDLER_ERROR`, never `ErrorCode.INVALID_REQUEST`, which is only the library's
+  own answer to a payload it cannot decode or a wrong mode.
 
 ### Requests a service answers itself
 
@@ -611,7 +697,9 @@ sender                                   hub                                    
   consumed), send `Cancel` when the caller stops reading, and detect lost parts: the hub drops a part it cannot
   deliver to a full sender buffer in time and counts it anyway, so a gap in `ReplyPart.seq`, or a clean `ReplyEnd`
   whose `ReplyEnd.parts` is more than the parts received, is a loss that fails the stream (the official libraries
-  cancel it and report the lost parts).
+  cancel it and report the lost parts). A loss is reported to the caller as the library's invalid-message error (the
+  one it raises for an answer it cannot use, counted as `invalid_request` in its metrics), never as an error kind of
+  its own, with the text `stream <type> lost <n> part(s)` (`subscription <type> lost <n> part(s)` for a subscription).
 - **Endings** (the sender gets at most one `ReplyEnd`, the handler at most one `Cancel`):
 
 | Situation | Sender sees | Handler sees |
@@ -704,7 +792,9 @@ sender                                   hub                                    
   request is read, before the token check. On the sender side: return the initial result, then the updates, and refill credit
   counting the initial part as consumed (`Flow{max(1, initial / 2)}` after every `max(1, initial / 2)` parts, as for a
   stream, so a window of 1 works), and detect lost parts as for a stream (the hub numbers a subscription's parts 1, 2,
-  3, ... itself).
+  3, ... itself). A clean `ReplyEnd` before the initial result is the library's invalid-message error, with the text
+  `Unexpected answer to subscription query <type>`; a first part whose `ReplyPart.seq` is not 1 is a loss
+  (`subscription <type> lost <n> part(s)`).
 - **Endings** (the sender gets at most one `ReplyEnd`, each target at most one `Cancel`):
 
 | Situation | Sender sees | Targets see |
@@ -763,7 +853,7 @@ A library connected to several hubs must (`L1-HUBS`):
 - open **one stream per hub**, each with its own handshake, heartbeat and reconnect backoff, all with the identical
   `Register`;
 - know each hub by `RegisterAck.hub_id`; for an empty `hub_id` (a real hub always names itself), by its target as
-  `host:port`, with a `static://` prefix (and in the Rust and Go libraries `http://` or `https://`) stripped and a resolved IPv6
+  `host:port`, with a `static://` prefix stripped ([Addresses](#addresses)) and a resolved IPv6
   address written `[ip]:port` without a zone. The first target to
   acknowledge a `hub_id` owns it while it is kept, live or reconnecting; a later target answering the same id is closed
   and parked (its `Register` has already replaced the owner's session, so the owner reconnects once): no stream, out of
@@ -795,9 +885,11 @@ test vectors: ("", "") -> 0xb9034ad37056f5fb, ("hub-1", "order-42") -> 0x5c85550
 It splits its permits (`L1-HUB-PERMITS`):
 
 - N counts the hubs that are live or still on their first connect attempt (a first attempt that fails counts as gone).
-  A stream offers `ceil(max / N)` initial permits, `max` being the instance's local capacity. A hub being rolled over
-  to a renewed client certificate stays counted in N, so its new stream offers `ceil(max / N)` too; the other hubs are
-  topped up only once its old stream has ended.
+  A stream offers `ceil(max / N)` initial permits, `max` being the instance's local capacity, itself counted in N.
+- A hub being rolled over to a renewed client certificate leaves the routing when its roll begins (its senders pick
+  another hub). At that moment, before its old stream has drained, the other live hubs are topped up as when N shrinks
+  (below), the rolled hub not counted. Its new stream counts itself again and offers `ceil(max / N)`, like any stream
+  that opens.
 - When N shrinks (a hub went down, failed its first attempt, was parked as a duplicate or was drained), every live
   stream gets `Permits{count = max(0, ceil(max / N) - offered), grant = ceil(max / N)}`, offered being what that stream
   already offered the hub (its `Register.initial_permits` plus earlier top-ups). The grant raises the hub's cap on the
@@ -811,7 +903,8 @@ sent. A unary request a hub answers with `ErrorCode.NO_HANDLER` was never delive
 turn, each at most once: a keyed request in descending rendezvous score, an unkeyed one in round-robin order (see the
 note below). When every live hub declined, the last `ErrorCode.NO_HANDLER` is the answer, at once, also after the
 deadline. A scatter-gather, a stream or a subscription moves like a unary request while it is not written; once
-written, it is bound to the hub it was sent through. Every call kind (unary, scatter-gather, stream, subscription)
+written, it is bound to the hub it was sent through, and an `ErrorCode.NO_HANDLER` from that hub is its answer: only a
+unary request walks the other hubs after one. Every call kind (unary, scatter-gather, stream, subscription)
 follows the rules below.
 
 - **Every hop carries the full timeout.** A moved request is sent as it was built, with the caller's
@@ -826,22 +919,36 @@ follows the rules below.
 - **A hub is tried once per call.** A hub that did not take the request (it declined with `ErrorCode.NO_HANDLER`, the
   write to it failed, or the request was lost in its buffer) is not tried again in the same call. Only when no live
   hub is left to try, none declined and the live hubs then change (a hub reconnected) does the call start over with
-  the live hubs, within its deadline.
+  the live hubs, within its deadline. The candidates of each hop are the hubs live at that hop, read again every
+  time, never a list taken when the call began: a hub that came up during the call is a candidate, one that went down
+  is not.
 - **At most 8 moves.** Only a request lost while it sat in a stream's buffer counts as a move; a hub that was not live
   when chosen, a stream that closed before the request could be queued and an `ErrorCode.NO_HANDLER` answer do not.
   The ninth such loss fails the call as never sent (`'<type>' not written: 9 hub streams lost before it was`).
 
-**The order among the untried hubs is not fixed.** For a keyed request it is the rendezvous order. For an unkeyed
-request the protocol does not fix which untried hub comes next, and with three or more hubs the official libraries
-differ: the Kotlin and Python libraries take the untried live hubs as a list and pick `list[counter % size]`, each with
-its own shared round-robin counter; the Go and Rust libraries take a new round-robin turn over all live hubs, rotate
-the hubs from that turn and pick the first one not tried. A caller must not rely on which hub comes next.
+**The order among the untried hubs.** For a keyed request it is the rendezvous order. For an unkeyed request every
+library takes the untried live hubs as a list, in its order of the live hubs, and picks `list[counter % size]`, the
+counter being the library's one round-robin counter for unkeyed requests, advanced by one at every pick. A caller still
+must not rely on which hub comes next.
 
-**Addresses.** The official libraries take a list (`static://hub:7000,hub-2:7000`) or one `dns:///name:port`
-re-resolved every 30 s. A DNS answer is reduced to its IPv4 addresses when it has any, else its IPv6 ones, without
-repeats: a dual-stack name lists every hub under both families, and two streams of one instance id to one hub replace
-each other. An address that leaves the DNS answer leaves the routing at once, gets a `Register` with no types, and is
-closed once nothing of the instance is in flight on it.
+### Addresses
+
+A library takes its hubs from one setting (`SNODRA_SERVER_ADDRESS`,
+[configuration.md](/docs/library-authors/configuration/#service-and-hub)) in exactly these forms:
+
+- a comma list of `host:port` entries, optionally prefixed `static://` (`static://hub:7000,hub-2:7000`); blank entries
+  and repeats are dropped;
+- one `dns:///name:port`, re-resolved every 30 s; the port is 1 to 65535.
+
+Anything else fails the startup naming the setting: another scheme (`http://`, `https://`, `grpc://`), a `dns:///`
+in a list or with a second name. A library never strips or interprets a scheme of its own, and an address never turns
+TLS on or off: TLS comes only from `SNODRA_SERVER_TLS_ENABLED`, for every hub at once ([Credentials](#credentials)).
+
+A DNS answer is reduced to its IPv4 addresses when it has any, else its IPv6 ones, without repeats: a dual-stack name
+lists every hub under both families, and two streams of one instance id to one hub replace each other. An address that
+leaves the DNS answer leaves the routing at once and gets a `Register` with no types; its stream is closed once nothing
+of the instance is in flight on it (no request pending, no handler running), or after one DNS refresh interval (30 s),
+whichever comes first.
 
 ## Instance status
 
@@ -901,7 +1008,7 @@ one `ClientMessage.control_reply` carrying the same `ControlReply.control_id`, o
 |---|---|---|
 | `ControlRequest.pause` | persists "paused" and stops consuming without leaving the subscription | `ControlReply.ok` |
 | `ControlRequest.resume` | persists "not paused" and consumes again | `ControlReply.ok` |
-| `ControlRequest.reset_prepare` | takes the processor's lock for `ResetPrepare.operation_id` until `ResetPrepare.lease_ms` from now and leaves the subscription; the same operation again renews the lease | `ControlReply.ok` once it left; `ControlRefusal.CONTROL_REFUSAL_LOCKED` when another operation holds the lock; `ControlRefusal.CONTROL_REFUSAL_NOT_PREPARED` for an operation that already ended on it, or a renewal whose lock is gone |
+| `ControlRequest.reset_prepare` | takes the processor's lock for `ResetPrepare.operation_id` until `ResetPrepare.lease_ms` from now and leaves the subscription; the same operation again renews the lease | `ControlReply.ok` once it left, within 8 s; `ControlRefusal.CONTROL_REFUSAL_FAILED`, the lock kept, when it could not leave by then ([writing-a-library.md, Reset prepare](/docs/library-authors/writing-a-library/#reset-prepare-the-bound-and-the-refusal)); `ControlRefusal.CONTROL_REFUSAL_LOCKED` when another operation holds the lock; `ControlRefusal.CONTROL_REFUSAL_NOT_PREPARED` for an operation that already ended on it, or a renewal whose lock is gone |
 | `ControlRequest.reset_execute` | moves the subscription's committed positions to `ResetExecute.target`, sent to one instance that holds `ResetExecute.operation_id` | `ControlReply.reset` |
 | `ControlRequest.reset_finish` | releases the lock of `ResetFinish.operation_id` and consumes again, still paused if it was; `ResetFinish.aborted` is true when the operation was aborted | `ControlReply.ok`, also when nothing is held; `ControlRefusal.CONTROL_REFUSAL_NOT_PREPARED` when another operation is held |
 | `ControlRequest.dead_letter_list` | lists the processor's dead letters, oldest first, without payloads or headers (`DeadLetterList.limit` 1 to 100; the hub clamps) | `ControlReply.dead_letters` |
@@ -981,5 +1088,8 @@ in [Server settings](/docs/server/configuration/server/)):
 | Instance status | every 5 s on every stream, and at once when the acknowledged hubs change |
 | JWT renewal | when a fifth of the token's lifetime is left, at least 5 s and at most half of it |
 | Streaming handler credit wait | 10 min, then `ErrorCode.TIMEOUT` |
+| Reset prepare | waits at most 8 s for the consumer to leave (the hub's control timeout is 10 s), else refuses |
+| Client certificate rollover | files checked every 3 s; a random delay up to min(30 s, a tenth of the time left); one hub at a time, 10 s to drain, 30 s to reconnect |
+| JWKS fetch | 5 s per fetch, no redirect, at most one refetch per 30 s; a failed first load retried at 500 ms doubling to 5 s |
 | Subscriptions served per instance | 1024 |
 | Default stream credit | 64 |

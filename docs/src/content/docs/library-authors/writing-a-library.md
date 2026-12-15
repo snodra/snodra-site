@@ -66,7 +66,8 @@ Each step ends with something to try against a real hub; levels are in [feature-
    codes ([protocol.md, Requests](/docs/library-authors/protocol/#requests)). Two instances of your library can now talk, and so can yours
    and an official one.
 5. **Identity and propagation**: the forwarded `authorization` header, its validation before the handler, the
-   correlation id and trace context ([messages.md](/docs/library-authors/messages/#request-headers)).
+   correlation id and trace context, and the telemetry: scope `snodra`, one server span per handled request named
+   after the message type, the shared instruments ([messages.md, Trace context](/docs/library-authors/messages/#trace-context)).
 6. **Credentials**: a static token, then a JWT with its refresh, then client certificates and TLS
    ([protocol.md, Credentials](/docs/library-authors/protocol/#credentials)).
 7. **Query modes**: shared types and scatter-gather (nothing new on the handler side), then streaming, then
@@ -337,6 +338,48 @@ What a library adds for events:
 - **Startup**: a service with only command, query and subscription-query handlers needs neither store; anything that
   publishes or handles events without them fails at startup naming the missing add-on (`L2-NO-ADD-ON`).
 
+### The relay and the consumer, in numbers
+
+Every official library uses these values; a new library does too:
+
+- **The outbox relay** claims under a lease (`SNODRA_OUTBOX_LEASE_MS`, 2 min by default). One publish to the event
+  store may take at most 45 s; a batch stops sending once less than one send (45 s) of its lease is left, and the next
+  poll claims again. An entry's sending and failure times, and a claim's lease, come from the application's clock.
+  The claim owner is a random id per relay instance; a store refuses an empty owner ([Leases and retentions](#leases-and-retentions)).
+- **A failing record** is handled up to `SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` times (5 by default, the first
+  included), 1 s apart, then goes to the dead-letter mode's sink (level 3) or is logged and acknowledged (level 2). A
+  record that can never be handled (no `type` header, a payload that is not a JSON object, a payload that does not
+  decode, [messages.md, Decoding a field](/docs/library-authors/messages/#decoding-a-field)) gets one attempt: it is an
+  `INVALID` letter at level 3, and at level 2 it is logged and acknowledged. A record whose saga stage alone failed
+  (its stage 1 committed) is logged and acknowledged, never a letter.
+- **A failed subscription** is subscribed again after 1 s, doubling up to 30 s: the wait comes first, then it doubles,
+  and it goes back to 1 s after a delivery or after 30 s alive.
+- **A new subscription** waits for its first assignment without asking the event store whether the source exists: a
+  source created later is joined when it appears ([event-store-add-ons.md, The operations](/docs/library-authors/event-store-add-ons/#the-operations)).
+
+### Leases and retentions
+
+Every lease a library holds is renewed by a heartbeat, and its renewal must come before the lease runs out; every
+retention that keeps a leased record must outlive the lease. A library refuses at startup, naming the setting, a
+configuration that breaks either:
+
+| Lease | Floor: refused at or below | Why |
+|---|---|---|
+| `SNODRA_OUTBOX_LEASE_MS` | 45 s (one send) | a batch must keep a send's worth of its lease ([above](#the-relay-and-the-consumer-in-numbers)) |
+| `SNODRA_SAGAS_RELAY_LEASE_MS` | 10 ms (the heartbeat floor) | the live send's heartbeat renews the saga's lease every `max(lease / 3, 10 ms)`: a lease at or below 10 ms lapses before its first renewal, and a second relay would send the saga's entry again |
+| `SNODRA_DEADLINES_LEASE_MS` | 0 (must be positive) | a claim is not renewed: a firing that outlives it fires again, at least once |
+| `SNODRA_EXTERNAL_CALLS_LEASE_MS` | 0 (must be positive) | a call that outlives it has an unknown outcome and is settled by the next caller |
+
+| Retention | Must be longer than | Why |
+|---|---|---|
+| `SNODRA_EXTERNAL_CALLS_RETENTION_MS` | `SNODRA_EXTERNAL_CALLS_LEASE_MS` | a record purged while its call still holds it lets a repeat run the external call again |
+| `SNODRA_SAGAS_DISPATCH_RETENTION_MS` | `SNODRA_SAGAS_RELAY_LEASE_MS` | an entry purged while its saga's lease holds it is lost to the relay that holds it |
+
+The floors are the Kotlin library's: the outbox lease is refused unless it is longer than one send; the saga relay
+lease's renewal period is `max(lease / 3, 10 ms)`, so a lease must be above that 10 ms floor; every other lease and
+retention must be positive. Each is refused with an error naming the setting (and, for a pair, both settings) and the value it
+got. The settings are on [configuration.md](/docs/library-authors/configuration/#sagas-deadlines-and-external-calls).
+
 ## Level 3: Processors
 
 What a library adds for processors:
@@ -360,6 +403,43 @@ What a library adds for processors:
   (`log`). Letters are `HANDLER_FAILED`, `SEQUENCED` (an earlier letter of the same key is parked: the record waits
   behind it, so order per key holds) or `INVALID` (no type, a payload that is not a JSON object: discard only). The
   hub lists, retries and discards them through control requests.
+
+### Processor rules at startup
+
+A library refuses to start, with an error that names what is wrong, when:
+
+- **a processor name is not valid**: a processing group's name must match `[a-z0-9][a-z0-9-]{0,47}` and must not be
+  `default`, which is the name of the processor of the handlers without a group. A handler declared in the processor
+  `default` by name is refused like any invalid name: leaving the group out is the only way into `default`;
+- **a reset handler's processor runs nothing**: a reset handler for a processor that has no event handler (and, for
+  `default`, no saga) would never run. The error names the processor;
+- **the message store lacks a port the level needs**: a level-3 service needs the store's processor control and dead
+  letters (the official stores always have both). A store whose processor-control port, or whose dead-letter port in
+  dead-letter mode `collection`, is missing or unsupported fails the startup naming the missing port and the add-on.
+  A library never falls back to running unpaused, or to logging and acknowledging what it should park.
+
+### Reset prepare: the bound and the refusal
+
+A `ControlRequest.reset_prepare` takes the lock, then stops the processor's consumption: the record in hand is
+finished and acknowledged and the instance leaves the subscription. The prepare waits **at most 8 s** for that. The
+hub gives up on a control request after its control timeout, 10 s by default (`SNODRA_SERVER_CONTROL_TIMEOUT` of
+snodra-server; [protocol.md, Processor control](/docs/library-authors/protocol/#processor-control)), so 8 s leaves 2 s for
+the answer to reach it.
+
+- The consumer left within the bound: the answer is `ControlReply.ok`.
+- The reader, or the handler of the record in hand, is still running at the bound: the answer is
+  `ControlRefusal.CONTROL_REFUSAL_FAILED` with the reason (`the subscription did not stop within 8s: ...`), never
+  `ControlReply.ok`. The lock stays taken: the reset's finish, or its lease running out, releases it, and the consumer
+  resumes then. A library never tells the hub "prepared" while it may still read or acknowledge records of the
+  subscription.
+- A library that can cancel the handler (a task runtime) may cancel it, roll its transaction back and leave the record
+  unacknowledged, and then answer `ControlReply.ok`, provided all of it happens within the bound.
+
+### Resets
+
+- A reset target that names a segment twice is refused with `ControlRefusal.CONTROL_REFUSAL_INVALID`.
+- An apply over offsets an event store keeps per segment (RabbitMQ Streams) is validated in full first, but it is not
+  atomic: a failure part way may leave some segments moved. The refusal says so, and the operator runs the reset again.
 
 ## Level 4: Sagas
 
@@ -489,3 +569,29 @@ deadline with a lease, so it fires on one instance and not on each (`L4-DEADLINE
 deadline's handler, writes the state and marks the deadline fired, in one transaction. A firing that fails, or whose
 instance dies, leaves the claim to expire and fires again after the lease, so a deadline fires at least once, never
 before it is due, and never once cancelled or for an ended saga.
+
+### Idempotent external calls
+
+An idempotent adapter records each call under its key before it calls the partner, and settles the record by what it
+knows after the call:
+
+- the call returned: `SUCCEEDED`, with its reply;
+- the adapter body raised an ordinary error (an exception, a returned error): the adapter's own report that the call
+  failed, `FAILED`; an adapter that cannot tell raises the unknown-outcome error instead, and one whose call may succeed
+  later the retryable error;
+- **any other failure after the external call may have started is `UNKNOWN`**, never `FAILED`: a failure the
+  language treats apart from ordinary errors (a JVM `java.lang.Error` such as `java.lang.OutOfMemoryError` or
+  `java.lang.StackOverflowError`, a Go panic, a Python `builtins.BaseException` that is not a
+  `builtins.Exception`) may come after the partner acted, so it is never recorded as a call that failed. The caller
+  gets the unknown outcome (`Error.details` `{"snodra":"unknown-outcome"}`, [Retries and failures](#retries-and-failures)),
+  and a redelivery of the same key reports it again instead of calling the partner.
+- A cancellation of the caller leaves the record `IN_PROGRESS`; its lease decides
+  ([Leases and retentions](#leases-and-retentions)).
+
+A take-over of a lapsed call, and giving one up, match the record as it was read: its key, its status
+`IN_PROGRESS`, its owner and its lease (`lease_until`), and nothing else (not its attempts nor its update time).
+
+**Source names.** The ingress of external events marks each event `ingress:<source>:<key>`, and a saga's failure
+notice is `failed:<sagaId>:<seq>`. So a source name must not start a marker family of the library: a source named
+`processor`, `saga`, `ingress` or `failed`, **or whose first `:`-separated part is one of these** (`failed:x`), is
+refused, at startup for a configured source and at ingress for an event naming it.
