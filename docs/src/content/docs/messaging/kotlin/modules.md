@@ -103,8 +103,9 @@ are built from source by their Docker Compose file.
 - Library metrics are Micrometer and optional (bound when the application has a `MeterRegistry`): the hub client (`snodra.hub.client.*`), the outbox (`snodra.outbox.*`), consumed events and their handling time (`snodra.events.consumed`, `snodra.event.handler.duration`), the event processors (`snodra.processor.lag`, `snodra.processor.state`), the dead letters (`snodra.dead.letters`) and the saga toolkit's (see [Sagas](/docs/messaging/kotlin/api/#sagas)). OpenTelemetry comes from the application.
 - Configuration metadata is hand-maintained in `META-INF/spring-configuration-metadata.json`.
 - `TraceHeaders` is only active with Micrometer Tracing on the classpath.
-- Trace context is injected on outbound messages (hub requests, outbox events) but not yet extracted on inbound hub
-  requests or Kafka records, so a handler's spans do not join the caller's trace.
+- A handled hub request gets one `SERVER` span (named after its type, a child of its `traceparent`; instrumentation scope
+  `snodra` with OpenTelemetry). Kafka records are not yet extracted into a span, so an event handler's spans do not join the
+  publisher's trace (the `traceparent` is still passed on).
 - No service-to-service identity yet: commands sent from event handlers, sagas or scheduled jobs carry no token, so they can
   only reach handlers without `@RequiresAuthentication` (a `snodra-system` client-credentials token is future work).
 - Sagas: a new saga type does not see events from before its deployment (no replay);

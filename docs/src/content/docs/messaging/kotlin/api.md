@@ -30,7 +30,19 @@ title: "API"
   that read the hub stream; a handler may block (for example on a nested `sendBlocking`).
 - **Correlation id.** Every message carries a `correlationId`. Messages sent while handling a hub request or a Kafka
   event reuse the incoming id (carried in the coroutine context and mirrored into the SLF4J MDC key `correlationId`);
-  otherwise the MDC value is used, else a fresh UUID.
+  otherwise the MDC value is used, else a fresh UUID. A present but empty `correlationId` is no correlation id: the
+  message's own id (`Request.id`, the event id) stands in.
+- **Payloads are decoded strictly.** The default `JsonCodec` coerces nothing, by the
+  [library authors' case table](/docs/library-authors/messages/#decoding-a-field): an integer field takes only a whole JSON
+  number in range (`1.0` and `1e2` are whole; `1.5` is refused, never truncated), a string field only a string, a boolean
+  only `true` or `false`, a `Double` or `Float` only a number (never `"NaN"`), a timestamp only a string with a zone or
+  offset (never epoch seconds), an enum only its name, a `Set` no repeated item, a `ByteArray` only padded standard base64.
+  A payload it refuses is `INVALID_REQUEST` (`InvalidMessageException`) for a request and the invalid-record path for an
+  event. Encoding a NaN or an infinity fails with `InvalidMessageException`; nothing is sent.
+- **Handler errors are one line.** `Error.message` is `<ExceptionSimpleName>: <message>` (the message alone for a
+  validation error), each line break written as a space.
+- **Durations in texts.** Error and log texts write a duration as an integer and its largest exact unit (`300ms`, `5s`,
+  `2m`, `90s`), never `PT0.3S`.
 - **Request ids.** `Request.id` is fresh per attempt. A retried command must carry its own business id in the payload.
 - **Identity.** The caller's bearer token is forwarded on the hub path only (`security.forward-jwt`). Requests are
   trusted by default: a request without a token is anonymous and still handled. See [Security](/docs/messaging/kotlin/configuration/#security) for
@@ -66,7 +78,14 @@ title: "API"
     ```
 - **Shutdown.** The hub connection, outbox publisher and Kafka consumer start before the web server accepts traffic and
   stop after its graceful drain. On stop the instance first announces an empty registration so the hub stops routing to
-  it, waits up to 5 s for incoming handlers still running, then closes the stream.
+  it, waits up to 5 s for incoming handlers still running, then closes the stream. A call made once the stop began (or
+  still waiting for a hub then) fails before anything is sent with `HubUnavailableException`
+  `'<type>' not sent: the app is shutting down`.
+- **Telemetry.** With Micrometer Tracing, every handled hub request (unary, streaming, subscription) runs in one `SERVER`
+  span named after its type (`orders.PlaceOrder`), a child of the request's valid `traceparent` (a root span otherwise);
+  what the handler sends carries that span. With OpenTelemetry (an `OpenTelemetry` bean and
+  `micrometer-tracing-bridge-otel`) the span's instrumentation scope is `snodra`. Without tracing the handled message's
+  `traceparent` is still passed on unchanged.
 - **Handshake.** `Register` carries `initial_permits` and `client_version` `snodra-messaging/<version>`. The hub answers
   every accepted `Register` with a `RegisterAck` (hub id, heartbeat interval and timeout, default, maximum and per-type
   request timeouts) before the echo of the heartbeat that follows it; the ack of the stream's first `Register` completes
@@ -440,7 +459,7 @@ result.updates.collect { change -> render(change) }   // completes when the hand
   stream or a gather of it (only a raw transport caller can send one: the typed API cannot), and a subscription of a
   query type that is not declared a subscription type, end with the hub's `INVALID_REQUEST` (`InvalidMessageException`,
   not retried). The handler side still answers a unary request for the type `INVALID_REQUEST` ("is a subscription
-  query: send it with QueryBus.subscribe"), and a `SUBSCRIPTION` request for a type without a subscription handler
+  query: send it with queryBus.subscribe (mode SUBSCRIPTION)"), and a `SUBSCRIPTION` request for a type without a subscription handler
   ends with `INVALID_REQUEST`; and
   `@RequiresAuthentication` is checked when the subscription is registered and again on the initial request.
 - **`QueryUpdateEmitter`.** An auto-configured bean: `emit(queryType, filter, update)`, `complete(queryType, filter)` and
@@ -607,7 +626,9 @@ class PaymentAdapter(private val gateway: PaymentGateway) {
   de-duplicates by the key you pass it, declare `@IdempotentHandler(externalIdempotent = true)` and the call is repeated. Throw
   `ExternalCallUnknownOutcomeException` yourself when you see a connection break after the request went out: the record stays
   `UNKNOWN` and a redelivery reports it again. A call that ran but whose `SUCCEEDED` could not be written (the store went away)
-  is an unknown outcome too, never a failed call (retryable with `externalIdempotent = true`). A call that outlives its lease
+  is an unknown outcome too, never a failed call (retryable with `externalIdempotent = true`), and so is a JVM `Error`
+  (`OutOfMemoryError`, `StackOverflowError`) thrown by the body: it may come after the partner acted, so the record becomes
+  `UNKNOWN`, never `FAILED`. A call that outlives its lease
   no longer owns the record (its writes match on the `attempts` it set): it never overwrites or deletes the record of the call
   that took over or gave it up, and a body that returned then reports an unknown outcome (retryable with `externalIdempotent = true`).
 - `@IdempotentHandler(key = "'poll:' + message.jobId + ':' + message.attempt")` takes a SpEL key over `message` and `headers`.
@@ -855,7 +876,8 @@ class Notifier {                         // no annotation: processor "default"
 - **Attempts and back-off** (`events.consumer.max-attempts`, 1 s between attempts) are shared by all processors.
 - **External sources and webhooks** dispatch locally to the handlers of every processor, each in its own transaction under its
   own marker (`processor:<name>:<dedupeId>`), and to the sagas once. Their records are never dead-lettered. The source names
-  `processor`, `saga`, `ingress` and `failed` are refused (a partner source at startup, a webhook at the call): their markers
+  `processor`, `saga`, `ingress` and `failed`, and any name whose first `:`-separated part is one of them (`failed:x`), are
+  refused (a partner source at startup, a webhook at the call): their markers
   would collide with the library's own.
 
 **Moving an existing handler into a named processor runs it again over the whole topic.** The named processor's group is new,
@@ -1037,7 +1059,8 @@ class OrderMails(private val mail: Mail) {
 `ResetContext(processor, operationId, target, ranges)`: `target` is `ResetTarget.Earliest`, `Latest`, `Timestamp(timestampMs)` or
 `Offsets(map of partition to offset)`; `ranges` the `ReplayRange(topic, partition, from, until)` the reset replays (never empty: a
 reset that replays nothing runs no reset handler). A `@ResetHandler` belongs to its class's processor (`@ProcessingGroup`, else
-`default`) and may suspend.
+`default`) and may suspend. A `@ResetHandler` whose processor has no `@EventHandler` (and, for `default`, no saga) would
+never run: the startup fails naming the processor.
 
 The `processor_control` document (every field is always written):
 
