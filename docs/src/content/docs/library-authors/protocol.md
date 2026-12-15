@@ -265,7 +265,7 @@ The rule applies to the library's own verifier. The Kotlin library provides Spri
 `org.springframework.security.oauth2.jwt.JwtDecoder` with these values when `SNODRA_JWKS_URL` is set, or `SNODRA_ISSUER`
 alone: it then reads `jwks_uri` from `<issuer>/.well-known/openid-configuration` on the first load, with the same 5 s bound,
 no redirect and the same backoff after a failure, and still checks the token's `iss`. An application that supplies its own
-verifier (in Kotlin, its own `JwtDecoder` bean) owns its fetching; the library does not change it.
+verifier (in Kotlin, its own `org.springframework.security.oauth2.jwt.JwtDecoder` bean) owns its fetching; the library does not change it.
 
 **Requests the access control refuses.** A request for a type the service's ACL entry does not let it send is answered
 before routing with `Error{PERMISSION_DENIED}`, in every request mode; a request after the service's credential left
