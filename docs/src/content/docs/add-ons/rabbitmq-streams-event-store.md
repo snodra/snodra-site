@@ -159,6 +159,9 @@ full TypeScript settings are in [TypeScript configuration](/docs/messaging/types
   `snodra-member` property (a random id per instance), as the wire rules require.
 - **At-least-once.** Positions are stored periodically (10 000 events or 5 seconds); after a crash up
   to that much is delivered again, and markers skip it.
+- **Positions.** A position is a stream offset written in decimal, from 0 to 2^63−1: the Kotlin store refuses a larger
+  one (an ack, a redelivery, a reset target, a compare) as *invalid*, and so a redelivery ahead of the next position and
+  an acknowledgement or a redelivery at or past a partition's head ([the operations](/docs/library-authors/event-store-add-ons/#the-operations)).
 - **Dead letters.** `browse`, `lag` and `native-dead-letter` are always available in the Kotlin and
   Rust stores. The Go, Python and TypeScript add-ons declare `lag` and `native-dead-letter`, and use the
   destination in the `event-store` mode; they have no event browser, so they declare no `browse`.
@@ -181,7 +184,7 @@ node stalls the partitions it led until the broker's consumer-disconnect timeout
 
 | Capability | Kotlin | Rust | Go | Python | TypeScript |
 |---|---|---|---|---|---|
-| `replay` | with the management API | with the management API | with `SNODRA_RABBITMQ_MANAGEMENT_URL`, once `Open` found its metrics collection on | with `SNODRA_RABBITMQ_MANAGEMENT_URL`, once `open` found its metrics collection on | no: the client cannot read what a reset needs (`SPEC-GAPS.md`, SG-32) |
+| `replay` | with the management API, once the store found its metrics collection on (`disable_stats` and `disable_metrics_collector` both off) | with the management API | with `SNODRA_RABBITMQ_MANAGEMENT_URL`, once `Open` found its metrics collection on | with `SNODRA_RABBITMQ_MANAGEMENT_URL`, once `open` found its metrics collection on | no: the client cannot read what a reset needs (`SPEC-GAPS.md`, SG-32) |
 | `lag` | yes | yes | yes | yes | yes |
 | `native-dead-letter` | yes | yes | yes | yes | yes: the destination, used in the `event-store` mode |
 | `browse` | yes | yes | no: the Go library has no event browser | no: the Python library has no event browser | no: the TypeScript library has no event browser |

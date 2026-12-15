@@ -166,6 +166,7 @@ can be run by itself. What each asserts:
 | `expired_lease_is_reclaimed` | a claimer that crashes holds its entries until its lease runs out; then another relay claims them, in order, with the attempts counted |
 | `purge_removes_only_sent_before` | a purge removes the entries sent before its bound and nothing else; a failed entry is never claimed again |
 | `dead_letters_sequence_per_key` | letters are sequenced per (processor, key): the head is the lowest position that is not `INVALID`, an earlier letter blocks a retry, a second park of a record finds the first letter, a failed retry updates the letter in place |
+| `an_expired_dead_letter_does_not_block_its_key` | a letter whose `expireAt` passed is gone for every read and write (head, earlier, keys, list, summaries, count, get, exists, a failed retry, a delete) before the database's own expiry removes it; its id is free to park again |
 | `dead_letter_parked_inside_rolled_back_transaction_is_kept` | a letter commits on its own: parked while a transaction that is then rolled back is open, it stays |
 | `dead_letter_deleted_in_a_transaction_goes_with_it` | a retry deletes its letter in the record's transaction: a rollback keeps the letter, a commit removes it |
 | `control_lock_is_exclusive_until_lease_expires` | a reset lock is held by one operation until its lease passes; another is refused with the holder; the holder renews; only the holder releases it |
@@ -175,6 +176,7 @@ can be run by itself. What each asserts:
 | `external_call_idempotency_returns_first_result` | the first call of a key wins: a repeat finds its record and, once it succeeded, the first reply; a lapsed call is taken over or given up only when the record is still the one read |
 | `saga_ports_round_trip` | each saga port reads back what it wrote in a committed transaction; an aborted one leaves nothing |
 | `saga_dispatch_store_refuses_an_event_the_outbox_would_refuse` | a saga's event entry with a payload the outbox would refuse is refused inside the saga's transaction, and nothing of the attempt commits |
+| `an_empty_claim_owner_is_refused` | an empty owner is invalid for an outbox claim, a saga dispatch lease's claim, renewal and release, and a deadline's claim, and nothing is held |
 | `due_deadline_is_claimed_once_until_its_lease_passes` | a due deadline is claimed by one scheduler at a time, earliest first, until its claim passes; one not due, fired or cancelled never is |
 | `two_schedulers_claim_each_due_deadline_once` | two schedulers claiming at once: every due deadline goes to exactly one of them |
 | `an_empty_deadline_correlation_id_reads_as_absent` | a deadline written with an empty correlation id reads back without one, from the lookup of a scheduled deadline and from the claim of due ones |
@@ -205,6 +207,7 @@ These pages name every check by the Rust kit's name. The Kotlin kits hold the sa
 | `two_transactions_starting_one_saga_key_leave_one_live_saga` | `concurrentStartsOfOneSagaKeyLetOneWin` |
 | `two_transactions_updating_one_saga_version_commit_once` | `concurrentUpdatesOfOneSagaLetOneWin` |
 | `an_empty_deadline_correlation_id_reads_as_absent` | none yet (the Kotlin stores follow the rule; no kit check names it) |
+| not yet in the Rust kit (added with the Rust alignment) | `anExpiredDeadLetterDoesNotBlockItsKey` (`an_expired_dead_letter_does_not_block_its_key`) and `anEmptyClaimOwnerIsRefused` (`an_empty_claim_owner_is_refused`) |
 
 The checks that race two tasks or threads (two relays on one outbox, two schedulers, two relays on one saga's lease,
 two relays on the failure notices, two transactions on one saga) are store-neutral: they hold on every store, the in-memory one included. One list of

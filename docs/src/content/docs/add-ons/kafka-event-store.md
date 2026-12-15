@@ -121,6 +121,10 @@ the four its declarations pick, thirteen in all). The full TypeScript settings a
 - **At-least-once consumption.** Offsets are committed after a record is acknowledged; a new group
   starts at the earliest offset. Processed-event markers suppress duplicates.
 - **One consumer group per processor**, `<service>.<processor>`.
+- **A redelivery only moves back.** The Kotlin store seeks a partition back for a redelivery before its next offset,
+  changes nothing for the next offset itself, and refuses one ahead of it (a seek forward would skip the records
+  between), and an acknowledgement or a redelivery at or past the partition's head, as *invalid*
+  ([the operations](/docs/library-authors/event-store-add-ons/#the-operations)).
 - **Native dead letters.** Mode `event-store` produces to `<source>.dlt`. The store declares the
   capability, and the Go (from 0.7.0), Python (from 0.8.0) and TypeScript (from 0.3.0) libraries use it in the
   `event-store` mode.

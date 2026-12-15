@@ -147,6 +147,9 @@ every add-on and checked against its published SHA-256.
   of them can share one database.
 - **Safe competing relays.** Claims use `SELECT ... FOR UPDATE SKIP LOCKED`; a crashed claimer's rows
   are claimed again after its lease.
+- **The purge deletes only what still matches.** The Kotlin store's purge (every
+  `snodra.messaging.store.jdbc.purge-interval`, in batches of 1000) deletes a row only if it still matches the purge's
+  condition at the moment of the delete: a row another transaction updated while the purge waited for its lock is kept.
 - **PostgreSQL wake-up.** `pg_notify('snodra_outbox', '')` runs inside the append's transaction, so a
   rollback sends nothing and a commit wakes the relay at once.
 - **No silent truncation.** A missing STRICT mode, an old server, MariaDB or a one-connection pool

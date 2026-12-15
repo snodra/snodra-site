@@ -1024,6 +1024,11 @@ path. The bean `ProcessorControl` does all of it; its `pause(processor)` and `re
   while one holds the lock is refused (`LOCKED`). A renewal that arrives after the finish never takes the lock again: an
   operation that ended on an instance (finished, aborted, its lease passed, its lock lost) is remembered for at least
   max(2 x lease, 60 s), and a prepare of it, or a renewal whose lock is gone, is refused `NOT_PREPARED`.
+- **A prepare waits at most 8 s** for the instance to leave the group (the hub gives a control request 10 s): the record in hand
+  finishes and is acknowledged; a handler still running after 5 s is cancelled (its thread interrupted, its transaction rolled
+  back, the record left unacknowledged). The prepare answers ok only when nothing of the processor still runs. A handler that
+  ignores its cancellation and still runs at 8 s gets `FAILED` ("the subscription did not stop within 8s: ..."), never ok, and
+  the lock stays taken: the reset's finish, or its lease running out, releases it and the processor consumes again.
 - **The execute** resolves the target per partition (Kafka `Admin.listOffsets`; a timestamp past the last record means the end),
   reads the group's committed offsets ("before"), refuses while the group has any active member (`GROUP_NOT_EMPTY`, nothing
   changed), runs the processor's `@ResetHandler`s, deletes the processor's markers in the replay ranges, writes the ranges to the

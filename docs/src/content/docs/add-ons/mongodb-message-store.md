@@ -34,7 +34,7 @@ its own properties:
 | Variable | Kotlin property | Default | Meaning |
 |---|---|---|---|
 | — | `snodra.messaging.store.type` | the only one | `mongo` chooses this store when another message store is on the classpath; naming another makes it step back |
-| `SNODRA_STORE_INIT_SCHEMA` | `snodra.messaging.store.init-schema` | `true` | Create the indexes at startup; `false` checks they are there |
+| `SNODRA_STORE_INIT_SCHEMA` | `snodra.messaging.store.init-schema` | `true` | Create the indexes at startup; `false` checks every index by name, with its keys, uniqueness, partial filter and TTL, and fails the startup naming what differs (a TTL that differs from the configured retention names the retention setting, both values and the index) |
 | `SNODRA_STORE_MONGO_URI` | `spring.mongodb.uri` | required | The database, for example `mongodb://mongo:27017/orders?replicaSet=rs0` (Spring Boot 4 key) |
 | `SNODRA_STORE_MONGO_DATABASE` | `spring.mongodb.database` | the URI's | The database, when the URI names none or another |
 | `SNODRA_OUTBOX_RETENTION_MS` | `snodra.messaging.outbox.retention` | `7d` | Sent outbox entries are deleted after this |
@@ -43,7 +43,10 @@ its own properties:
 | `SNODRA_SAGAS_ENDED_RETENTION_MS` | `snodra.messaging.sagas.ended-retention` | `30d` | Ended sagas are deleted after this |
 
 The same retentions exist for external calls, deadlines, saga dispatch and failures. They map to TTL
-indexes, so MongoDB's TTL monitor (about every 60 seconds) does the deleting.
+indexes, so MongoDB's TTL monitor (about every 60 seconds) does the deleting. A TTL index takes whole seconds, and
+MongoDB's `expireAfterSeconds` is a 32-bit integer: a retention above `2147483647s` (about 68 years) fails the startup
+naming the setting (and the shared variable that set it). Every dead-letter read leaves out a letter whose `expireAt`
+passed, whenever the TTL monitor gets to it, so an expired letter never blocks its key.
 
 Rust: `SNODRA_STORE_INIT_SCHEMA` and the `SNODRA_*_RETENTION_MS` variables of `Config::from_env`
 (`SNODRA_OUTBOX_RETENTION_MS` 7 d and `SNODRA_IDEMPOTENCY_RETENTION_MS` 30 d among them; each at least 1000). A
@@ -140,6 +143,9 @@ same parked event blocks until the server's transaction lifetime limit (60 s by 
 - **Transactions, not a side write.** The store joins the service's transaction through a MongoDB
   session. The database must be a **replica set**; a single-node replica set is enough.
 - **The outbox is atomic with your state.** A rollback leaves no event and no marker.
+- **Only its own transaction.** A write in the caller's transaction refuses a transaction that is not the store's own
+  (another MongoDB store's, another database's, a JDBC or JPA manager's) with an error, as the SQL store refuses one
+  that does not hold its connection: the write would otherwise run outside it.
 - **The outbox is the `outbox` collection.** One document per appended event: `_id` is the event id
   (a string), with `type`, `key` (`null` when the event has none), `headers`, `payload` (the event's
   JSON object as a BSON document), `createdAt`, `seq`, `sentAt` (`null` until sent), `attempts` and
