@@ -183,17 +183,21 @@ puts them there) become `ROLE_<role>` authorities. A syntax error fails startup 
 allowed on `@EventHandler` (events carry no identity). Annotated handlers are listed at startup at `INFO`.
 
 **A guarded handler needs a JWKS.** A `@RequiresAuthentication` handler in a service without a `JwtDecoder` bean
-fails the startup, naming every such handler: set `spring.security.oauth2.resourceserver.jwt.jwk-set-uri` (or
-`issuer-uri`) so Spring Boot creates one, or declare a `JwtDecoder` bean. With `jwk-set-uri` (`SNODRA_JWKS_URL`), or `issuer-uri` (`SNODRA_ISSUER`) alone, and no
+fails the startup, naming every such handler: set `spring.security.oauth2.resourceserver.jwt.jwk-set-uri`
+(`SNODRA_JWKS_URL`) or `issuer-uri` (`SNODRA_ISSUER`) so the library provides one, or declare a `JwtDecoder` bean. This
+holds whether or not the hub is enabled, so a service that guards only in-process calls needs one too, and also for a bean
+whose handlers are registered after startup (its creation fails and none of its handlers is registered).
+
+**How the library's decoder fetches the keys.** With `jwk-set-uri`, or `issuer-uri` without `public-key-location`, and no
 `JwtDecoder` of the application's, the library provides the decoder and fetches the keys as every official library does:
 one fetch is bounded at 5 s and follows no redirect, the keys are kept once loaded, a token whose `kid` they do not hold
 fetches again at most once per 30 s, and a first load that fails is tried again at 500 ms doubling to 5 s (until then every
-token is `UNAUTHENTICATED`). With the issuer alone, the JWKS address is read from
-`<issuer>/.well-known/openid-configuration` on the first load, under the same bound, no redirect and backoff; nothing is
-fetched at startup. `jws-algorithms` (RS256 by default), `issuer-uri` (the `iss` check) and `audiences` apply. A
-`JwtDecoder` bean of the application's keeps its own fetching. This holds whether or not the hub is enabled,
-so a service that guards only in-process calls needs one too, and also for a bean whose handlers are registered after
-startup (its creation fails and none of its handlers is registered).
+token is `UNAUTHENTICATED`). With the issuer alone, the JWKS address is read on the first load from the issuer's metadata,
+tried where Spring Security tries it and in its order (`<issuer>/.well-known/openid-configuration`,
+`/.well-known/openid-configuration<issuer path>`, `/.well-known/oauth-authorization-server<issuer path>`), under the same
+bound, no redirect and backoff; the metadata must name the issuer, and nothing is fetched at startup. `jws-algorithms`
+(RS256 by default), `issuer-uri` (the `iss` check) and `audiences` apply. With `public-key-location` the key is local and
+Spring Boot's decoder verifies offline; a `JwtDecoder` bean of the application's keeps its own fetching.
 
 Outcomes, on the hub path and the local short-circuit alike:
 

@@ -263,7 +263,8 @@ fetches the issuer's keys the same way in every library:
 
 The rule applies to the library's own verifier. The Kotlin library provides Spring Security's
 `org.springframework.security.oauth2.jwt.JwtDecoder` with these values when `SNODRA_JWKS_URL` is set, or `SNODRA_ISSUER`
-alone: it then reads `jwks_uri` from `<issuer>/.well-known/openid-configuration` on the first load, with the same 5 s bound,
+alone: it then reads `jwks_uri` on the first load from the issuer's metadata (OpenID Connect Discovery, then RFC 8414, at
+Spring Security's locations), which must name the issuer, with the same 5 s bound,
 no redirect and the same backoff after a failure, and still checks the token's `iss`. An application that supplies its own
 verifier (in Kotlin, its own `org.springframework.security.oauth2.jwt.JwtDecoder` bean) owns its fetching; the library does not change it.
 
