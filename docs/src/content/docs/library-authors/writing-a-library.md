@@ -29,6 +29,27 @@ own name — and its environment form, such as Kotlin's `SNODRA_MESSAGING_*` —
 primary: `SNODRA_SAGAS_MAX_ATTEMPTS` is the setting's name; Kotlin's Spring key `snodra.messaging.sagas.max-attempts`
 (environment `SNODRA_MESSAGING_SAGAS_MAX_ATTEMPTS`) is its alias. A library without a framework's own binding reads
 the `SNODRA_*` name unchanged, so the libraries that read the environment directly agree on every setting's name.
+Every name, its format, default and the old names refused are on [configuration.md](/docs/library-authors/configuration/).
+
+## Names
+
+Every official library uses the Kotlin library's words for its public API, each in its language's case idiom
+(camelCase, snake_case, PascalCase for Go's exported names). A new library uses them too.
+
+| Concept | Name |
+|---|---|
+| Buses | `commands` → `send`; `queries` → `send`, `scatterGather`, `scatterGatherStream`, `stream`, `subscribe`; `events` → `publish` |
+| Stop | `shutdown` |
+| Handler registration (libraries that register handlers in code) | `commandHandler`, `queryHandler`, `streamingQueryHandler`, `subscriptionQueryHandler`, `eventHandler`, `idempotentCommandHandler`, `idempotentEventHandler`, `resetHandler`; the event processor is `processingGroup` |
+| Deadlines | `deadlines` → `schedule` (after a duration or at an instant), `cancel`, `cancelAll` |
+| Saga association | `associateWith`, `removeAssociationWith`, `end` |
+| Processor control | `processorControl` → `pause`, `resume` |
+| Dead letters | `deadLetters` → `list`, `get`, `count`, `retry`, `retryAll`, `discard` |
+| Saga failures | `sagaFailures` → `list`, `retry`, `retryAll`, `discard` |
+| Settings fields | Kotlin's property names: `serviceName`, `instanceId`, `hub.address` (or `hubAddress` where nesting is not idiomatic), `maxConcurrentHandlers`, `requestTimeout`, `retry`, `hub.enabled`; store retentions `outboxRetention`, `idempotencyRetention`, `externalCallsRetention`, `sagasEndedRetention`, `sagasDispatchRetention`, `sagasFailedRetention`, `deadlinesRetention`; SQL `notify` (default true, never an inverted "disable" flag) |
+
+Kotlin's own annotation-based registration (`@CommandHandler`, `@ProcessingGroup`, ...) and Spring's lifecycle stay
+its idiom.
 
 ## Build order
 

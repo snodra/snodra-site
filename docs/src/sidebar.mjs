@@ -362,6 +362,10 @@ export const sidebar = [
         "slug": "library-authors/contracts"
       },
       {
+        "label": "Configuration",
+        "slug": "library-authors/configuration"
+      },
+      {
         "label": "Feature levels",
         "slug": "library-authors/feature-levels"
       },
