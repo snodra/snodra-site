@@ -59,6 +59,12 @@ services behind the hub without such a handler start without any security config
   (`SNODRA_SERVER_OAUTH2_CA_FILE`), `SNODRA_KAFKA_BOOTSTRAP` (`SNODRA_KAFKA_BOOTSTRAP_SERVERS`) and the rest of
   [Old names](/docs/library-authors/configuration/#old-names).
 - A secret's value (a token, a password, a client secret, a connection string) never appears in a startup error.
+- **A setting that breaks its rule names the variable.** `SNODRA_SERVER_LOAD_FACTOR=-1` fails with
+  `snodra.messaging.hub.load-factor (environment variable SNODRA_SERVER_LOAD_FACTOR) must not be negative`.
+- **Only what is there at startup is compared.** The variables are read once, after `application.yaml` and before the
+  context starts; a property added later (`@DynamicPropertySource` in a test, say) is not compared, and the shared variable
+  in the shell wins over it. Spring's `defaultProperties` yield to a variable as they yield to any setting. A test that sets
+  its containers' addresses as properties should not run with the shared variables exported.
 
 
 | Variable | Spring property | Default | Meaning |

@@ -37,8 +37,9 @@ A duration's name ends `_MS` and takes integer milliseconds ([Durations](#durati
 `SNODRA_SERVICE_NAME` and `SNODRA_INSTANCE_ID` look like exceptions but are what the rule gives.
 
 **Kotlin** reads every shared variable through one alias table, so a Kotlin service is configured with the same
-variables as the others, without any `snodra.messaging.*` property. The Spring properties stay Kotlin's own form,
-usable in `application.yaml` and through Spring's relaxed binding (`SNODRA_MESSAGING_HUB_ADDRESS`).
+variables as the others, without any `snodra.messaging.*` property except `snodra.messaging.type-prefix`, which only
+Kotlin has (it derives wire type names from class names). The Spring properties stay Kotlin's own form, usable in
+`application.yaml` and through Spring's relaxed binding (`SNODRA_MESSAGING_HUB_ADDRESS`).
 
 ## Values
 
@@ -96,8 +97,9 @@ from the environment, which loses mixed-case message type names).
 | An old or removed name is set ([Old names](#old-names)), alone or together with its new name | The startup fails naming the old variable and its replacement. An old name is never read, not even as a fallback, whatever the new one holds. |
 | A duration is set in both forms | The startup fails naming both variables. |
 | A shared variable and its Kotlin property are both set, to different values (Kotlin only) | The startup fails naming both. Values are compared after parsing: `SNODRA_OUTBOX_POLL_INTERVAL_MS=200` and `snodra.messaging.outbox.poll-interval=200ms` agree. |
-| A value does not parse, or breaks the row's constraint | The startup fails naming the variable. |
+| A value does not parse, or breaks the row's constraint | The startup fails naming the variable (Kotlin names the property and the variable that set it). |
 | A Kafka subset variable and the same client setting in the library's pass-through are both set ([Kafka add-on](#kafka-add-on)) | The startup fails naming both, even when they agree. |
+| A Kafka subset pair is incomplete ([Kafka add-on](#kafka-add-on)) | The startup fails naming the setting that is set and the one it needs. |
 
 ## Core
 
@@ -233,12 +235,36 @@ subset**: every library maps them onto its own Kafka client (the Java client's `
 setting is each language's own pass-through ([Language-specific settings](#language-specific-settings)).
 
 The subset has **no defaults of its own**: a subset variable that is unset sets nothing, and the client's own
-default applies, or what the library's pass-through sets for that setting. When a subset variable and the same client
-setting in the pass-through are both set (`SNODRA_KAFKA_SECURITY_PROTOCOL` together with Kotlin's
-`kafka.client-properties[security.protocol]` or Rust's `SNODRA_KAFKA_PROPERTY_SECURITY_PROTOCOL`), the startup fails
-naming both, even when they agree. The client keys a subset variable maps onto count as the same setting: the SASL
-variables are the client's SASL settings (`sasl.jaas.config` for the Java client, `sasl.username` and
-`sasl.password` for librdkafka), the TLS files its `ssl.*` settings.
+default applies, or what the library's pass-through sets for that setting.
+
+**Incomplete pairs fail the startup**, naming the setting that is set and the one it needs:
+
+- `SNODRA_KAFKA_SASL_USERNAME` without `SNODRA_KAFKA_SASL_PASSWORD` or `SNODRA_KAFKA_SASL_PASSWORD_FILE`, and either
+  password setting without the username;
+- `SNODRA_KAFKA_SASL_USERNAME` without `SNODRA_KAFKA_SASL_MECHANISM`;
+- `SNODRA_KAFKA_TLS_CLIENT_CERT_FILE` without `SNODRA_KAFKA_TLS_CLIENT_KEY_FILE`, and the reverse.
+
+A mechanism alone, or a CA file alone, is complete.
+
+**A subset setting and the same client setting in the pass-through, both set, fail the startup** naming both, even when
+they agree. This holds whichever form sets the subset: the shared variable or the library's own form of it
+(Kotlin's `kafka.security-protocol` together with `kafka.client-properties[security.protocol]` fails as
+`SNODRA_KAFKA_SECURITY_PROTOCOL` does; so does Rust's `SNODRA_KAFKA_PROPERTY_SECURITY_PROTOCOL` with the shared variable).
+The client keys each subset setting covers count as the same setting, whichever of them the pass-through sets:
+
+| Subset setting | Java client keys (Kotlin) | librdkafka keys (Rust, TypeScript) |
+|---|---|---|
+| `SNODRA_KAFKA_SECURITY_PROTOCOL` | `security.protocol` | `security.protocol` |
+| `SNODRA_KAFKA_SASL_MECHANISM` | `sasl.mechanism` | `sasl.mechanism` (alias `sasl.mechanisms`) |
+| `SNODRA_KAFKA_SASL_USERNAME`, `_PASSWORD`, `_PASSWORD_FILE` | `sasl.jaas.config` | `sasl.username`, `sasl.password` |
+| `SNODRA_KAFKA_TLS_CA_FILE` | `ssl.truststore.location`, `ssl.truststore.certificates`, `ssl.truststore.type` | `ssl.ca.location`, `ssl.ca.pem` |
+| `SNODRA_KAFKA_TLS_CLIENT_CERT_FILE`, `_KEY_FILE` | `ssl.keystore.location`, `ssl.keystore.certificate.chain`, `ssl.keystore.key`, `ssl.keystore.type` | `ssl.certificate.location`, `ssl.certificate.pem`, `ssl.key.location`, `ssl.key.pem` |
+
+Kotlin maps the subset to `sasl.jaas.config` with the Java client's plain login module for `PLAIN` and its SCRAM login
+module for the SCRAM mechanisms, the password file read at startup, and the TLS files as `PEM` stores (`ssl.truststore.location` for the CA,
+the certificate and key contents for `ssl.keystore.certificate.chain` and `ssl.keystore.key`). Another client maps them
+onto its own options the same way (franz-go's `SASL` and `TLS` options, aiokafka's arguments); its keys count as the same
+settings for the clash rule.
 
 ## RabbitMQ Streams add-on
 
