@@ -67,7 +67,9 @@ secret: a password, a token, a client secret or a connection string).
   A unit there is refused (`SNODRA_OUTBOX_POLL_INTERVAL_MS=200ms` fails).
 - Every library also accepts the name without `_MS` (the *unit form*, column *Unit form* below), with an integer and a
   unit: `ms`, `s`, `m`, `h` or `d` (`SNODRA_OUTBOX_POLL_INTERVAL=200ms`, `SNODRA_OUTBOX_RETENTION=7d`). A bare integer
-  there is milliseconds. Any other form (`1.5s`, `PT5S`, `5 s`) is refused.
+  there is milliseconds. Any other form (`1.5s`, `PT5S`, `5 s`) is refused. The restriction is on the shared names
+  only: Kotlin's own Spring properties (`snodra.messaging.outbox.lease` in `application.yaml`, or
+  `SNODRA_MESSAGING_OUTBOX_LEASE`) still accept every format of Spring's `Duration` binding, ISO-8601 `PT5S` included.
 - **Both forms set → the startup fails naming both variables**, even when they agree
   (`SNODRA_OUTBOX_LEASE_MS=120000` with `SNODRA_OUTBOX_LEASE=2m`).
 - In code, each library keeps its own duration type: Kotlin `java.time.Duration`, Rust `std::time::Duration`, Go
@@ -91,11 +93,11 @@ from the environment, which loses mixed-case message type names).
 
 | Situation | Outcome |
 |---|---|
-| An old or removed name is set ([Old names](#old-names)) | The startup fails naming the old variable and its replacement. An old name is never read, not even as a fallback. |
+| An old or removed name is set ([Old names](#old-names)), alone or together with its new name | The startup fails naming the old variable and its replacement. An old name is never read, not even as a fallback, whatever the new one holds. |
 | A duration is set in both forms | The startup fails naming both variables. |
 | A shared variable and its Kotlin property are both set, to different values (Kotlin only) | The startup fails naming both. Values are compared after parsing: `SNODRA_OUTBOX_POLL_INTERVAL_MS=200` and `snodra.messaging.outbox.poll-interval=200ms` agree. |
 | A value does not parse, or breaks the row's constraint | The startup fails naming the variable. |
-| An old and a new name are both set | The startup fails naming both (the old one is refused whatever the new one holds). |
+| A Kafka subset variable and the same client setting in the library's pass-through are both set ([Kafka add-on](#kafka-add-on)) | The startup fails naming both, even when they agree. |
 
 ## Core
 
@@ -129,9 +131,9 @@ Durations are written in milliseconds with a readable form in brackets. *Kotlin 
 |---|---|---|---|---|---|---|
 | `SNODRA_SERVER_RETRY_ENABLED` | — | boolean | `false` | `hub.retry.enabled` | — | The other retry settings are checked also while retry is off. |
 | `SNODRA_SERVER_RETRY_MAX_ATTEMPTS` | — | integer | `3` | `hub.retry.max-attempts` | — | At least 1 (first attempt included). |
-| `SNODRA_SERVER_RETRY_INITIAL_BACKOFF_MS` | `SNODRA_SERVER_RETRY_INITIAL_BACKOFF` | duration | `100` (100ms) | `hub.retry.initial-backoff` | — | Not negative. |
-| `SNODRA_SERVER_RETRY_MULTIPLIER` | — | number | `2.0` | `hub.retry.multiplier` | — | At least 1. |
-| `SNODRA_SERVER_RETRY_MAX_BACKOFF_MS` | `SNODRA_SERVER_RETRY_MAX_BACKOFF` | duration | `2000` (2s) | `hub.retry.max-backoff` | — | Not negative. |
+| `SNODRA_SERVER_RETRY_INITIAL_BACKOFF_MS` | `SNODRA_SERVER_RETRY_INITIAL_BACKOFF` | duration | `100` (100ms) | `hub.retry.initial-backoff` | — | Not negative; zero is allowed. |
+| `SNODRA_SERVER_RETRY_MULTIPLIER` | — | number | `2.0` | `hub.retry.multiplier` | — | At least 1 (`1` keeps the backoff constant). |
+| `SNODRA_SERVER_RETRY_MAX_BACKOFF_MS` | `SNODRA_SERVER_RETRY_MAX_BACKOFF` | duration | `2000` (2s) | `hub.retry.max-backoff` | — | Not negative; zero is allowed. |
 
 ### Hub credentials and TLS
 
@@ -196,8 +198,8 @@ Durations are written in milliseconds with a readable form in brackets. *Kotlin 
 | `SNODRA_SAGAS_RELAY_POLL_INTERVAL_MS` | `SNODRA_SAGAS_RELAY_POLL_INTERVAL` | duration | `500` (500ms) | `sagas.relay.poll-interval` | — | Positive. |
 | `SNODRA_SAGAS_RELAY_LEASE_MS` | `SNODRA_SAGAS_RELAY_LEASE` | duration | `30000` (30s) | `sagas.relay.lease` | — | Positive. |
 | `SNODRA_SAGAS_RELAY_MAX_ATTEMPTS` | — | integer | `10` | `sagas.relay.max-attempts` | — | At least 1. |
-| `SNODRA_SAGAS_RELAY_INITIAL_BACKOFF_MS` | `SNODRA_SAGAS_RELAY_INITIAL_BACKOFF` | duration | `1000` (1s) | `sagas.relay.initial-backoff` | — | |
-| `SNODRA_SAGAS_RELAY_MAX_BACKOFF_MS` | `SNODRA_SAGAS_RELAY_MAX_BACKOFF` | duration | `300000` (5m) | `sagas.relay.max-backoff` | — | |
+| `SNODRA_SAGAS_RELAY_INITIAL_BACKOFF_MS` | `SNODRA_SAGAS_RELAY_INITIAL_BACKOFF` | duration | `1000` (1s) | `sagas.relay.initial-backoff` | — | Not negative; zero is allowed. Grows by the relay's multiplier, fixed at 2 (a multiplier is at least 1). |
+| `SNODRA_SAGAS_RELAY_MAX_BACKOFF_MS` | `SNODRA_SAGAS_RELAY_MAX_BACKOFF` | duration | `300000` (5m) | `sagas.relay.max-backoff` | — | Not negative; zero is allowed. |
 | `SNODRA_SAGAS_RELAY_SEND_TIMEOUT_MS` | `SNODRA_SAGAS_RELAY_SEND_TIMEOUT` | duration | `60000` (1m) | `sagas.relay.send-timeout` | — | Positive. |
 | `SNODRA_DEADLINES_POLL_INTERVAL_MS` | `SNODRA_DEADLINES_POLL_INTERVAL` | duration | `1000` (1s) | `deadlines.poll-interval` | — | Positive. |
 | `SNODRA_DEADLINES_LEASE_MS` | `SNODRA_DEADLINES_LEASE` | duration | `30000` (30s) | `deadlines.lease` | — | Positive. |
@@ -213,14 +215,14 @@ of the processing rules ([writing-a-library.md](/docs/library-authors/writing-a-
 | Variable | Unit form | Type | Default | Kotlin property | Refused old names | Notes |
 |---|---|---|---|---|---|---|
 | `SNODRA_KAFKA_BOOTSTRAP_SERVERS` | — | string | `broker:19092` | `kafka.bootstrap-servers` | `SNODRA_KAFKA_BOOTSTRAP` | Comma-separated `host:port`. |
-| `SNODRA_KAFKA_SECURITY_PROTOCOL` | — | enum: `PLAINTEXT`, `SSL`, `SASL_PLAINTEXT`, `SASL_SSL` | `PLAINTEXT` | `kafka.security-protocol` | — | |
-| `SNODRA_KAFKA_SASL_MECHANISM` | — | enum: `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512` | none | `kafka.sasl.mechanism` | — | Used with `SASL_PLAINTEXT` and `SASL_SSL`. |
-| `SNODRA_KAFKA_SASL_USERNAME` | — | string | none | `kafka.sasl.username` | — | |
-| `SNODRA_KAFKA_SASL_PASSWORD` | — | string, secret | none | `kafka.sasl.password` | — | |
-| `SNODRA_KAFKA_SASL_PASSWORD_FILE` | — | path | none | `kafka.sasl.password-file` | — | Wins over the password. |
-| `SNODRA_KAFKA_TLS_CA_FILE` | — | path | the platform's roots | `kafka.tls.ca-file` | — | PEM CA certificates of the brokers. |
-| `SNODRA_KAFKA_TLS_CLIENT_CERT_FILE` | — | path | none | `kafka.tls.client-cert-file` | — | PEM client certificate. |
-| `SNODRA_KAFKA_TLS_CLIENT_KEY_FILE` | — | path | none | `kafka.tls.client-key-file` | — | PEM private key of the client certificate. |
+| `SNODRA_KAFKA_SECURITY_PROTOCOL` | — | enum: `PLAINTEXT`, `SSL`, `SASL_PLAINTEXT`, `SASL_SSL` | none (the client's default) | `kafka.security-protocol` | — | |
+| `SNODRA_KAFKA_SASL_MECHANISM` | — | enum: `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512` | none (the client's default) | `kafka.sasl.mechanism` | — | Used with `SASL_PLAINTEXT` and `SASL_SSL`. |
+| `SNODRA_KAFKA_SASL_USERNAME` | — | string | none (the client's default) | `kafka.sasl.username` | — | |
+| `SNODRA_KAFKA_SASL_PASSWORD` | — | string, secret | none (the client's default) | `kafka.sasl.password` | — | |
+| `SNODRA_KAFKA_SASL_PASSWORD_FILE` | — | path | none (the client's default) | `kafka.sasl.password-file` | — | Wins over the password. |
+| `SNODRA_KAFKA_TLS_CA_FILE` | — | path | none (the client's default) | `kafka.tls.ca-file` | — | PEM CA certificates of the brokers. |
+| `SNODRA_KAFKA_TLS_CLIENT_CERT_FILE` | — | path | none (the client's default) | `kafka.tls.client-cert-file` | — | PEM client certificate. |
+| `SNODRA_KAFKA_TLS_CLIENT_KEY_FILE` | — | path | none (the client's default) | `kafka.tls.client-key-file` | — | PEM private key of the client certificate. |
 | `SNODRA_KAFKA_ADMIN_TIMEOUT_MS` | `SNODRA_KAFKA_ADMIN_TIMEOUT` | duration | `10000` (10s) | `kafka.admin-timeout` | — | The most one call to the brokers waits (an admin call, a commit, a status refresh's offsets). |
 | `SNODRA_KAFKA_STATUS_REFRESH_MS` | `SNODRA_KAFKA_STATUS_REFRESH` | duration | `1000` (1s) | `kafka.status-refresh` | — | How often a subscription refreshes the end offsets its lag is counted against. |
 | `SNODRA_KAFKA_MAX_POLL_RECORDS` | — | integer | `100` | `kafka.max-poll-records` | — | The most records one poll takes. |
@@ -229,6 +231,14 @@ The security rows from `SNODRA_KAFKA_SECURITY_PROTOCOL` to `SNODRA_KAFKA_TLS_CLI
 subset**: every library maps them onto its own Kafka client (the Java client's `security.protocol`, `sasl.mechanism`,
 `sasl.jaas.config` and `ssl.*` settings, librdkafka's, franz-go's options, aiokafka's arguments). Every other client
 setting is each language's own pass-through ([Language-specific settings](#language-specific-settings)).
+
+The subset has **no defaults of its own**: a subset variable that is unset sets nothing, and the client's own
+default applies, or what the library's pass-through sets for that setting. When a subset variable and the same client
+setting in the pass-through are both set (`SNODRA_KAFKA_SECURITY_PROTOCOL` together with Kotlin's
+`kafka.client-properties[security.protocol]` or Rust's `SNODRA_KAFKA_PROPERTY_SECURITY_PROTOCOL`), the startup fails
+naming both, even when they agree. The client keys a subset variable maps onto count as the same setting: the SASL
+variables are the client's SASL settings (`sasl.jaas.config` for the Java client, `sasl.username` and
+`sasl.password` for librdkafka), the TLS files its `ssl.*` settings.
 
 ## RabbitMQ Streams add-on
 
@@ -267,7 +277,7 @@ saga, deadline and external-call retentions above), wherever a library reads the
 | `SNODRA_STORE_SQL_NOTIFY` | — | boolean | `true` | `store.jdbc.notify` | — | PostgreSQL `LISTEN`/`NOTIFY` wakes the relays; off, they poll. |
 | `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` | `SNODRA_STORE_SQL_PURGE_INTERVAL` | duration | `60000` (1m) | `store.jdbc.purge-interval` | — | `0` turns the purge off. |
 | `SNODRA_STORE_MONGO_URI` | — | string, secret | required | `spring.mongodb.uri` | — | Exception to the naming rule. |
-| `SNODRA_STORE_MONGO_DATABASE` | — | string | required | `spring.mongodb.database` | — | Exception to the naming rule. |
+| `SNODRA_STORE_MONGO_DATABASE` | — | string | the database `SNODRA_STORE_MONGO_URI` names | `spring.mongodb.database` | — | Exception to the naming rule. Optional when the URI names a database (set, it wins over the URI's); required when the URI names none. |
 
 ## Old names
 
