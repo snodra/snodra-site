@@ -159,6 +159,8 @@ reads (a decimal number on every store today: Kafka, RabbitMQ Streams, in-memory
 - A position is at most 2^63−1 (9223372036854775807) on every official add-on. A RabbitMQ Streams offset is an
   unsigned 64-bit number on the wire, but no add-on accepts one above 2^63−1: every add-on refuses a larger position
   given to it (an ack, a redelivery, a reset target, a compare) as *invalid*, the same way, and none orders it by text.
+  A decimal position has no leading zero (`0` itself excepted), so one position has exactly one text: `"007"` is
+  *invalid*, never read as `7`.
 
 - At most 128 bytes each: the hub drops a segment named in more than 128 bytes and reads a longer position as
   unknown. An empty position means unknown or none.
