@@ -8,7 +8,7 @@ How the hub presents the processor status every service instance reports.
 
 A service's Kafka
 event handlers run in **event processors**: `default` for the handlers without a processing group, and one per named
-processing group (`@ProcessingGroup("orders")` in Kotlin, `builder.event_in("orders", …)` in Rust); each has its own
+processing group (`@ProcessingGroup("orders")` in Kotlin, `EventOptions::new().processing_group("orders")` in Rust); each has its own
 consumer group, `<service group>.<name>` (`<service group>.default` for `default`). Each instance reports its
 processors every 5 s in `InstanceStatus.processors` on each of its streams. The hub shows what the libraries measured
 (it reads no Kafka for this), and keeps nothing but the latest report of each live session. The lag of every

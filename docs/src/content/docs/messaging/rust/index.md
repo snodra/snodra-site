@@ -18,7 +18,8 @@ The library's own end-to-end tests run against the 0.8.0 image.
 ## What it gives you
 
 - One builder for the hub client, Kafka producers and consumers, outbox and handlers.
-- Annotated-free, closure handlers: `event`, `event_in`, `command`, `query`, `saga`.
+- Annotation-free closure handlers: `command_handler`, `query_handler`, `event_handler` (`event_handler_with` for a
+  processing group), `saga`.
 - Idempotent consumption with `processed_events`, named processors, dead letters and the admin API.
 - Message contracts: an optional `version`, JSON Schemas derived from the Rust types with `#[derive(MessageSchema)]`
   (or checked in with `schema = include_str!(..)`), declared in `Register` so the hub's

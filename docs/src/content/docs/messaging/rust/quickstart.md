@@ -38,7 +38,7 @@ async fn main() -> Result<(), MessagingError> {
     let builder = SnodraMessaging::builder(Config::from_env()?).await?;
     let events = builder.events();                                   // capture what handlers need
     let app = builder
-        .command::<Shout, _, _>(move |cmd, ctx| {
+        .command_handler::<Shout, _, _>(move |cmd, ctx| {
             let events = events.clone();
             async move {
                 let text = cmd.text.to_uppercase();
@@ -62,7 +62,7 @@ Event handlers receive an `EventContext { message, tx }`: `tx` is the message st
 consumer opened (`Arc<Mutex<Tx>>`), so writes done in it, including
 `events.publish_in(&event, key, &mut *ctx.tx.lock().await)`, commit together with the dedupe marker.
 
-Sending: `app.commands().send_command(&cmd, SendOptions::default()).await?` and
-`app.queries().send_query(&q, SendOptions { routing_key, timeout, ..Default::default() })`. Inside a handler
+Sending: `app.commands().send(&cmd, SendOptions::default()).await?` and
+`app.queries().send(&q, SendOptions { routing_key, timeout, ..Default::default() })`. Inside a handler
 the caller's `correlationId` and bearer token are forwarded automatically (task-local
 `MessageContext::current()`).

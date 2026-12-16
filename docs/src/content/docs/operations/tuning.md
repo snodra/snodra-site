@@ -26,7 +26,7 @@ rejection to latency.
 ## Permits and handler concurrency
 
 Each service announces how many requests it can take (`hub.max-concurrent-handlers` in Kotlin,
-`SNODRA_MAX_CONCURRENT_HANDLERS` in Rust, 256 by default). The server sends a request only while the
+`SNODRA_SERVER_MAX_CONCURRENT_HANDLERS` in Rust, 256 by default). The server sends a request only while the
 instance has a permit; permits return as handlers complete. Set the value to what the handler can
 actually run at once, not to the thread pool size. A one-permit instance is no longer capped at
 about 20 requests per second, but it is still one-at-a-time.

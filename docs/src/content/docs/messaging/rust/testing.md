@@ -71,8 +71,8 @@ async fn two_services_and_their_hub() -> Result<(), MessagingError> {
     config.hub_address = hub.address();
     let owner = stores
         .install(SnodraMessaging::builder(config).await?)
-        .event::<OrderPlaced, _, _>(|_placed, _ctx| async { Ok(()) })   // the "default" processor
-        .command::<PlaceOrder, _, _>(|order, _ctx| async move {
+        .event_handler::<OrderPlaced, _, _>(|_placed, _ctx| async { Ok(()) })   // the "default" processor
+        .command_handler::<PlaceOrder, _, _>(|order, _ctx| async move {
             println!("placed {}", order.order);
             Ok(())
         })
@@ -88,8 +88,7 @@ async fn two_services_and_their_hub() -> Result<(), MessagingError> {
     assert!(caller.await_registered(Duration::from_secs(5)).await?);
 
     caller
-        .commands()
-        .send_command(&PlaceOrder { order: "o-1".into() }, Default::default())
+        .commands().send(&PlaceOrder { order: "o-1".into() }, Default::default())
         .await?;
 
     // Processor control reaches the instance it names.

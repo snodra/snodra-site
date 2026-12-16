@@ -45,12 +45,17 @@ Choose the store with `snodra.messaging.event-store=kafka` when another event st
 classpath too, or pass it to `snodra.New` with `WithEventStore` in Go. The source topic and the
 dead-letter mode are core settings; see [the messaging model](/docs/messaging/).
 
-Rust, from the environment:
+Rust: `KafkaConfig::from_env()` (a `Result`) reads the shared variables of the table above and maps each to its
+librdkafka key: `bootstrap.servers`, `security.protocol`, `sasl.mechanism`, `sasl.username` / `sasl.password`,
+`ssl.ca.location`, `ssl.certificate.location` / `ssl.key.location`. `SNODRA_KAFKA_MAX_POLL_RECORDS` sets
+`queued.min.messages` (librdkafka has no max-poll-records: it bounds the records fetched ahead per partition). A duration
+also takes its unit form (`SNODRA_KAFKA_ADMIN_TIMEOUT=10s`). On top:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SNODRA_KAFKA_BOOTSTRAP` | `kafka:19092` | The bootstrap servers |
-| `SNODRA_KAFKA_PROPERTY_<NAME>` | none | One librdkafka property for every client; `_` for `.` and `__` for `_` |
+| `SNODRA_KAFKA_PROPERTY_<NAME>` | none | One librdkafka property for every client; `_` for `.` and `__` for `_`. One that a shared variable also sets fails the startup naming both, even when they agree |
+
+`SNODRA_KAFKA_BOOTSTRAP` is refused, naming `SNODRA_KAFKA_BOOTSTRAP_SERVERS`.
 
 TLS needs the crate's `ssl` feature. Without it, a configuration that asks for TLS is refused when
 the store or browser opens.

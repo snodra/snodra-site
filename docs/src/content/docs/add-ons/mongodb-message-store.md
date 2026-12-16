@@ -49,10 +49,13 @@ naming the setting (and the shared variable that set it). Every dead-letter read
 passed, whenever the TTL monitor gets to it, so an expired letter never blocks its key.
 
 Rust: `SNODRA_STORE_INIT_SCHEMA` and the `SNODRA_*_RETENTION_MS` variables of `Config::from_env`
-(`SNODRA_OUTBOX_RETENTION_MS` 7 d and `SNODRA_IDEMPOTENCY_RETENTION_MS` 30 d among them; each at least 1000). A
-retention changed on an existing database fails `start()` (MongoDB refuses a TTL index of the same name with other
-options) until that TTL index is changed (`collMod` with the new `expireAfterSeconds`) or dropped. The client, database
-and pool are yours; pass the store to `.store(...)`.
+(`SNODRA_OUTBOX_RETENTION_MS` 7 d and `SNODRA_IDEMPOTENCY_RETENTION_MS` 30 d among them; each at least 1000, a
+duration also in unit form, `SNODRA_OUTBOX_RETENTION=7d`). A retention changed on an existing database fails `start()`
+(MongoDB refuses a TTL index of the same name with other options) until that TTL index is changed (`collMod` with the
+new `expireAfterSeconds`) or dropped. With `SNODRA_STORE_INIT_SCHEMA=false` `start()` checks every index instead (keys,
+uniqueness, partial filter, TTL) and fails with one message naming each collection and index that is missing or
+differs; a TTL that differs names the retention's variable and both values. A transaction begun by another `MongoStore`
+is refused before anything is written. The client, database and pool are yours; pass the store to `.store(...)`.
 
 Go, through `mongo.FromEnv` and `mongo.Config`:
 

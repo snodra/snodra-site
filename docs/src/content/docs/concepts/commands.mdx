@@ -42,7 +42,7 @@ suspend fun handle(command: PlaceOrder): PlaceOrderResult {
 <TabItem label="Rust">
 
 ```rust
-.command::<PlaceOrder, _, _>(|command, _ctx| async move {
+.command_handler::<PlaceOrder, _, _>(|command, _ctx| async move {
     // write state, publish events, return the reply
     Ok(PlaceOrderResult { order_id: command.order_id })
 })

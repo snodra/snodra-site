@@ -59,7 +59,7 @@ class CatalogueSearch {
 
 ```rust
 let app = SnodraMessaging::builder(config).await?
-    .shared_query::<SearchEverything, _, _>(|q, _ctx| async move { Ok(SearchHits { .. }) })
+    .shared_query_handler::<SearchEverything, _, _>(|q, _ctx| async move { Ok(SearchHits { .. }) })
     .start().await?;
 ```
 
@@ -93,7 +93,7 @@ let mut parts = app.queries().scatter_gather_stream(&SearchEverything { text }, 
 | Part failure | `RemoteHandlerException.code`: the hub's code (`HANDLER_ERROR`, `HANDLER_DISCONNECTED`, `RESOURCE_EXHAUSTED`, ...) | `RemoteError { code, message, details }`; `into_error(type)` gives the unary error |
 
 - **Options.** `timeout` is the deadline of the whole gather, sent as `timeout_ms` under the
-  usual rules (default `request-timeout` / `Config.hub_request_timeout`, else the hub's bound;
+  usual rules (default `request-timeout` / `Config.request_timeout`, else the hub's bound;
   zero is unset). `maxResults` / `max_results > 0` ends the gather after that many successful
   parts. `priority` is the `Request.priority` of every target request (default per type, else 0).
 - **Result.** One part per target that answered, successes and failures, in arrival order;
@@ -170,8 +170,8 @@ message_type!(ExportWorkouts, "workouts.ExportWorkouts");
 impl StreamingQuery for ExportWorkouts { type Item = WorkoutRow; }
 
 let app = SnodraMessaging::builder(config).await?
-    .streaming_query::<ExportWorkouts, _, _, _>(|q, _ctx| async move { Ok(repo.stream_by_owner(q.owner_id)) })
-    // .shared_streaming_query::<Search, _, _, _>(..)   // many services may own it
+    .streaming_query_handler::<ExportWorkouts, _, _, _>(|q, _ctx| async move { Ok(repo.stream_by_owner(q.owner_id)) })
+    // .shared_streaming_query_handler::<Search, _, _, _>(..)   // many services may own it
     .start().await?;
 ```
 
@@ -213,17 +213,16 @@ while let Some(row) = rows.next().await { writer.write(row?); }
   part arrives within it (from the forward, reset by every part, paused while the credit is
   exhausted; a queue wait at the hub is bounded by it too), sent as `timeout_ms` under the usual
   rules (default `request-timeout` /
-  `Config.hub_request_timeout`, else the hub's bound). `maxResults` / `max_results > 0` ends the
+  `Config.request_timeout`, else the hub's bound). `maxResults` / `max_results > 0` ends the
   stream after that many parts: the hub sends the end and cancels the handler (the handler always
   gets `max_results = 0`). `priority` is the forwarded request's (default per type, else 0).
   `initialCredit` / `initial_credit` is the credit window, below. The hub also bounds a stream's
   whole life (`SNODRA_SERVER_MAX_STREAM_DURATION`, 10 min by default): `CANCELLED`.
 - **The stream always goes through the hub**, also from a service that owns the type (no
   local short-circuit).
-- **Owned stream (Rust).** `Sender::stream` borrows the `Sender` for the stream's life;
-  `Sender::stream_owned(self: &Arc<Self>, &q, StreamOptions) -> Result<BoxStream<'static,
-  Result<Q::Item, MessagingError>>, MessagingError>` is the owned variant for a spawned task or an
-  HTTP streaming body.
+- **Owned stream (Rust).** `QueryBus::stream(&q, StreamOptions) -> Result<BoxStream<'static,
+  Result<Q::Item, MessagingError>>, MessagingError>` holds the shared sender: the stream can be moved into a
+  spawned task or returned as an HTTP streaming body.
 
 **Credits and back-pressure.** `initialCredit` / `initial_credit` is the window: the handler may
 send that many parts before the collector consumed any. The handler's library sends parts only
@@ -323,8 +322,7 @@ is retried: the flow throws, a broken hub stream as `HubConnectionLost`. Kotlin 
     `InvalidMessageException` / `InvalidMessage` "stream lost N parts" (2026-11-01).
 11. **A Kotlin collector's exception is never a transport failure**: `Cancel`, no failover
     (2026-11-01).
-12. **Rust `Sender::stream` borrows; `Sender::stream_owned` is the `'static` variant**
-    (2026-11-01).
+12. **Rust `QueryBus::stream` is `'static`** (2026-11-01; the borrowing variant was removed 2026-12).
 13. **Kotlin reads `initial_credit` as unsigned** (2026-11-01).
 14. **A hub `Cancel` does not interrupt a blocking Kotlin handler or a Rust handler's
     non-abortable section** (Rust: spawn the critical part) (2026-11-01).
@@ -332,7 +330,7 @@ is retried: the flow throws, a broken hub stream as `HubConnectionLost`. Kotlin 
 
 Sandbox: `examples.Rows(count, failAt)` is a shared streaming type served by service-b (Kotlin,
 `@QueryHandler(shared = true)` returning `Flow<Row>`) and service-c (Rust,
-`shared_streaming_query`); service-a's `GET /stream/rows?count=&credit=&maxResults=&take=&failAt=`
+`shared_streaming_query_handler`); service-a's `GET /stream/rows?count=&credit=&maxResults=&take=&failAt=`
 opens the stream with those options and returns the collected rows, and the examples smoke (steps
 19, 19b, 19c) checks 1000 rows in order from each owner, a collector-side cancel that leaves
 nothing in flight on either hub, and a handler failure mapped to 502 (see
@@ -372,8 +370,8 @@ impl SubscriptionQuery for WatchAccount { type Initial = AccountView; type Updat
 let builder = SnodraMessaging::builder(config).await?;
 let emitter = builder.emitter();                  // capture it before start(), in the code that changes the data
 let app = builder
-    .subscription_query::<WatchAccount, _, _>(|q, _ctx| async move { Ok(repo.view(&q.account_id).await?) })
-    // .shared_subscription_query::<WatchAccount, _, _>(..)   // many services may own it
+    .subscription_query_handler::<WatchAccount, _, _>(|q, _ctx| async move { Ok(repo.view(&q.account_id).await?) })
+    // .shared_subscription_query_handler::<WatchAccount, _, _>(..)   // many services may own it
     .start().await?;
 ```
 
@@ -452,7 +450,7 @@ result.updates.collect { change -> render(change) }   // completes when the hand
 
 ```rust
 // Sender::subscribe(self: &Arc<Self>, &q, SubscriptionOptions) -> Result<Subscription<Q>, MessagingError>
-let sub = app.sender().subscribe(&WatchAccount { account_id }, SubscriptionOptions {
+let sub = app.queries().subscribe(&WatchAccount { account_id }, SubscriptionOptions {
     timeout: Some(Duration::from_secs(5)), max_results: 0, priority: None, initial_credit: 32, retry: None,
 }).await?;                                      // returns once the initial result is in
 render(&sub.initial);
@@ -472,7 +470,7 @@ context are read when `subscribe` is called, not when the flow is collected. A s
 goes through the hub, also from a service that owns the type.
 
 - **Options.** `timeout` bounds the **initial request only**: the hub queue wait plus the handler,
-  sent as `timeout_ms` under the usual rules (default `request-timeout` / `Config.hub_request_timeout`,
+  sent as `timeout_ms` under the usual rules (default `request-timeout` / `Config.request_timeout`,
   else the hub's bound); there is no idle timeout, a quiet subscription is not a broken one.
   `maxResults` / `max_results > 0` ends the subscription after that many **updates** (the initial
   result does not count): the hub sends the clean end and cancels the handlers' side. `priority` is
@@ -899,11 +897,11 @@ let app = SnodraMessaging::builder(Config::from_env()?).await?
     // `store`: the service's message store add-on; start() refuses the adapter without one.
     .store(store)
     // IdempotencyKey::default() is the relay's idempotency-key header; false: a crashed call is UNKNOWN, not re-run.
-    .idempotent_command::<RequestCharge, _, _>(IdempotencyKey::default(), false, move |c, ctx| {
+    .idempotent_command_handler::<RequestCharge, _, _>(IdempotencyKey::default(), false, move |c, ctx| {
         let gateway = gateway.clone();
         async move { gateway.charge(&c.payment_ref, &ctx.headers["idempotency-key"]).await }
     })
-    // An event handler: .idempotent_event::<E, _, _>(key, external_idempotent, handler); its body runs in stage 1's
+    // An event handler: .idempotent_event_handler::<E, _, _>(key, external_idempotent, handler); its body runs in stage 1's
     // transaction.
     .start().await?;
 ```
@@ -1356,7 +1354,7 @@ Built in every official library and on the hub; the hub side:
 [Event processors](/docs/server/event-processors/).
 
 - **Named processors.** `@ProcessingGroup("orders")` on a handler class (Kotlin) or
-  `builder.event_in::<E, _, _>("orders", handler)` (Rust) runs those handlers in their own Kafka consumer, group
+  `builder.event_handler_with::<E, _, _>(EventOptions::new().processing_group("orders"), handler)` (Rust) runs those handlers in their own Kafka consumer, group
   `<service group>.orders`, with markers `processor:orders:<eventId>`; everything else is in processor `default`, group
   `<service group>.default`, markers `processor:default:<eventId>`. Names match
   `^[a-z0-9][a-z0-9-]{0,47}$` (not `default`). One event type may be handled in several processors. Sagas run only in
@@ -1462,10 +1460,10 @@ Rust (`snodra-messaging`; [Processor control](/docs/messaging/rust/api/#processo
 use snodra_messaging::processors::{EventOptions, ResetContext, ResetTarget};
 
 let app = SnodraMessaging::builder(Config::from_env()?).await?
-    .event_in::<OrderPlaced, _, _>("orders", |e, ctx| async move { insert_row(&e, &ctx).await })
+    .event_handler_with::<OrderPlaced, _, _>(EventOptions::new().processing_group("orders"), |e, ctx| async move { insert_row(&e, &ctx).await })
     // Never again in a replay; its marker is still written.
-    .event_with::<OrderPlaced, _, _>(
-        EventOptions::new().processor("orders").disallow_replay(),
+    .event_handler_with::<OrderPlaced, _, _>(
+        EventOptions::new().processing_group("orders").disallow_replay(),
         |e, ctx| async move { mail_confirmation(&e).await },
     )
     // Once per reset that replays something, on the executing instance, before markers and offsets change;
@@ -1483,9 +1481,9 @@ app.processor_control().resume("orders").await?;
 
 - **Types.** Kotlin: the annotations `@ResetHandler` (a method with no parameter or a `ResetContext`; it may suspend)
   and `@DisallowReplay` (a method, or every `@EventHandler` of a class); the beans `ProcessorControl` (the hub's
-  `ControlInbound`; `pause`, `resume`) and `ProcessorControlStore` (the collection). Rust: `builder.event_with(EventOptions,
-  handler)` (`event` and `event_in` are that call with default options) and `builder.reset_handler(processor, f)`;
-  `processors::{ProcessorControl (pause, resume, handle), EventOptions (processor, disallow_replay)}`,
+  `ControlInbound`; `pause`, `resume`) and `ProcessorControlStore` (the collection). Rust: `builder.event_handler_with(EventOptions,
+  handler)` (`event_handler` is that call with default options) and `builder.reset_handler(processor, f)`;
+  `processors::{ProcessorControl (pause, resume, handle), EventOptions (processing_group, disallow_replay)}`,
   `processors::control_store` (`ControlDocument`, `ControlStore`, `PROCESSOR_CONTROL_COLLECTION`), `hub::PROCESSOR_CONTROL`,
   `Inbound::Control`. Both: `ResetContext { processor, operationId / operation_id, target, ranges }`, `ResetTarget`
   (`Earliest`, `Latest`, `Timestamp`, `Offsets`), `ReplayRange { topic, partition, from, until }`.

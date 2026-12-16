@@ -41,8 +41,10 @@ its own properties:
 | `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` | `snodra.messaging.store.jdbc.purge-interval` | `1m` | How often retention runs; `0` turns the purge off |
 | `SNODRA_STORE_SQL_URL` | `spring.datasource.url` | required | The connection; the rest of `spring.datasource.*` is the service's normal Spring Boot settings |
 
-Rust: `SNODRA_STORE_SQL_NOTIFY`, `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` and
-`SNODRA_STORE_INIT_SCHEMA`; the purge keeps what the `SNODRA_*_RETENTION_MS` variables of `Config::from_env` say
+Rust: `SqlxSettings::from_env()` reads `SNODRA_STORE_SQL_NOTIFY` and `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` (or
+`SNODRA_STORE_SQL_PURGE_INTERVAL=1m`) and refuses `SNODRA_STORE_SQL_DRIVER`, naming `SNODRA_STORE_SQL_DIALECT`; the
+dialect is the pool's type and the pool is built in code, so it reads neither the URL nor the dialect.
+`SNODRA_STORE_INIT_SCHEMA` is the core's; the purge keeps what the `SNODRA_*_RETENTION_MS` variables of `Config::from_env` say
 (`SNODRA_OUTBOX_RETENTION_MS` 7 d and `SNODRA_IDEMPOTENCY_RETENTION_MS` 30 d among them; each at least 1000).
 
 Go, through `sql.FromEnv` and `sql.Config`:

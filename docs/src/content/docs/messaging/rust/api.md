@@ -85,8 +85,8 @@ message_type!(
   exactly that message (no type prefix) and details `[]` (an empty JSON list), as `RemoteHandler` whose text is the
   message.
 - **Version headers.** Every request carries `snodra-schema-version` (the `VERSION` of the request type) and
-  `snodra-response-schema-version` (the version of the answer the call expects: the reply type of `send_command` and
-  `send_query`, the item type of `stream`, the initial type of `subscribe`; a reply that is a message type, also
+  `snodra-response-schema-version` (the version of the answer the call expects: the reply type of `CommandBus::send` and
+  `QueryBus::send`, the item type of `stream`, the initial type of `subscribe`; a reply that is a message type, also
   inside `Option`, `Box`, `Arc` or `Rc`, gives its own version, any other reply is 1), always explicit, also for
   version 1. This holds for every mode (unary, scatter-gather, streaming, subscription), for a call answered in-process,
   whose handler sees both in `MessageContext.headers`, and for the saga relay, which sends the versions the saga
@@ -120,7 +120,7 @@ message_type!(
   through the hub, the saga relay's commands included, so a routing key keeps its instance affinity. Together with the
   hub turned off it is refused at startup (`SnodraMessaging::builder`, or `start()` for the builder's setting), with an
   error naming both settings, whether they came from code or from the environment. One limit: before `start()`, an
-  idempotent command type of this service (`idempotent_command`) is not answered in-process. It goes through the hub
+  idempotent command type of this service (`idempotent_command_handler`) is not answered in-process. It goes through the hub
   like another service's command, because its call records are bound by `start()`; with no hub yet it fails as never
   sent with `HubUnavailable`, and its handler does not run: at its deadline while a hub is awaited, at once with the
   hub turned off (unless a retry policy retries it until its budget).
@@ -181,12 +181,12 @@ message_type!(
   grants or 50 ms after the first unsent one. Requests that arrive before the ack follow the same
   rule.
 - **SendOptions**: `routing_key`, `timeout`, `authorization`, `priority` (else
-  `SNODRA_SERVER_PRIORITIES` for the type, else 0) and `retry` (else `Config.hub_retry`, from
+  `SNODRA_SERVER_PRIORITIES` for the type, else 0) and `retry` (else `Config.retry`, from
   `SNODRA_SERVER_RETRY_*`). A `RetryPolicy` is in force as written: `RetryPolicy::default()` is 3
   attempts, 100 ms doubling to 2 s; `Some(RetryPolicy::NONE)` (one attempt) switches a configured
   policy off for one call. A policy with `max_attempts: 0` fails the call with `InvalidMessage`
   before anything is sent (`Config::validate` rejects it at startup).
-- **Retry** (opt-in: no policy applies unless `Config.hub_retry` or `SendOptions.retry` sets
+- **Retry** (opt-in: no policy applies unless `Config.retry` or `SendOptions.retry` sets
   one): `retry::is_retryable(kind, &error)` is the one classification (shared with
   the saga relay). Commands retry `HubUnavailable`, `NoHandler` and `HandlerBusy` (the handler never
   ran); queries also `HandlerDisconnected`, `Timeout` and `HubConnectionLost`. A command whose
@@ -304,15 +304,15 @@ use snodra_messaging::hub::{ScatterOptions, ScatterPart, ScatterResult};
 // Handler side: several services may own Search. A per-target request has the id `<id>#<n>`
 // and is served like any query.
 let app = SnodraMessaging::builder(config).await?
-    .shared_query::<Search, _, _>(|q, ctx| async move { Ok(Hits { .. }) })
+    .shared_query_handler::<Search, _, _>(|q, ctx| async move { Ok(Hits { .. }) })
     .start().await?;
 
 // Sender side: every live instance of every owner answers.
 let result: ScatterResult<Hits> = app.queries().scatter_gather(&Search { term }, ScatterOptions {
-    timeout: Some(Duration::from_secs(2)), // the whole gather; else Config.hub_request_timeout, else the hub's
+    timeout: Some(Duration::from_secs(2)), // the whole gather; else Config.request_timeout, else the hub's
     max_results: 0,                        // end after this many successful parts (0: all targets)
     priority: None,                        // else SNODRA_SERVER_PRIORITIES for the type, else 0
-    retry: None,                           // else Config.hub_retry; Some(RetryPolicy::NONE): no retry
+    retry: None,                           // else Config.retry; Some(RetryPolicy::NONE): no retry
 }).await?;
 for ScatterPart { service, instance, outcome } in result.parts { /* arrival order */ }
 let (failed, timed_out) = (result.failed, result.timed_out);
@@ -324,23 +324,23 @@ while let Some(part) = parts.next().await { let part = part?; /* ... */ }
 
 | API | Signature |
 |---|---|
-| Register a shared query | `SnodraMessagingBuilder::shared_query::<Q, F, Fut>(handler) -> Self` (also `HandlerRegistry::shared_query`) |
+| Register a shared query | `SnodraMessagingBuilder::shared_query_handler::<Q, F, Fut>(handler) -> Self` (also `HandlerRegistry::shared_query_handler`) |
 | Registered types | `HandlerRegistry::query_types()` (every query, exclusive and shared), `exclusive_query_types()`, `shared_query_types()`; `registered_types() -> RegisteredTypes { commands, queries (exclusive), shared_queries }` is what the `Register` announces |
-| Gather | `Sender::scatter_gather<Q: Query>(&self, &Q, ScatterOptions) -> Result<ScatterResult<Q::Reply>, MessagingError>` |
-| Stream | `Sender::scatter_gather_stream<Q: Query>(&self, &Q, ScatterOptions) -> impl Stream<Item = Result<ScatterPart<Q::Reply>, MessagingError>>` |
+| Gather | `QueryBus::scatter_gather<Q: Query>(&self, &Q, ScatterOptions) -> Result<ScatterResult<Q::Reply>, MessagingError>` |
+| Stream | `QueryBus::scatter_gather_stream<Q: Query>(&self, &Q, ScatterOptions) -> impl Stream<Item = Result<ScatterPart<Q::Reply>, MessagingError>>` |
 | Options | `ScatterOptions { timeout: Option<Duration>, max_results: u32, priority: Option<i32>, retry: Option<RetryPolicy> }` (`Default`) |
 | Result | `ScatterResult<R> { parts: Vec<ScatterPart<R>>, failed: u32, timed_out: u32 }` |
 | Part | `ScatterPart<R> { service: String, instance: String, outcome: Result<R, RemoteError> }` |
 | Part failure | `RemoteError { code: ErrorCode, message: String, details: Vec<u8> }`, `into_error(type)` gives the unary error |
 
-- **Shared registration.** `shared_query` puts the type in `Register.shared_query_types` instead
-  of `query_types`. Registering one type both as `query` and `shared_query` panics at startup.
+- **Shared registration.** `shared_query_handler` puts the type in `Register.shared_query_types` instead
+  of `query_types`. Registering one type both as `query_handler` and `shared_query_handler` panics at startup.
   Exclusive vs shared must be consistent across **every** registrant of the type, in every
   service: the hub answers `ALREADY_EXISTS` at register time to the one that disagrees (the
   connection keeps retrying at the backoff cap, `last_rejection` says why). Switching a type
   between the two needs every registrant gone and the owner grace expired. Commands are never
   shared.
-- **Point queries still work.** `send_query` on a shared type goes to one live instance of any
+- **Point queries still work.** `QueryBus::send` on a shared type goes to one live instance of any
   owner (one round-robin pool over all owners at the hub).
 - **Answers.** One part per target answer, in arrival order; a failed target is a part whose
   `outcome` is a `RemoteError` (the handler's error, or `HANDLER_DISCONNECTED`,
@@ -355,7 +355,7 @@ while let Some(part) = parts.next().await { let part = part?; /* ... */ }
   dropped, none is retried on its own); one never written moves to the next hub like a unary
   request. The local guard (the hub's bound plus 1 s) covers the whole gather (`Timeout`).
   Parts and ends of unknown requests are ignored, and dropping the stream abandons the gather.
-- **Retry.** `ScatterOptions.retry` (else `Config.hub_retry`) applies to the whole gather for the same errors as a unary query
+- **Retry.** `ScatterOptions.retry` (else `Config.retry`) applies to the whole gather for the same errors as a unary query
   (`HubUnavailable`, `NoHandler`, `HandlerBusy`, `HandlerDisconnected`, `Timeout`,
   `HubConnectionLost`): a retry is a new gather with a fresh id, collected from scratch, within the
   same budget. The stream retries only until its first part; after that an error ends it.
@@ -379,34 +379,32 @@ impl StreamingQuery for Export { type Item = Row; }
 // Handler side: return any `Stream<Item = Result<Row, MessagingError>>`; it is pulled at most
 // one item ahead of the sender's credit. An `Err` item ends the stream with that error.
 let app = SnodraMessaging::builder(config).await?
-    .streaming_query::<Export, _, _, _>(|q, ctx| async move { Ok(rows_since(q.since)) })
-    // .shared_streaming_query::<Search, _, _, _>(..)   // many services may own it
+    .streaming_query_handler::<Export, _, _, _>(|q, ctx| async move { Ok(rows_since(q.since)) })
+    // .shared_streaming_query_handler::<Search, _, _, _>(..)   // many services may own it
     .start().await?;
 
 // Sender side: the open waits for the first item (or the end, or a failure); then pull.
 let mut rows = app.queries().stream(&Export { since }, StreamOptions {
-    timeout: None,         // idle timeout (hub-side, reset by every part); else Config.hub_request_timeout, else the hub's
+    timeout: None,         // idle timeout (hub-side, reset by every part); else Config.request_timeout, else the hub's
     max_results: 0,        // end after this many items (the hub cancels the handler); 0: no limit
     priority: None,        // else SNODRA_SERVER_PRIORITIES for the type, else 0
     initial_credit: 64,    // the credit window; half of it is refilled every time half was consumed
-    retry: None,           // else Config.hub_retry; only until the first item
+    retry: None,           // else Config.retry; only until the first item
 }).await?;
 while let Some(row) = rows.next().await { let row = row?; /* in the handler's order */ }
 
-// `stream` borrows the sender: its stream cannot leave the scope of `app.queries()`. For an
-// HTTP streaming body or a spawned task, `stream_owned` on the shared sender is `'static`.
-let rows = app.sender().stream_owned(&Export { since }, StreamOptions::default()).await?;
+// The stream is `'static`: it can be returned as an HTTP streaming body or moved into a task.
+let rows = app.queries().stream(&Export { since }, StreamOptions::default()).await?;
 tokio::spawn(async move { rows.try_for_each(|row| async { Ok(()) }).await });
 ```
 
 | API | Signature |
 |---|---|
 | Trait | `trait StreamingQuery: MessageType + Serialize + DeserializeOwned + Send + Sync + 'static { type Item: Serialize + DeserializeOwned + Send + 'static; }` |
-| Register a handler | `SnodraMessagingBuilder::streaming_query::<Q, F, Fut, S>(handler) -> Self` and `shared_streaming_query` (also on `HandlerRegistry`), with `F: Fn(Q, MessageContext) -> Fut`, `Fut: Future<Output = Result<S, MessagingError>>`, `S: Stream<Item = Result<Q::Item, MessagingError>> + Send + 'static` (a `BoxStream` fits) |
+| Register a handler | `SnodraMessagingBuilder::streaming_query_handler::<Q, F, Fut, S>(handler) -> Self` and `shared_streaming_query_handler` (also on `HandlerRegistry`), with `F: Fn(Q, MessageContext) -> Fut`, `Fut: Future<Output = Result<S, MessagingError>>`, `S: Stream<Item = Result<Q::Item, MessagingError>> + Send + 'static` (a `BoxStream` fits) |
 | Registered types | `HandlerRegistry::streaming_query_types()` (exclusive and shared); `registered_types() -> RegisteredTypes { commands, queries, shared_queries, streaming_queries }`: `streaming_queries` are the exclusive streaming types, announced in `Register.query_types` with `queries`; a shared streaming type is in `shared_queries` like any shared query (the hub does not tell a streaming type from a unary one: the mode is the sender's choice) |
-| Stream | `Sender::stream<Q: StreamingQuery>(&self, &Q, StreamOptions) -> Result<BoxStream<'_, Result<Q::Item, MessagingError>>, MessagingError>` (`async`): the stream borrows the sender |
-| Owned stream | `Sender::stream_owned<Q: StreamingQuery>(self: &Arc<Self>, &Q, StreamOptions) -> Result<BoxStream<'static, Result<Q::Item, MessagingError>>, MessagingError>` (`async`): the stream holds a clone of the `Arc<Sender>`, so it can be returned or moved into a task; `SnodraMessaging::sender()` (and the builder's `sender()`) is that `Arc`. Same behaviour otherwise |
-| Options | `StreamOptions { timeout: Option<Duration>, max_results: u32, priority: Option<i32>, initial_credit: u32, retry: Option<RetryPolicy> }` (`Default`: `initial_credit` 64, `hub::DEFAULT_CREDIT`; 0 reads as 64; `retry` `None`: `Config.hub_retry`) |
+| Stream | `QueryBus::stream<Q: StreamingQuery>(&self, &Q, StreamOptions) -> Result<BoxStream<'static, Result<Q::Item, MessagingError>>, MessagingError>` (`async`): the stream holds the shared sender, so it can be returned or moved into a task (`app.queries()`) |
+| Options | `StreamOptions { timeout: Option<Duration>, max_results: u32, priority: Option<i32>, initial_credit: u32, retry: Option<RetryPolicy> }` (`Default`: `initial_credit` 64, `hub::DEFAULT_CREDIT`; 0 reads as 64; `retry` `None`: `Config.retry`) |
 | Errors | `MessagingError::NoHandler`, `InvalidMessage`, `Timeout`, `RemoteHandler`, `HandlerDisconnected`, `HandlerBusy`, `Cancelled` (the hub's max stream duration), `HubUnavailable`, `HubConnectionLost`, `Serialization` |
 
 - **One handler, one instance.** A stream goes to one hub (unkeyed round-robin), which picks one
@@ -416,7 +414,7 @@ tokio::spawn(async move { rows.try_for_each(|row| async { Ok(()) }).await });
   whatever its kind, and the mode must match it: a stream to a type whose handler is unary ends
   with `INVALID_REQUEST` ("`<type>` is not a streaming query handler (it answers mode UNARY)"),
   a unary query to a streaming type is answered `INVALID_REQUEST` ("`<type>` is a streaming
-  query: send it with Sender::stream (mode STREAMING)"): the caller used the wrong mode, which no
+  query: send it with QueryBus::stream (mode STREAMING)"): the caller used the wrong mode, which no
   retry fixes (`InvalidMessage`, never retried), unlike `NoHandler` for a type the instance does
   not serve at all.
 - **Credits.** The handler's stream is pulled at most one item ahead of the credit
@@ -427,10 +425,8 @@ tokio::spawn(async move { rows.try_for_each(|row| async { Ok(()) }).await });
   time that many items were pulled by the caller (not on arrival), so a handler never runs more
   than a window (plus the held item) ahead of the consumer. Items use the unary reply codec
   (`()` accepts `{}`).
-- **Borrow or share.** `stream` returns `BoxStream<'a>` borrowing the `&'a Sender`: the stream
-  lives inside that borrow, so it cannot be returned from a handler that only borrowed the app
-  (an HTTP streaming body) or moved into `tokio::spawn`. `stream_owned` takes `&Arc<Sender>` and
-  returns `BoxStream<'static>` holding a clone of it: the sender outlives the stream, and the
+- **Owned.** `QueryBus::stream` returns `BoxStream<'static>` holding the shared sender: it can be returned
+  from a handler that only borrowed the app (an HTTP streaming body) or moved into `tokio::spawn`, and the
   drop guard (`Cancel` on drop before the end) works the same.
 - **Open.** `stream().await` returns once the first item is in (or the end: an empty stream), so
   everything before that is the call's error: `NoHandler` (no owner), `InvalidMessage` (a
@@ -466,7 +462,7 @@ tokio::spawn(async move { rows.try_for_each(|row| async { Ok(()) }).await });
   stream (a race, a lost `Flow` or `Cancel`) cannot leak the handler task. The handler
   permit (`max_concurrent_handlers`, and the hub's) is held for the whole stream and released on
   every ending path.
-- **Retry.** `StreamOptions.retry` (else `Config.hub_retry`) applies until the first item, for the same errors as a unary query
+- **Retry.** `StreamOptions.retry` (else `Config.retry`) applies until the first item, for the same errors as a unary query
   (`HubUnavailable`, `NoHandler`, `HandlerBusy`, `HandlerDisconnected`, `Timeout`,
   `HubConnectionLost`): a retry is a new stream with a fresh id; a hub stream lost while the
   request still sat in its outbound buffer moves to the next hub with the same id, as a unary
@@ -497,8 +493,8 @@ impl SubscriptionQuery for Prices { type Initial = Quote; type Update = Tick; }
 let builder = SnodraMessaging::builder(config).await?;
 let emitter = builder.emitter();
 let app = builder
-    .subscription_query::<Prices, _, _>(|q, ctx| async move { Ok(latest_quote(&q.symbol).await?) })
-    // .shared_subscription_query::<Prices, _, _>(..)   // many services may own it
+    .subscription_query_handler::<Prices, _, _>(|q, ctx| async move { Ok(latest_quote(&q.symbol).await?) })
+    // .shared_subscription_query_handler::<Prices, _, _>(..)   // many services may own it
     .start().await?;
 
 // ... wherever the data changes (after the commit of the write that changed it):
@@ -507,12 +503,12 @@ emitter.complete::<Prices>(|q| q.symbol == "ACME");                       // a c
 emitter.complete_exceptionally::<Prices>(|_| true, &MessagingError::Storage("feed down".into()));
 
 // Sender side: `subscribe` returns once the initial result is in.
-let sub = app.sender().subscribe(&Prices { symbol: "ACME".into() }, SubscriptionOptions {
-    timeout: None,        // the initial result's timeout (queue wait + handler); else Config.hub_request_timeout, else the hub's
+let sub = app.queries().subscribe(&Prices { symbol: "ACME".into() }, SubscriptionOptions {
+    timeout: None,        // the initial result's timeout (queue wait + handler); else Config.request_timeout, else the hub's
     max_results: 0,       // end after this many updates (the initial result does not count); 0: no limit
     priority: None,       // the initial request's; else SNODRA_SERVER_PRIORITIES for the type, else 0
     initial_credit: 64,   // the credit window; half of it is refilled every time half was consumed
-    retry: None,          // else Config.hub_retry; only until the initial result
+    retry: None,          // else Config.retry; only until the initial result
 }).await?;
 println!("{}", sub.initial.price);
 let mut updates = sub.updates;                      // hot: fed by the hub from the open on
@@ -523,12 +519,12 @@ while let Some(update) = updates.next().await { let tick = update?; /* in the hu
 | API | Signature |
 |---|---|
 | Trait | `trait SubscriptionQuery: MessageType + Serialize + DeserializeOwned + Send + Sync + 'static { type Initial: Serialize + DeserializeOwned + Send + 'static; type Update: Serialize + DeserializeOwned + Send + 'static; }` |
-| Register a handler | `SnodraMessagingBuilder::subscription_query::<Q, F, Fut>(handler) -> Self` and `shared_subscription_query` (also on `HandlerRegistry`), with `F: Fn(Q, MessageContext) -> Fut`, `Fut: Future<Output = Result<Q::Initial, MessagingError>>`: the handler answers the initial result |
+| Register a handler | `SnodraMessagingBuilder::subscription_query_handler::<Q, F, Fut>(handler) -> Self` and `shared_subscription_query_handler` (also on `HandlerRegistry`), with `F: Fn(Q, MessageContext) -> Fut`, `Fut: Future<Output = Result<Q::Initial, MessagingError>>`: the handler answers the initial result |
 | Registered types | `HandlerRegistry::subscription_query_types()` (exclusive and shared); `registered_types()` has `subscription_queries` (the exclusive ones, announced in `Register.query_types` with `queries`) and `shared_subscription_queries` (in `shared_queries` like any shared query); `RegisteredTypes::subscription_query_types()` lists both, and every `Register` declares them in `Register.subscription_query_types`. Nothing is configured: the handler registration is the declaration |
 | Emitter | `QueryUpdateEmitter` (`Clone`): `emit<Q: SubscriptionQuery>(&self, filter: impl Fn(&Q) -> bool, update: &Q::Update)`, `complete<Q>(&self, filter)`, `complete_exceptionally<Q>(&self, filter, error: &MessagingError)`. From `SnodraMessagingBuilder::emitter()` (to capture in handlers and in the code that changes the data) or `SnodraMessaging::emitter()`; also `open_subscriptions()` |
-| Subscribe | `Sender::subscribe<Q: SubscriptionQuery>(self: &Arc<Self>, &Q, SubscriptionOptions) -> Result<Subscription<Q>, MessagingError>` (`async`): owned, like `stream_owned` (`app.sender()` is the `Arc`); there is no borrowed variant |
+| Subscribe | `QueryBus::subscribe<Q: SubscriptionQuery>(&self, &Q, SubscriptionOptions) -> Result<Subscription<Q>, MessagingError>` (`async`): owned, like `QueryBus::stream` (`app.queries()`) |
 | Result | `Subscription<Q> { initial: Q::Initial, updates: BoxStream<'static, Result<Q::Update, MessagingError>> }` with `cancel(self)` |
-| Options | `SubscriptionOptions { timeout: Option<Duration>, max_results: u32, priority: Option<i32>, initial_credit: u32, retry: Option<RetryPolicy> }` (`Default`: `initial_credit` 64, `hub::DEFAULT_CREDIT`; 0 reads as 64; `retry` `None`: `Config.hub_retry`) |
+| Options | `SubscriptionOptions { timeout: Option<Duration>, max_results: u32, priority: Option<i32>, initial_credit: u32, retry: Option<RetryPolicy> }` (`Default`: `initial_credit` 64, `hub::DEFAULT_CREDIT`; 0 reads as 64; `retry` `None`: `Config.retry`) |
 | Handler limit | `Config.hub_max_subscriptions` (`SNODRA_SERVER_MAX_SUBSCRIPTIONS`, 1024; `Dispatcher::max_subscriptions` when wired by hand) |
 | Errors | `MessagingError::NoHandler`, `InvalidMessage`, `Timeout`, `RemoteHandler`, `HandlerDisconnected`, `HandlerBusy`, `Cancelled` (the hub's max duration), `HubUnavailable`, `HubConnectionLost`, `Serialization` |
 
@@ -552,7 +548,7 @@ while let Some(update) = updates.next().await { let tick = update?; /* in the hu
   `ReplyPart{seq = 2, 3, ...}` in the hub's arrival order (the hub renumbers: per-source order
   is kept, there is no order between sources). A unary query to a subscription type (an id
   without the `#0` suffix) is answered `INVALID_REQUEST` ("`<type>` is a subscription query:
-  send it with Sender::subscribe"), a subscription request to a type whose handler is unary or
+  send it with QueryBus::subscribe"), a subscription request to a type whose handler is unary or
   streaming ends with `INVALID_REQUEST` ("`<type>` is not a subscription query handler (it
   answers mode ...)"): the caller used the wrong mode, which no retry fixes.
   The initial request is recognised by the `#0` suffix of its id alone, which collides with
@@ -608,7 +604,7 @@ while let Some(update) = updates.next().await { let tick = update?; /* in the hu
   buffer, the hub's limits) and every subscription that arrived on a hub stream that was lost
   (the hub forgot it with the session). A shutdown (`SnodraMessaging::shutdown`) completes the
   subscriptions served here with a clean `ReplyEnd`, best effort and bounded to 2 s.
-- **Retry.** `SubscriptionOptions.retry` (else `Config.hub_retry`) applies until the initial result, for the same errors as a unary
+- **Retry.** `SubscriptionOptions.retry` (else `Config.retry`) applies until the initial result, for the same errors as a unary
   query (`HubUnavailable`, `NoHandler`, `HandlerBusy`, `HandlerDisconnected`, `Timeout`,
   `HubConnectionLost`): a retry is a new subscription with a fresh id; the timeout bounds the
   initial request like a unary one, so each attempt sends what is left of the call's budget. A
@@ -627,17 +623,17 @@ processor never holds another.
 
 ```rust
 let app = SnodraMessaging::builder(config).await?
-    .event::<OrderPlaced, _, _>(|e, ctx| async move { /* default */ Ok(()) })
-    .event_in::<OrderPlaced, _, _>("projections", |e, ctx| async move { /* its own consumer */ Ok(()) })
-    .event_in::<OrderShipped, _, _>("projections", |e, ctx| async move { Ok(()) })
+    .event_handler::<OrderPlaced, _, _>(|e, ctx| async move { /* default */ Ok(()) })
+    .event_handler_with::<OrderPlaced, _, _>(EventOptions::new().processing_group("projections"), |e, ctx| async move { /* its own consumer */ Ok(()) })
+    .event_handler_with::<OrderShipped, _, _>(EventOptions::new().processing_group("projections"), |e, ctx| async move { Ok(()) })
     .start()
     .await?;
 ```
 
 | Processor | Registered with | Subscription (consumer group) | Markers in `processed_events` | Sagas |
 |---|---|---|---|---|
-| `default` | `event`, `idempotent_event` | `<prefix>.default` | `processor:default:<eventId>` | yes |
-| `<name>` | `event_in(name, ..)` | `<prefix>.<name>` | `processor:<name>:<eventId>` | no (stage 1 only) |
+| `default` | `event_handler`, `idempotent_event_handler` | `<prefix>.default` | `processor:default:<eventId>` | yes |
+| `<name>` | `event_handler_with(EventOptions::new().processing_group(name), ..)` | `<prefix>.<name>` | `processor:<name>:<eventId>` | no (stage 1 only) |
 
 `<prefix>` is `SNODRA_EVENTS_SUBSCRIPTION_PREFIX` (`Config.events_subscription_prefix`), else the service name.
 
@@ -658,7 +654,7 @@ let app = SnodraMessaging::builder(config).await?
   event, whatever header the partner sent; a webhook event of another version is acknowledged, not handled, and
   logged at info at most once a minute per source, type and version.
 - **A processor starts only when it has handlers** (`default` also when only sagas run there) and
-  `SNODRA_CONSUMER_ENABLED` is not `false`. Attempts and back-off are the shared consumer settings.
+  `SNODRA_EVENTS_CONSUMER_ENABLED` is not `false`. Attempts and back-off are the shared consumer settings.
 - **Other entry points** (partner topics, the webhook ingress, the relay's `SagaCommandFailed`
   notices) dispatch locally to every processor's handlers, each in its own transaction and marker
   family, and to the sagas once; they are never dead-lettered (their own retry rules stay).
@@ -776,10 +772,10 @@ not "nothing changed"**: their effects stay, and the message says what else happ
 use snodra_messaging::processors::{EventOptions, ResetContext};
 
 SnodraMessaging::builder(config).await?
-    .event_in::<OrderPlaced, _, _>("projections", |e, ctx| async move { /* replayed */ Ok(()) })
+    .event_handler_with::<OrderPlaced, _, _>(EventOptions::new().processing_group("projections"), |e, ctx| async move { /* replayed */ Ok(()) })
     // Never runs again in a replay: an effect outside the service.
-    .event_with::<OrderPlaced, _, _>(
-        EventOptions::new().processor("projections").disallow_replay(),
+    .event_handler_with::<OrderPlaced, _, _>(
+        EventOptions::new().processing_group("projections").disallow_replay(),
         |e, ctx| async move { send_confirmation(&e).await },
     )
     // Once per reset that replays something, on the executing instance, before markers and

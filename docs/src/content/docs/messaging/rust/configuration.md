@@ -18,12 +18,12 @@ Every setting is one `SNODRA_*` variable, the primary name; a builder method nam
 | `SNODRA_EVENTS_SUBSCRIPTION_PREFIX` | the service name | `Config.events_subscription_prefix`: every [event processor](/docs/messaging/rust/api/#event-processors) subscribes as `<prefix>.<processor>`, `default` included (on Kafka the consumer group). Surrounding blanks are trimmed and a blank value is unset; set blank in code, a startup error. Changing it on a running deployment makes new subscriptions, which start from the earliest position. Keep it short: on RabbitMQ Streams the subscription name is the consumer name, at most 256 characters, and a processor name takes up to 48 of them after the dot |
 | `SNODRA_JWKS_URL`, `SNODRA_ISSUER` | unset | set both to verify forwarded tokens (RS256, `exp`, `iss`); unset = no token is an identity (every caller is anonymous, the token is only forwarded; noted once), and `start()` fails when a handler has a guard |
 | `SNODRA_SERVER_REQUEST_TIMEOUT_MS` | unset | default request timeout, sent as `timeout_ms` (`SendOptions.timeout` wins per call). Unset: the hub gets `timeout_ms = 0` and applies its per-type override or its default (5 s). `0` counts as unset (here and for `SendOptions.timeout`) |
-| `SNODRA_RECONNECT_BACKOFF_MIN_MS` / `_MAX_MS` | 500 / 5000 | exponential, each wait ±20 % jitter and never above the max (at the max: 80-100 % of it); back to the min once a connect reached the handshake; the min and the max must each be at least 1 ms and the max not below the min (a startup error otherwise) |
-| `SNODRA_MAX_CONCURRENT_HANDLERS` | 256 | handlers run at once, at least 1 (`0` is rejected at startup, also when set in code: `Config::validate`); also the permits offered to the hubs (`Register.initial_permits`), which queue further requests for this instance |
+| `SNODRA_SERVER_RECONNECT_BACKOFF_MIN_MS` / `_MAX_MS` | 500 / 5000 | exponential, each wait ±20 % jitter and never above the max (at the max: 80-100 % of it); back to the min once a connect reached the handshake; the min and the max must each be at least 1 ms and the max not below the min (a startup error otherwise) |
+| `SNODRA_SERVER_MAX_CONCURRENT_HANDLERS` | 256 | handlers run at once, at least 1 (`0` is rejected at startup, also when set in code: `Config::validate`); also the permits offered to the hubs (`Register.initial_permits`), which queue further requests for this instance |
 | `SNODRA_SERVER_LOAD_FACTOR` | 100 | `Register.load_factor`: relative capacity; weights this instance's share of keyed commands and its load score. A non-negative integer (a negative value is rejected at startup); `0` is sent as is and read as 100 by the hub |
 | `SNODRA_SERVER_TAGS` | none | `Register.tags`, `k=v,k=v`: unkeyed requests prefer instances whose tags match more of the sender's tags |
 | `SNODRA_SERVER_PRIORITIES` | none | default `Request.priority` per outgoing type, `type=n,type=n` (higher first while the target's queue at the hub is not empty); `SendOptions.priority` wins |
-| `SNODRA_SERVER_RETRY_ENABLED` | false | caller-side retry of transient failures (see Retry): `true` sets `Config.hub_retry` to the policy the variables below describe, `false` leaves it `None` (no retry unless a call sets `SendOptions.retry`, which wins per call) |
+| `SNODRA_SERVER_RETRY_ENABLED` | false | caller-side retry of transient failures (see Retry): `true` sets `Config.retry` to the policy the variables below describe, `false` leaves it `None` (no retry unless a call sets `SendOptions.retry`, which wins per call) |
 | `SNODRA_SERVER_RETRY_MAX_ATTEMPTS` | 3 | attempts in total, the first included; at least 1 (`0` is rejected at startup, also while retry is disabled) |
 | `SNODRA_SERVER_RETRY_INITIAL_BACKOFF_MS`, `_MULTIPLIER`, `_MAX_BACKOFF_MS` | 100, 2, 2000 | wait before the second attempt, growth factor (a finite number >= 1, else rejected at startup), cap of one wait; each wait is jittered by ±20 % and never above the cap (at the cap: 80-100 % of it), like the reconnect backoff |
 | `SNODRA_SERVER_STREAM_CREDIT_TIMEOUT_MS` | 600000 | how long a streaming query handler waits for credit before it ends its stream with `TIMEOUT` "no credit within <d>" and releases its permits (see [Streaming queries](/docs/messaging/rust/api/#streaming-queries)); the default is the hub's default `SNODRA_SERVER_MAX_STREAM_DURATION` (10 min); at least 1 (`0` is rejected at startup, also when set in code) |
@@ -33,12 +33,12 @@ Every setting is one `SNODRA_*` variable, the primary name; a builder method nam
 | `SNODRA_SERVER_OAUTH2_TOKEN_URI` | none | turns JWT authentication on (`Config.hub_oauth2`): the provider's token endpoint, e.g. `https://auth.example/realms/snodra/protocol/openid-connect/token`; needs a client secret and excludes `SNODRA_SERVER_TOKEN` / `SNODRA_SERVER_TOKEN_FILE` (both set is a startup error); see [Authenticating with a JWT](#authenticating-with-a-jwt-oauth2-client-credentials) |
 | `SNODRA_SERVER_OAUTH2_CLIENT_ID` | `SNODRA_SERVICE_NAME` | the OAuth2 client id; it must be the service name (the hub checks the token's `azp` against it) |
 | `SNODRA_SERVER_OAUTH2_CLIENT_SECRET`, `SNODRA_SERVER_OAUTH2_CLIENT_SECRET_FILE` | none | the client secret (`SecretString`, never logged), or a file holding it, **which wins** and is re-read on every token fetch so a rotated secret applies without a restart; one of them is required with the token URI |
-| `SNODRA_SERVER_OAUTH2_SCOPE`, `SNODRA_SERVER_OAUTH2_CA` | none | the `scope` sent with the grant (space-separated as sent); a PEM file with extra root certificates for an `https://` token endpoint, added to the platform roots (not the hub CA of `SNODRA_SERVER_TLS_CA`) |
-| `SNODRA_SERVER_TLS` | `false` | `true` makes every hub channel TLS (`Config.hub_tls = Some(HubTls { .. })`), for a static list and for `dns:///`; needed when the hub sets `SNODRA_SERVER_TLS_CERT`. An `https://` address turns TLS on by itself (system roots) |
-| `SNODRA_SERVER_TLS_CA` | none (system roots) | PEM file with the CA that signs the hub's certificate (`HubTls.ca_file`), re-read on every connect; needs `SNODRA_SERVER_TLS=true` |
-| `SNODRA_SERVER_TLS_SERVER_NAME` | the host of the address (for `dns:///name:port`, `name`) | the name the hub's certificate must carry, also sent as SNI (`HubTls.server_name`); needs `SNODRA_SERVER_TLS=true` |
-| `SNODRA_SERVER_TLS_CLIENT_CERT`, `SNODRA_SERVER_TLS_CLIENT_KEY` | none | the client certificate chain (leaf first) and its PKCS#8 PEM private key for mutual TLS (`HubTls.client_cert_file`, `HubTls.client_key_file`); both or neither; **they turn TLS on** like `SNODRA_SERVER_TLS=true` (`SNODRA_SERVER_TLS=false` next to them is an error); exclude `SNODRA_SERVER_TOKEN*` and `SNODRA_SERVER_OAUTH2_*` (one credential kind per service; a startup error naming both); the files are checked at startup. See [Authenticating with a client certificate](#authenticating-with-a-client-certificate-mtls) |
-| `SNODRA_CONSUMER_ENABLED`, `SNODRA_CONSUMER_MAX_ATTEMPTS` | true, 5 | one consumer per [event processor](/docs/messaging/rust/api/#event-processors) with handlers (`default` also for sagas alone); the attempts and the 1 s backoff are shared by every processor |
+| `SNODRA_SERVER_OAUTH2_SCOPE`, `SNODRA_SERVER_OAUTH2_CA_FILE` | none | the `scope` sent with the grant (space-separated as sent); a PEM file with extra root certificates for an `https://` token endpoint, added to the platform roots (not the hub CA of `SNODRA_SERVER_TLS_CA_FILE`) |
+| `SNODRA_SERVER_TLS_ENABLED` | `false` | `true` makes every hub channel TLS (`Config.hub_tls = Some(HubTls { .. })`), for a static list and for `dns:///`; needed when the hub sets `SNODRA_SERVER_TLS_CERT`. An `https://` address turns TLS on by itself (system roots) |
+| `SNODRA_SERVER_TLS_CA_FILE` | none (system roots) | PEM file with the CA that signs the hub's certificate (`HubTls.ca_file`), re-read on every connect; needs `SNODRA_SERVER_TLS_ENABLED=true` |
+| `SNODRA_SERVER_TLS_SERVER_NAME` | the host of the address (for `dns:///name:port`, `name`) | the name the hub's certificate must carry, also sent as SNI (`HubTls.server_name`); needs `SNODRA_SERVER_TLS_ENABLED=true` |
+| `SNODRA_SERVER_TLS_CLIENT_CERT_FILE`, `SNODRA_SERVER_TLS_CLIENT_KEY_FILE` | none | the client certificate chain (leaf first) and its PKCS#8 PEM private key for mutual TLS (`HubTls.client_cert_file`, `HubTls.client_key_file`); both or neither; **they turn TLS on** like `SNODRA_SERVER_TLS_ENABLED=true` (`SNODRA_SERVER_TLS_ENABLED=false` next to them is an error); exclude `SNODRA_SERVER_TOKEN*` and `SNODRA_SERVER_OAUTH2_*` (one credential kind per service; a startup error naming both); the files are checked at startup. See [Authenticating with a client certificate](#authenticating-with-a-client-certificate-mtls) |
+| `SNODRA_EVENTS_CONSUMER_ENABLED`, `SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` | true, 5 | one consumer per [event processor](/docs/messaging/rust/api/#event-processors) with handlers (`default` also for sagas alone); the attempts and the 1 s backoff are shared by every processor |
 | `SNODRA_EVENTS_DEAD_LETTER_MODE` | `collection` | where a record a processor cannot handle goes (see [Dead letters](/docs/messaging/rust/dead-letters/)): `collection` (`dead_letters`, sequenced per key, admin API), `event-store` (the event store's `<source>.dlt`; needs an event store with the capability `native-dead-letter`) or `log` (logged and skipped); case-insensitive, anything else (`topic` included) is a startup error |
 | `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS` | 2592000000 (30 d) | how long a letter is kept (`expireAt` = `parkedAt` + this; a TTL index removes it then, which unblocks its key); at least 1000 (a startup error otherwise, also when set in code) |
 | `SNODRA_OUTBOX_ENABLED`, `SNODRA_OUTBOX_POLL_INTERVAL_MS`, `SNODRA_OUTBOX_BATCH_SIZE`, `SNODRA_OUTBOX_MAX_ATTEMPTS` | true, 200, 100, 10 | |
@@ -46,15 +46,34 @@ Every setting is one `SNODRA_*` variable, the primary name; a builder method nam
 | `SNODRA_OUTBOX_RETENTION_MS` | 604800000 (7 d) | how long a sent outbox entry is kept (`Config.outbox_retention`): the MongoDB store's `sentAt` TTL index, the SQL store's purge; at least 1000 (a startup error naming the variable otherwise, also when set in code). On an existing MongoDB database a changed value fails `start()` (the index exists with other options) until the TTL index is changed (`collMod` with the new `expireAfterSeconds`) or dropped |
 | `SNODRA_IDEMPOTENCY_RETENTION_MS` | 2592000000 (30 d) | how long a processed-event marker is kept (`Config.idempotency_retention`): the MongoDB store's `processedAt` TTL index, the SQL store's purge; at least 1000 (a startup error naming the variable otherwise, also when set in code). On an existing MongoDB database a changed value fails `start()` (the index exists with other options) until the TTL index is changed (`collMod` with the new `expireAfterSeconds`) or dropped |
 | `SNODRA_STORE_INIT_SCHEMA` | true | `start()` prepares the message store's schema (MongoDB indexes, SQL tables); `false` when it is managed elsewhere (migrations) |
-| `SNODRA_FORWARD_JWT` | true | |
+| `SNODRA_SECURITY_FORWARD_JWT` | true | forward the caller's `authorization` header on the requests a handler sends |
 | `SNODRA_SECURITY_ROLES_CLAIM` | `roles` | where a forwarded token's roles come from: a dotted claim path (`realm_access.roles`, `groups`) or `scope` |
 
-The saga, deadline and external-call variables are in [Sagas](/docs/messaging/rust/sagas/). `SNODRA_KAFKA_BOOTSTRAP` and the
-`SNODRA_KAFKA_PROPERTY_*` variables are read by the Kafka add-on's `KafkaConfig::from_env`, not by `Config::from_env`
-([Kafka event store](/docs/add-ons/kafka-event-store/)). The message stores read no connection variable: the MongoDB and
-SQL add-ons take a client or a pool from the service's code. `SNODRA_KAFKA_TOPIC`, `SNODRA_KAFKA_DEAD_LETTER_MODE` and
-`SNODRA_KAFKA_DEAD_LETTER_RETENTION_MS` were replaced by the `SNODRA_EVENTS_*` variables above: one still set fails
-`Config::from_env`, naming its replacement.
+The saga, deadline and external-call variables are in [Sagas](/docs/messaging/rust/sagas/). `SNODRA_KAFKA_BOOTSTRAP_SERVERS`,
+the shared Kafka subset and the `SNODRA_KAFKA_PROPERTY_*` variables are read by the Kafka add-on's `KafkaConfig::from_env`,
+not by `Config::from_env` ([Kafka event store](/docs/add-ons/kafka-event-store/)). The message stores read no connection
+variable: the MongoDB and SQL add-ons take a client or a pool from the service's code.
+
+**Durations** take two forms: the `_MS` variable (milliseconds) or the same name without `_MS` in unit form
+(`SNODRA_OUTBOX_LEASE=2m`, `500ms`, `5s`, `1h`, `7d`). Both forms set is a startup error naming both. **Booleans** take
+`true`/`false`, `yes`/`no`, `on`/`off` and `1`/`0`.
+
+**Old names are refused.** `Config::from_env` fails naming the replacement (`X is no longer read, use Y`) when one of
+these is set, alone or next to its new name:
+
+| Old name | Use |
+|---|---|
+| `SNODRA_RECONNECT_BACKOFF_MIN_MS`, `SNODRA_RECONNECT_BACKOFF_MAX_MS` | `SNODRA_SERVER_RECONNECT_BACKOFF_MIN_MS`, `SNODRA_SERVER_RECONNECT_BACKOFF_MAX_MS` |
+| `SNODRA_MAX_CONCURRENT_HANDLERS` | `SNODRA_SERVER_MAX_CONCURRENT_HANDLERS` |
+| `SNODRA_SERVER_TLS`, `SNODRA_SERVER_TLS_CA` | `SNODRA_SERVER_TLS_ENABLED`, `SNODRA_SERVER_TLS_CA_FILE` |
+| `SNODRA_SERVER_TLS_CLIENT_CERT`, `SNODRA_SERVER_TLS_CLIENT_KEY` | `SNODRA_SERVER_TLS_CLIENT_CERT_FILE`, `SNODRA_SERVER_TLS_CLIENT_KEY_FILE` |
+| `SNODRA_SERVER_OAUTH2_CA` | `SNODRA_SERVER_OAUTH2_CA_FILE` |
+| `SNODRA_CONSUMER_ENABLED`, `SNODRA_CONSUMER_MAX_ATTEMPTS` | `SNODRA_EVENTS_CONSUMER_ENABLED`, `SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` |
+| `SNODRA_FORWARD_JWT` | `SNODRA_SECURITY_FORWARD_JWT` |
+| `SNODRA_KAFKA_TOPIC` | `SNODRA_EVENTS_SOURCE` |
+| `SNODRA_KAFKA_DEAD_LETTER_MODE`, `SNODRA_KAFKA_DEAD_LETTER_RETENTION_MS` | `SNODRA_EVENTS_DEAD_LETTER_MODE`, `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS` |
+| `SNODRA_KAFKA_BOOTSTRAP` | `SNODRA_KAFKA_BOOTSTRAP_SERVERS` |
+| `SNODRA_STORE_SQL_DRIVER` | `SNODRA_STORE_SQL_DIALECT` |
 
 ## Security
 
@@ -101,13 +120,13 @@ rejections, not outages. The library declares a contract for every handled type,
 
 **Access denied.** A request whose type is outside the token's `send` patterns is answered by the hub
 with `Error{PERMISSION_DENIED}` before anything is routed, in every mode. It surfaces as
-`MessagingError::AccessDenied(message)` from `send_command`, `send_query`, `scatter_gather`,
-`stream` and `subscribe`, and is **never retried** (`Config.hub_retry` does not apply). A handler
+`MessagingError::AccessDenied(message)` from `CommandBus::send`, `QueryBus::send`, `scatter_gather`,
+`stream` and `subscribe`, and is **never retried** (`Config.retry` does not apply). A handler
 that returns `AccessDenied` replies `PERMISSION_DENIED`.
 
-**TLS.** `SNODRA_SERVER_TLS=true` (`Config.hub_tls`) makes the channel TLS: rustls through tonic, the
+**TLS.** `SNODRA_SERVER_TLS_ENABLED=true` (`Config.hub_tls`) makes the channel TLS: rustls through tonic, the
 `ring` provider like the hub, TLS 1.2 and 1.3, for every address form (a static list, `dns:///`; an
-`https://` address turns it on by itself). Without `SNODRA_SERVER_TLS_CA` the platform's root certificates
+`https://` address turns it on by itself). Without `SNODRA_SERVER_TLS_CA_FILE` the platform's root certificates
 are trusted; with it, that PEM file's CA is (re-read on every connect, so a CA rotation needs no
 restart). `SNODRA_SERVER_TLS_SERVER_NAME` sets the name the certificate must carry and the SNI, for a
 hub reached by an address that is not in its certificate. With `dns:///name:port` the certificate is
@@ -118,13 +137,13 @@ process-wide rustls provider, tonic uses that one. For a client certificate (mut
 [Authenticating with a client certificate](#authenticating-with-a-client-certificate-mtls).
 
 A mismatch is a clear log line, not a hang: plain text to a TLS hub (which drops anything that is not
-a TLS handshake) logs `hub stream closed; reconnecting ... set hub_tls / SNODRA_SERVER_TLS=true`, and TLS
+a TLS handshake) logs `hub stream closed; reconnecting ... set hub_tls / SNODRA_SERVER_TLS_ENABLED=true`, and TLS
 to a plain-text hub or a certificate the CA does not vouch for logs `TLS to the hub failed: does it
 serve TLS, and does its certificate match hub_tls ca_file and server_name?` with the cause.
 
 ```bash
 SNODRA_SERVER_TOKEN_FILE=/run/secrets/orders-hub-token \
-SNODRA_SERVER_TLS=true SNODRA_SERVER_TLS_CA=/etc/snodra/ca.pem SNODRA_SERVER_TLS_SERVER_NAME=snodra-server
+SNODRA_SERVER_TLS_ENABLED=true SNODRA_SERVER_TLS_CA_FILE=/etc/snodra/ca.pem SNODRA_SERVER_TLS_SERVER_NAME=snodra-server
 ```
 
 ### Authenticating with a JWT (OAuth2 client credentials)
@@ -196,13 +215,13 @@ certificate in the TLS handshake of the hub connection, and the hub reads the se
 it. No secret crosses the wire and no identity provider is in the path. Set
 
 ```bash
-SNODRA_SERVER_TLS_CLIENT_CERT=/etc/snodra/orders.pem \
-SNODRA_SERVER_TLS_CLIENT_KEY=/etc/snodra/orders.key \
-SNODRA_SERVER_TLS_CA=/etc/snodra/ca.pem            # the CA of the hub's certificate (see TLS above)
+SNODRA_SERVER_TLS_CLIENT_CERT_FILE=/etc/snodra/orders.pem \
+SNODRA_SERVER_TLS_CLIENT_KEY_FILE=/etc/snodra/orders.key \
+SNODRA_SERVER_TLS_CA_FILE=/etc/snodra/ca.pem            # the CA of the hub's certificate (see TLS above)
 ```
 
 (`Config.hub_tls = Some(HubTls { client_cert_file, client_key_file, .. })` in code.) Setting them turns
-TLS on, as `SNODRA_SERVER_TLS=true` does. The key is PKCS#8 PEM (`BEGIN PRIVATE KEY`, what `openssl req
+TLS on, as `SNODRA_SERVER_TLS_ENABLED=true` does. The key is PKCS#8 PEM (`BEGIN PRIVATE KEY`, what `openssl req
 -newkey` writes); EC (`BEGIN EC PRIVATE KEY`) and RSA PEM keys work as well, without a promise. A PKCS#8
 EC key that lacks its public key (some tools write it that way) is refused at startup with the
 conversion to run: `openssl pkcs8 -topk8 -nocrypt -in key.pem -out key.pkcs8.pem`, or generate a new
@@ -260,7 +279,7 @@ step 2 until its new stream is registered (milliseconds to a few seconds). A sen
 **waits for the new stream** within its own deadline (the call's timeout; 30 s at most when it has
 none) instead of failing, whatever the retry policy; if the deadline passes first it fails with
 `HubUnavailable`. Requests already written to the hub when its stream closes (the 10 s ran out) fail
-like on any lost stream (`HubConnectionLost`); `hub_retry` covers them for idempotent calls. Only a
+like on any lost stream (`HubConnectionLost`); `Config.retry` covers them for idempotent calls. Only a
 deployment with several hubs rolls over with no request failing or waiting at all. If the new pair
 does not load (a rotation caught half way, a key that is not the certificate's, a certificate for
 another service, an expired one) every connection keeps what it presents and the problem is logged at
@@ -294,7 +313,7 @@ off as for any outage, at `warn` then `debug`. A hub in `optional` mode takes th
 token or JWT.
 
 The certificate settings are `HubTls.client_cert_file` / `client_key_file`
-(`SNODRA_SERVER_TLS_CLIENT_CERT` / `_KEY`) and there is no relaxed `SNODRA_MESSAGING_*` binding; rotation
+(`SNODRA_SERVER_TLS_CLIENT_CERT_FILE` / `SNODRA_SERVER_TLS_CLIENT_KEY_FILE`) and there is no relaxed `SNODRA_MESSAGING_*` binding; rotation
 is run by the `HubPool` (a `HubConnection` used on its own re-reads the files on reconnect only); the
 rotation count is in `CertificateStatus` and in `snodra.hub.client.certificate.rotations`.
 

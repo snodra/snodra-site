@@ -28,7 +28,7 @@ fn banner_saga(d: SagaDefinition<Banner>) -> SagaDefinition<Banner> {
     d.start_on::<TextShouted>("jobId", |e| Some(job_id_of(&e.text)), |s, e, ctx| {
         s.job_id = Some(job_id_of(&e.text));
         ctx.send(&PrintBanner { job_id: job_id_of(&e.text), text: e.text.clone() }, None)?; // after commit
-        ctx.schedule_after::<()>(Duration::from_secs(30), "print-timeout", None)?;
+        ctx.deadlines().schedule::<()>(Duration::from_secs(30), "print-timeout", None)?;
         Ok(())
     })
     .on::<BannerPrinted>("jobId", |e| Some(e.job_id.clone()), |_, _, _| Ok(()))
@@ -47,7 +47,7 @@ fn banner_saga(d: SagaDefinition<Banner>) -> SagaDefinition<Banner> {
 let app = SnodraMessaging::builder(Config::from_env()?).await?
     .saga("examples.Banner", banner_saga)
     // The adapter: a command handler made idempotent over external_calls (one call per key).
-    .idempotent_command::<PrintBanner, _, _>(IdempotencyKey::default(), false, move |c, ctx| {
+    .idempotent_command_handler::<PrintBanner, _, _>(IdempotencyKey::default(), false, move |c, ctx| {
         let printer = printer.clone();
         async move { printer.submit(&c, &ctx.headers["idempotency-key"]).await }
     })
@@ -83,8 +83,9 @@ through its JSON text.
 
 **The context.** `saga_id()`, `message()` (the `MessageContext`; for a deadline its id, `deadline:<name>` and the correlation
 id of the message that scheduled it), `associate_with`, `remove_association_with` (removing the start association frees the
-start key, also from the start handler), `end()`, `send(&command, routing_key)`, `publish(&event, key)`, `schedule_after(duration, name, payload)`,
-`schedule_at(time, name, payload)` (both return the deadline id), `cancel(id)`, `cancel_all(name)`; at most 999 messages per
+start key, also from the start handler), `end()`, `send(&command, routing_key)`, `publish(&event, key)`, `deadlines()` with
+`schedule(when, name, payload)` (`when` a `Duration` from now or a `SystemTime`; returns the deadline id), `cancel(id)` and
+`cancel_all(name)`; at most 999 messages per
 handling of an instance. A published event must serialize to a JSON object BSON can hold (not a unit struct, no integer
 above `i64::MAX`): anything else fails the handler with `InvalidMessage` naming the event. A handler gets no `Sender` or `EventBus`, and **must not capture one**: it would send inside the
 saga's transaction, for a state that may roll back, with no order, retry or idempotency key.
@@ -93,7 +94,7 @@ saga's transaction, for a state that may roll back, with no order, retry or idem
 keep it to recording. A panic is a handler error: two attempts, 50 ms apart, then the event is parked in `saga_failures`
 (`app.saga_failures()`: `list(type)`, `retry(id)`, `retry_all(type)`, `discard(id)`).
 
-**Adapters.** `idempotent_command::<C>(key, external_idempotent, handler)` (and `idempotent_event::<E>`, whose body runs inside
+**Adapters.** `idempotent_command_handler::<C>(key, external_idempotent, handler)` (and `idempotent_event_handler::<E>`, whose body runs inside
 the ordinary handlers' transaction: prefer commands for slow calls) records each call in `external_calls`.
 `IdempotencyKey::default()` is the `idempotency-key` header the relay sets; `IdempotencyKey::From(|c, ctx| …)` builds one (a
 poll puts its attempt in it). Return `MessagingError::RetryableExternal` for a failure a later attempt may cure (nothing

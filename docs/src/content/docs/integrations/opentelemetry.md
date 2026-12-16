@@ -43,6 +43,12 @@ let provider = SdkMeterProvider::builder()
 opentelemetry::global::set_meter_provider(provider.clone());
 ```
 
+Its meter and its tracer are both named `snodra` (the instrumentation scope). With a tracer provider installed
+(`opentelemetry::global::set_tracer_provider`) it records one server span for every request a handler serves, named
+after the message type, a child of the request's valid `traceparent` (a root span without one) and marked as an error
+with the `Error.message` the caller gets; the requests and events the handler sends carry that span's context. Without
+one, the incoming `traceparent` is forwarded unchanged.
+
 The Kotlin starter uses Micrometer, so the service's normal Actuator and OTLP configuration applies.
 
 The Go library's core only defines an interface (`snodra.Instrumentation`). Its OpenTelemetry implementation is the
@@ -56,8 +62,8 @@ app, err := snodra.New(
 )
 ```
 
-It also creates a server span for every request a handler serves, a child of the request's `traceparent`, which the
-Kotlin and Rust libraries do not; its instrumentation scope is the module's import path
+It also creates a server span for every request a handler serves, a child of the request's `traceparent`; its
+instrumentation scope is the module's import path
 ([Go API, Telemetry](/docs/messaging/go/api/#telemetry)).
 
 The Python library's core also defines an interface (`snodra.Telemetry`). Its OpenTelemetry implementation is the

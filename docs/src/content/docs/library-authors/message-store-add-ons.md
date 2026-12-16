@@ -207,7 +207,8 @@ These pages name every check by the Rust kit's name. The Kotlin kits hold the sa
 | `two_transactions_starting_one_saga_key_leave_one_live_saga` | `concurrentStartsOfOneSagaKeyLetOneWin` |
 | `two_transactions_updating_one_saga_version_commit_once` | `concurrentUpdatesOfOneSagaLetOneWin` |
 | `an_empty_deadline_correlation_id_reads_as_absent` | none yet (the Kotlin stores follow the rule; no kit check names it) |
-| not yet in the Rust kit (added with the Rust alignment) | `anExpiredDeadLetterDoesNotBlockItsKey` (`an_expired_dead_letter_does_not_block_its_key`) and `anEmptyClaimOwnerIsRefused` (`an_empty_claim_owner_is_refused`) |
+| `an_expired_dead_letter_does_not_block_its_key` | `anExpiredDeadLetterDoesNotBlockItsKey` |
+| `an_empty_claim_owner_is_refused` | `anEmptyClaimOwnerIsRefused` |
 
 The checks that race two tasks or threads (two relays on one outbox, two schedulers, two relays on one saga's lease,
 two relays on the failure notices, two transactions on one saga) are store-neutral: they hold on every store, the in-memory one included. One list of

@@ -59,8 +59,8 @@ own. The Rust crate does the same through one builder, and the Go and Python lib
 ## 5. Send a first request
 
 With the service registered, the request types it handles appear in the dashboard. A request is a
-normal gRPC `Request` message on the same stream; the client library's `send_command` /
-`send_query` is the supported way to build one.
+normal gRPC `Request` message on the same stream; the client library's `send` on its command
+or query bus is the supported way to build one.
 
 ```text
 Request{ id, type: "orders.PlaceOrder", payload: {...}, timeout_ms: 5000 }
