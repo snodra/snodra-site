@@ -11,7 +11,14 @@ condensed from the library's saga and external-call tests.
 
 A message is a Go type with a `MessageType() string` method (a value or a pointer receiver), which returns the type name
 every handler registers for and every sender addresses, for example `orders.PlaceOrder`. The payload is JSON
-(`encoding/json`, unknown fields ignored on read), the same JSON every Snodra library reads and writes; `snodra.Codec`
+(`snodra.JSON`, on `encoding/json`), the same JSON every Snodra library reads and writes: it decodes by the
+[case table](/docs/library-authors/messages/#decoding-a-field), coercing nothing (an integer field takes a whole JSON
+number only, `1.0` and `1e2` read exactly and `1.5` refused; a string is never a number), refusing a required field
+(not a pointer, not `omitempty` or `omitzero`) that is missing or `null`, a `null` payload, a timestamp without a zone or
+with more than 9 fraction digits, bytes that are not padded standard base64, and an enum value its `EnumValues` does not
+list; a field the type does not declare is ignored, also one in another letter case. It writes a `time.Time` in UTC
+with `Z` and 0, 3, 6 or 9 fraction digits, and refuses a NaN or an infinity. Go has no set type, so the set rows do not
+apply; `snodra.Codec`
 changes the codec, and only a codec that writes the same JSON keeps the services of other languages working. A result
 type `R` is any type; `snodra.Empty` answers `{}`, and so does a nil pointer.
 
@@ -361,8 +368,8 @@ answer is drained and closed, a new one is connected.
 A unary request a hub answers `NO_HANDLER` goes to the other live hubs in turn, with the same id and its full timeout;
 a hub that declined or did not take the request is not tried again in the same call. When every live hub declined, the
 last `NO_HANDLER` is the answer at once; when the call's deadline passes with a live hub still untried, it fails with
-`ErrNeverSent`. Without a routing key, the next hub is the first untried one in a new round-robin turn over all live
-hubs (the order is not part of the protocol). Every later registration is followed by a heartbeat, which counts toward
+`ErrNeverSent`. Without a routing key, the next hub is `list[counter % size]` of the untried live hubs, the counter
+being the one round-robin counter of unkeyed requests (a caller must not rely on which hub comes next). Every later registration is followed by a heartbeat, which counts toward
 the silent-hub rule.
 
 ## Telemetry
@@ -467,10 +474,9 @@ cancels, a call its options refuse and a call answered in-process record no metr
   not have acted). A call whose record could not be written before its body, or whose body was cancelled, counts
   nothing.
 
-The instrumentation scope is the
-module's import path, `github.com/snodra/snodra-messaging-go/observability`. A request a handler serves gets a server span named after the message type, a child of the
-request's `traceparent`, and the requests the handler sends and the events it publishes carry its trace context. That span is the Go library's
-own.
+The instrumentation scope is `snodra` (`observability.ScopeName`), as in every official library. A request a handler
+serves gets a server span named after the message type, a child of the request's `traceparent`, and the requests the
+handler sends and the events it publishes carry its trace context.
 
 ## Events
 
@@ -647,8 +653,9 @@ not started), with the store's error when the message store cannot keep the paus
 store write is bounded at 5 s.
 
 A processor that starts while the stored state says paused starts paused; it reads the state before it subscribes, so a
-pause is never missed between a restart and the first poll. A message store without the processor-control port leaves
-its processors running unpaused and cannot persist a pause.
+pause is never missed between a restart and the first poll. A service with event processors whose message store lacks
+the processor-control port, or the dead-letter port in dead-letter mode `collection`, fails `Start` naming the port
+and the store.
 
 A pause stops subscription delivery only: dead-letter actions keep working (a retry runs the handler directly), and the
 status tick, the control queue and the rest of the library are unaffected. A reset lock is separate from a pause: a
@@ -670,6 +677,14 @@ The state lives in the message store's `processor_control` state (the `snodra_pr
    `CONTROL_REFUSAL_LOCKED`, and an operation that already ended on this instance is
    `CONTROL_REFUSAL_NOT_PREPARED`. An instance that starts, or polls, while a foreign lock it was not prepared for is
    unexpired keeps out of the subscription too.
+
+   The prepare waits at most 8 s, counted from its arrival, for the consumer to leave: the handler of the record in hand
+   is cancelled at 5 s (its context ends, its transaction rolls back, the record stays unacknowledged). It answers ok
+   only when nothing still runs; a handler that ignores its cancellation and still runs at 8 s makes it refuse
+   `CONTROL_REFUSAL_FAILED` ("the subscription did not stop within 8s: ..."), and the operation keeps the lock. Every
+   other stop of a consumer for a reset lock (the control poll's included) is bounded the same way and never holds the
+   processor's control requests: a reader still running is left behind, told to stop, and the processor reads again
+   only once it has ended.
 2. **Execute.** `reset_execute` must be answered by the instance that prepared the operation (`NOT_PREPARED`
    otherwise). The event store's admin plans the target per segment; a plan with members still reading is
    `CONTROL_REFUSAL_SUBSCRIBERS_ACTIVE` and nothing changes. Then, in this order: the processor's reset handlers (only
@@ -1347,8 +1362,9 @@ The add-on's own errors wrap these, so `errors.Is` works across the stores.
 
 The library has these documented limits:
 
-- **No event browser.** Its event-store add-ons declare no `browse` capability, and its event-store kit omits the four
-  positive `browse` checks while running `no_browser_without_capability`.
+- **No event browser.** Its event-store add-ons still declare `browse`, as every library's do (another program can read
+  the store); its event-store kit omits the four positive `browse` checks, and skips `no_browser_without_capability`
+  for a store that declares `browse`.
 - **An adapter panic is an unknown outcome.** The record is settled `UNKNOWN` and the caller gets the
   unknown-outcome marker, not a failure; the call may have happened.
 - **Leases need synchronised clocks.** The dispatch lease, the deadline claim and the external-call lease compare one

@@ -293,19 +293,20 @@ the list on the [event-store contract](/docs/library-authors/event-store-add-ons
 possible processor-check ids, one form per capability: `replay_from_earliest_redelivers_history` (or
 `admin_without_replay_is_unsupported` without `replay`), `lag_counts_unacked` (or `lag_unknown_without_capability`),
 `dead_letter_source_receives` when the store declares `native-dead-letter`, and `no_browser_without_capability`
-always. The four positive `browse` checks are omitted, because the library has no event
+for a store without `browse`. Every official store declares `browse` (an event browser, another program, can read it),
+so that check skips for them; the four positive `browse` checks are omitted, because the library has no event
 browser; `CheckIDs()` lists the 15 possible ids (both forms of `replay` and `lag` included), and `EventStoreKit` is
 what every check runs on.
 
-`snodratest.MessageStore` runs 28 checks: the nine outbox and processed-event checks, the eight
+`snodratest.MessageStore` runs 30 checks: the nine outbox and processed-event checks, the nine
 dead-letter and processor-control checks (`delete_markers_removes_only_the_range`, `dead_letters_sequence_per_key`,
-`dead_letter_parked_inside_rolled_back_transaction_is_kept`, `dead_letter_deleted_in_a_transaction_goes_with_it`,
+`an_expired_dead_letter_does_not_block_its_key`, `dead_letter_parked_inside_rolled_back_transaction_is_kept`, `dead_letter_deleted_in_a_transaction_goes_with_it`,
 `control_lock_is_exclusive_until_lease_expires`, `pause_state_round_trips`, `replay_ranges_round_trip` and
-`processor_control_write_inside_rolled_back_transaction_is_kept`) and the eleven saga and external-call checks
+`processor_control_write_inside_rolled_back_transaction_is_kept`) and the twelve saga and external-call checks
 (`external_call_idempotency_returns_first_result`, `saga_ports_round_trip`,
 `two_transactions_starting_one_saga_key_leave_one_live_saga`,
 `two_transactions_updating_one_saga_version_commit_once`,
-`saga_dispatch_store_refuses_an_event_the_outbox_would_refuse`,
+`saga_dispatch_store_refuses_an_event_the_outbox_would_refuse`, `an_empty_claim_owner_is_refused`,
 `due_deadline_is_claimed_once_until_its_lease_passes`, `an_empty_deadline_correlation_id_reads_as_absent`,
 `two_schedulers_claim_each_due_deadline_once`, `dispatch_hands_out_each_saga_in_seq_order`,
 `two_relays_never_hold_one_saga_lease` and `concurrent_notice_claims_return_each_notice_once`). `StoreCheckIDs()`
@@ -373,8 +374,8 @@ the outbox, the relay and the consumer. The checks and what each asserts are lis
 ## Processors, dead letters and sagas
 
 Processor status, the control plane, the reset state machine and the three dead-letter modes are covered by the kits
-above and by the library's own tests. The message-store kit carries all 28 checks, so `snodratest.MessageStore` runs
-the nine outbox and marker checks, the eight dead-letter and processor-control checks and the eleven saga and
+above and by the library's own tests. The message-store kit carries all 30 checks, so `snodratest.MessageStore` runs
+the nine outbox and marker checks, the nine dead-letter and processor-control checks and the twelve saga and
 external-call checks on the memory store and both official stores; `StoreCheckIDs()` lists them. Sagas (stage 2, the
 dispatch relay, the notice and deadlines) and external calls (the record lifecycle, takeover and the two markers) are
 also covered by the library's own tests, which run on the in-memory store.

@@ -131,16 +131,17 @@ the four its declarations pick, thirteen in all). The full TypeScript settings a
 - **At-least-once consumption.** Offsets are committed after a record is acknowledged; a new group
   starts at the earliest offset. Processed-event markers suppress duplicates.
 - **One consumer group per processor**, `<service>.<processor>`.
-- **A redelivery only moves back.** The Kotlin store seeks a partition back for a redelivery before its next offset,
+- **A redelivery only moves back.** The Kotlin and Go stores seek a partition back for a redelivery before its next offset,
   changes nothing for the next offset itself, and refuses one ahead of it (a seek forward would skip the records
   between), and an acknowledgement or a redelivery at or past the partition's head, as *invalid*
-  ([the operations](/docs/library-authors/event-store-add-ons/#the-operations)).
+  ([the operations](/docs/library-authors/event-store-add-ons/#the-operations)). A position (an offset) is decimal from 0
+  to 2^63−1 with no sign and no leading zero: `"007"` and `"+5"` are *invalid*.
 - **Native dead letters.** Mode `event-store` produces to `<source>.dlt`. The store declares the
   capability, and the Go (from 0.7.0), Python (from 0.8.0) and TypeScript (from 0.3.0) libraries use it in the
   `event-store` mode.
-- **Replay, lag and browse.** The Kotlin and Rust stores declare all four capabilities. The Go, Python and
-  TypeScript add-ons declare `replay`, `lag` and `native-dead-letter` and no `browse`, because none of the three
-  libraries has an event browser.
+- **Replay, lag and browse.** The Kotlin, Rust and Go stores declare all four capabilities (the Go library has no event
+  browser, but another program can read the topics). The Python and TypeScript add-ons declare `replay`, `lag` and
+  `native-dead-letter` and no `browse`, because neither library has an event browser.
 - **Group protocol.** The Go, Python and TypeScript add-ons join the classic group protocol with the `range` assignor, and
   a group's committed offset is the next one to read, so the members of every official library meet
   in one group.
@@ -282,7 +283,7 @@ kafkaExternalSource('partner', 'orders-service', {
 | `replay` | yes | yes | yes | yes | yes: the subscription's `EventStoreAdmin` |
 | `lag` | yes | yes | yes | yes | yes |
 | `native-dead-letter` | yes | yes | yes | yes | yes: the destination, used in the `event-store` mode |
-| `browse` | yes | yes | no: the Go library has no event browser | no: the Python library has no event browser | no: the TypeScript library has no event browser |
+| `browse` | yes | yes | yes: an event browser (another program) can read it | no: the Python library has no event browser | no: the TypeScript library has no event browser |
 
 The TypeScript add-on declares `replay`, `lag` and the native dead-letter destination, and nothing it cannot honour.
 `admin(spec)` is the subscription's `EventStoreAdmin`: `members()` lists the group, `plan(target)` the ranges to

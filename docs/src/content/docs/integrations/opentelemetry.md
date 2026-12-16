@@ -63,8 +63,7 @@ app, err := snodra.New(
 ```
 
 It also creates a server span for every request a handler serves, a child of the request's `traceparent`; its
-instrumentation scope is the module's import path
-([Go API, Telemetry](/docs/messaging/go/api/#telemetry)).
+instrumentation scope is `snodra` ([Go API, Telemetry](/docs/messaging/go/api/#telemetry)).
 
 The Python library's core also defines an interface (`snodra.Telemetry`). Its OpenTelemetry implementation is the
 separate package `snodra-messaging-observability` (`snodra_observability.Observability`), on the OpenTelemetry API

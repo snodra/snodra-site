@@ -37,7 +37,7 @@ An old name is never read: `New` fails naming it and its replacement, whatever t
 |---|---|---|---|
 | `SNODRA_SERVICE_NAME` | `ServiceName` | required | the hub `service_name`: the logical name of the service, for example `orders-service` |
 | `SNODRA_INSTANCE_ID` | `InstanceID` | a random UUID | the instance id, unique per process (a pod name, for instance); a `Register` whose id is held by another service is refused |
-| `SNODRA_SERVER_ADDRESS` | `HubAddress` | `static://snodra-server:7000` | the hubs: a comma-separated list of `host:port` (a `static://`, `http://` or `https://` prefix is accepted), or one `dns:///name:port` whose every address is a hub, resolved again every 30 s; see [Several hubs](/docs/messaging/go/api/#several-hubs) |
+| `SNODRA_SERVER_ADDRESS` | `HubAddress` | `static://snodra-server:7000` | the hubs: a comma-separated list of `host:port` (a `static://` prefix is accepted; any other scheme, `http://` and `https://` included, fails the startup), or one `dns:///name:port` whose every address is a hub, resolved again every 30 s; see [Several hubs](/docs/messaging/go/api/#several-hubs) |
 | `SNODRA_SERVER_STATUS_INTERVAL_MS` | `StatusInterval` | 5000 | how often every acknowledged hub gets an `InstanceStatus`, which also goes out at once whenever the acknowledged hubs change; at least 1 |
 | `SNODRA_SERVER_MAX_CONCURRENT_HANDLERS` | `MaxConcurrentHandlers` | 256 | handlers run at once, at least 1; also the permits offered to the hubs, which queue further requests for this instance |
 | `SNODRA_SERVER_RECONNECT_BACKOFF_MIN_MS`, `SNODRA_SERVER_RECONNECT_BACKOFF_MAX_MS` | `ReconnectBackoff` | 500, 5000 | the wait between two attempts to reach a hub: the minimum, doubling up to the maximum, each wait jittered by +/-20 % and never above the maximum; back to the minimum once an attempt reached the `RegisterAck`; a refused `Register` waits 80 to 100 % of the maximum |
@@ -61,7 +61,7 @@ An old name is never read: `New` fails naming it and its replacement, whatever t
 | `SNODRA_SERVER_OAUTH2_CLIENT_ID` | `ClientCredentials.ClientID` | the service name | the OAuth2 client id; it must be the service name (the hub checks the token's `azp` against it) |
 | `SNODRA_SERVER_OAUTH2_CLIENT_SECRET`, `SNODRA_SERVER_OAUTH2_CLIENT_SECRET_FILE` | `ClientCredentials.ClientSecret`, `.ClientSecretFile` | none | the client secret, or a file holding it, **which wins** and is read at every token fetch; one of them is required with the token URI |
 | `SNODRA_SERVER_OAUTH2_SCOPE`, `SNODRA_SERVER_OAUTH2_CA_FILE` | `ClientCredentials.Scope`, `.CAFile` | none | the `scope` sent with the grant (space-separated); a PEM file of extra root certificates for the token endpoint, beside the system's |
-| `SNODRA_SERVER_TLS_ENABLED` | `TLS` | false | `true` makes every hub connection TLS (1.2 or later); needed when the hub serves TLS. An `https://` hub address implies TLS with the system's roots |
+| `SNODRA_SERVER_TLS_ENABLED` | `TLS` | false | `true` makes every hub connection TLS (1.2 or later); needed when the hub serves TLS. No hub address turns TLS on |
 | `SNODRA_SERVER_TLS_CA_FILE` | `TLSConfig.CAFile` | system roots | PEM file with the CA that signs the hubs' certificates, read again at every connection; needs `SNODRA_SERVER_TLS_ENABLED=true` |
 | `SNODRA_SERVER_TLS_SERVER_NAME` | `TLSConfig.ServerName` | the host of each hub address | the name the hubs' certificates must carry, also sent as SNI; needs `SNODRA_SERVER_TLS_ENABLED=true` |
 | `SNODRA_SERVER_TLS_CLIENT_CERT_FILE`, `SNODRA_SERVER_TLS_CLIENT_KEY_FILE` | `ClientCertificate` | none | the client certificate chain (leaf first) and its private key, PEM, for mutual TLS; both or neither; **they turn TLS on** (`SNODRA_SERVER_TLS_ENABLED=false` next to them is an error); see [Authenticating with a client certificate](#authenticating-with-a-client-certificate-mtls) |
@@ -261,7 +261,8 @@ at most and follows no redirect):
 ```go
 app, err := snodra.New(
 	snodra.ServiceName("orders-service"),
-	snodra.HubAddress("https://hub.example.test:7000"), // https:// implies TLS
+	snodra.HubAddress("hub.example.test:7000"),
+	snodra.TLS(snodra.TLSConfig{}), // the system's roots
 	snodra.JWT(snodra.NewClientCredentials(snodra.ClientCredentials{
 		TokenURL:         "https://idp.example.test/oauth2/token",
 		ClientSecretFile: "/run/secrets/orders-service-secret",
@@ -275,8 +276,9 @@ app, err := snodra.New(
 - A failed renewal keeps the token and is retried after 1 s, doubling up to 30 s.
 - A stream the hub closes with `UNAUTHENTICATED` drops the token it presented, so the next one registers with a new
   token; `PERMISSION_DENIED` keeps it.
-- When no token can be had, no stream is opened: the failure is the latest `App.Rejection` and the attempt is retried at
-  the reconnect backoff.
+- When no token can be had, no stream is opened: `App.Ready` returns the failure as that connection's
+  `RegistrationRejectedError`, `App.AuthStatus` shows it as `LastTokenError`, and the attempt is retried at the reconnect
+  backoff. It is not a hub's refusal, so `App.Rejection` does not keep it.
 
 ### Authenticating with a client certificate (mTLS)
 

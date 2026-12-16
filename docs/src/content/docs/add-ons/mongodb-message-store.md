@@ -75,7 +75,11 @@ Go, through `mongo.FromEnv` and `mongo.Config`:
 it cannot read makes `New` fail, naming the variable); an unset retention keeps its default. The
 dead letters' retention is the core's `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS`. `Store.InitSchema`
 creates every index and TTL index idempotently; `SNODRA_STORE_INIT_SCHEMA=false` makes `App.Start`
-check them instead. Give every instance sharing a database the same retentions. The full Go settings
+check them instead (keys, uniqueness, partial filter, TTL): a TTL that differs fails naming the index, the retention's
+variable and both values. A retention above `2147483647s` fails `New` naming its variable and the bound. Every
+dead-letter read and write leaves out a letter whose `expireAt` passed. A transaction or session of another message
+store, of any implementation (the core's `snodra.WithTransaction` marker), is refused before anything is written. Give
+every instance sharing a database the same retentions. The full Go settings
 are in [Go configuration](/docs/messaging/go/configuration/#mongodb-mongofromenv).
 
 Python, through `MongoConfig.from_env` and `MongoConfig`:

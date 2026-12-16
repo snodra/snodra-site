@@ -160,12 +160,14 @@ full TypeScript settings are in [TypeScript configuration](/docs/messaging/types
   `snodra-member` property (a random id per instance), as the wire rules require.
 - **At-least-once.** Positions are stored periodically (10 000 events or 5 seconds); after a crash up
   to that much is delivered again, and markers skip it.
-- **Positions.** A position is a stream offset written in decimal, from 0 to 2^63−1: the Kotlin store refuses a larger
+- **Positions.** A position is a stream offset written in decimal, from 0 to 2^63−1, with no sign and no leading zero:
+  the Kotlin and Go stores refuse a larger
   one (an ack, a redelivery, a reset target, a compare) as *invalid*, and so a redelivery ahead of the next position and
   an acknowledgement or a redelivery at or past a partition's head ([the operations](/docs/library-authors/event-store-add-ons/#the-operations)).
-- **Dead letters.** `browse`, `lag` and `native-dead-letter` are always available in the Kotlin and
-  Rust stores. The Go, Python and TypeScript add-ons declare `lag` and `native-dead-letter`, and use the
-  destination in the `event-store` mode; they have no event browser, so they declare no `browse`.
+- **Dead letters.** `browse`, `lag` and `native-dead-letter` are always available in the Kotlin, Rust and Go stores
+  (the Go library has no event browser, but another program can read the streams). The Python and TypeScript add-ons
+  declare `lag` and `native-dead-letter`, and use the destination in the `event-store` mode; they have no event
+  browser, so they declare no `browse`.
 - **Event browser.** The official `snodra-event-browser` is Rust-based and reads a `rabbitmq-streams`
   store from 0.4.0: set `SNODRA_EVENT_STORE=rabbitmq-streams` and the add-on's `SNODRA_RABBITMQ_*` settings.
   Its lag view lists the subscriptions the management API shows reading and those named in
@@ -185,10 +187,10 @@ node stalls the partitions it led until the broker's consumer-disconnect timeout
 
 | Capability | Kotlin | Rust | Go | Python | TypeScript |
 |---|---|---|---|---|---|
-| `replay` | with the management API, once the store found its metrics collection on (`disable_stats` and `disable_metrics_collector` both off) | with the management API | with `SNODRA_RABBITMQ_MANAGEMENT_URL`, once `Open` found its metrics collection on | with `SNODRA_RABBITMQ_MANAGEMENT_URL`, once `open` found its metrics collection on | no: the client cannot read what a reset needs (`SPEC-GAPS.md`, SG-32) |
+| `replay` | with the management API, once the store found its metrics collection on (`disable_stats` and `disable_metrics_collector` both off) | with the management API | with `SNODRA_RABBITMQ_MANAGEMENT_URL`, once `Open` found its metrics collection on (`disable_stats` and `disable_metrics_collector` both off) | with `SNODRA_RABBITMQ_MANAGEMENT_URL`, once `open` found its metrics collection on | no: the client cannot read what a reset needs (`SPEC-GAPS.md`, SG-32) |
 | `lag` | yes | yes | yes | yes | yes |
 | `native-dead-letter` | yes | yes | yes | yes | yes: the destination, used in the `event-store` mode |
-| `browse` | yes | yes | no: the Go library has no event browser | no: the Python library has no event browser | no: the TypeScript library has no event browser |
+| `browse` | yes | yes | yes: an event browser (another program) can read it | no: the Python library has no event browser | no: the TypeScript library has no event browser |
 
 The TypeScript add-on runs the event-store kit at level 3 and passes the four checks its declarations pick
 (`admin_without_replay_is_unsupported`, `lag_counts_unacked`, `dead_letter_source_receives` and

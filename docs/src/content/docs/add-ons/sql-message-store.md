@@ -65,7 +65,11 @@ Go, through `sql.FromEnv` and `sql.Config`:
 `sql.FromEnv` reads the URL, the dialect, notify, the purge interval and the retentions
 (each positive, also in the unit form; a value it cannot read makes `New` fail, naming the variable) and
 leaves the rest at their defaults. `SNODRA_STORE_INIT_SCHEMA` (the core variable) decides whether
-`App.Start` applies V1 or checks the schema. The full Go settings are in
+`App.Start` applies V1 or checks the schema. `New` refuses an external-call retention not longer than
+`SNODRA_EXTERNAL_CALLS_LEASE_MS`, and a dispatch retention not longer than `SNODRA_SAGAS_RELAY_LEASE_MS`, naming both.
+A purge batch deletes a row only if it still matches the condition at delete time (on PostgreSQL the condition is
+repeated outside the batch's subquery). A transaction of another message store, of any implementation (the core's
+`snodra.WithTransaction` marker), is refused. The full Go settings are in
 [Go configuration](/docs/messaging/go/configuration/#sql-sqlfromenv).
 
 Python, through `SqlConfig.from_env` and `SqlConfig`:
