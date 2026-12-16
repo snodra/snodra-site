@@ -54,7 +54,7 @@ let app = SnodraMessaging::builder(Config::from_env()?).await?
     // A partner's Kafka topic: records become local events (never republished to snodra.events).
     .external_source(
         "printer-banner",
-        KafkaExternalSource::new("printer-banner", ExternalSource::new("printer.banner.events"), "service-c", "kafka:19092")?,
+        KafkaExternalSource::new("printer-banner", ExternalSource::new("printer.banner.events"), "service-c", "broker:19092")?,
         |record: &ExternalRecord| {
             // Malformed never heals: InvalidMessage skips the record at once (a bare `?` is Serialization, retried first).
             let n: Notification = serde_json::from_slice(&record.payload)

@@ -34,7 +34,7 @@ Every setting is one `SNODRA_*` variable, the primary name; a builder method nam
 | `SNODRA_SERVER_OAUTH2_CLIENT_ID` | `SNODRA_SERVICE_NAME` | the OAuth2 client id; it must be the service name (the hub checks the token's `azp` against it) |
 | `SNODRA_SERVER_OAUTH2_CLIENT_SECRET`, `SNODRA_SERVER_OAUTH2_CLIENT_SECRET_FILE` | none | the client secret (`SecretString`, never logged), or a file holding it, **which wins** and is re-read on every token fetch so a rotated secret applies without a restart; one of them is required with the token URI |
 | `SNODRA_SERVER_OAUTH2_SCOPE`, `SNODRA_SERVER_OAUTH2_CA_FILE` | none | the `scope` sent with the grant (space-separated as sent); a PEM file with extra root certificates for an `https://` token endpoint, added to the platform roots (not the hub CA of `SNODRA_SERVER_TLS_CA_FILE`) |
-| `SNODRA_SERVER_TLS_ENABLED` | `false` | `true` makes every hub channel TLS (`Config.hub_tls = Some(HubTls { .. })`), for a static list and for `dns:///`; needed when the hub sets `SNODRA_SERVER_TLS_CERT`. An `https://` address turns TLS on by itself (system roots) |
+| `SNODRA_SERVER_TLS_ENABLED` | `false` | `true` makes every hub channel TLS (`Config.hub_tls = Some(HubTls { .. })`), for a static list and for `dns:///`; needed when the hub sets `SNODRA_SERVER_TLS_CERT`. TLS comes from this setting only: an `http://` or `https://` address is refused at startup, naming `SNODRA_SERVER_ADDRESS` |
 | `SNODRA_SERVER_TLS_CA_FILE` | none (system roots) | PEM file with the CA that signs the hub's certificate (`HubTls.ca_file`), re-read on every connect; needs `SNODRA_SERVER_TLS_ENABLED=true` |
 | `SNODRA_SERVER_TLS_SERVER_NAME` | the host of the address (for `dns:///name:port`, `name`) | the name the hub's certificate must carry, also sent as SNI (`HubTls.server_name`); needs `SNODRA_SERVER_TLS_ENABLED=true` |
 | `SNODRA_SERVER_TLS_CLIENT_CERT_FILE`, `SNODRA_SERVER_TLS_CLIENT_KEY_FILE` | none | the client certificate chain (leaf first) and its PKCS#8 PEM private key for mutual TLS (`HubTls.client_cert_file`, `HubTls.client_key_file`); both or neither; **they turn TLS on** like `SNODRA_SERVER_TLS_ENABLED=true` (`SNODRA_SERVER_TLS_ENABLED=false` next to them is an error); exclude `SNODRA_SERVER_TOKEN*` and `SNODRA_SERVER_OAUTH2_*` (one credential kind per service; a startup error naming both); the files are checked at startup. See [Authenticating with a client certificate](#authenticating-with-a-client-certificate-mtls) |
@@ -125,8 +125,8 @@ with `Error{PERMISSION_DENIED}` before anything is routed, in every mode. It sur
 that returns `AccessDenied` replies `PERMISSION_DENIED`.
 
 **TLS.** `SNODRA_SERVER_TLS_ENABLED=true` (`Config.hub_tls`) makes the channel TLS: rustls through tonic, the
-`ring` provider like the hub, TLS 1.2 and 1.3, for every address form (a static list, `dns:///`; an
-`https://` address turns it on by itself). Without `SNODRA_SERVER_TLS_CA_FILE` the platform's root certificates
+`ring` provider like the hub, TLS 1.2 and 1.3, for every address form (a static list, `dns:///`). An address never
+turns it on: an `http://` or `https://` address is refused at startup, naming `SNODRA_SERVER_ADDRESS`. Without `SNODRA_SERVER_TLS_CA_FILE` the platform's root certificates
 are trusted; with it, that PEM file's CA is (re-read on every connect, so a CA rotation needs no
 restart). `SNODRA_SERVER_TLS_SERVER_NAME` sets the name the certificate must carry and the SNI, for a
 hub reached by an address that is not in its certificate. With `dns:///name:port` the certificate is

@@ -77,11 +77,11 @@ queryBus.scatterGatherFlow(SearchEverything("legs")).collect { part -> render(pa
 ```
 
 ```rust
-// Sender::scatter_gather(&q, ScatterOptions) -> Result<ScatterResult<Q::Reply>, MessagingError>
+// QueryBus::scatter_gather(&q, ScatterOptions) -> Result<ScatterResult<Q::Reply>, MessagingError>
 let result = app.queries().scatter_gather(&SearchEverything { text }, ScatterOptions {
     timeout: Some(Duration::from_secs(2)), max_results: 0, priority: None, retry: None,
 }).await?;
-// Sender::scatter_gather_stream(&q, ScatterOptions) -> impl Stream<Item = Result<ScatterPart<Q::Reply>, MessagingError>>
+// QueryBus::scatter_gather_stream(&q, ScatterOptions) -> impl Stream<Item = Result<ScatterPart<Q::Reply>, MessagingError>>
 let mut parts = app.queries().scatter_gather_stream(&SearchEverything { text }, ScatterOptions::default());
 ```
 
@@ -132,7 +132,7 @@ another instance) fails the later `Register` with `ALREADY_EXISTS`: Kotlin logs 
 like any registration conflict (`HubRegistrationRejectedException` from `awaitRegistered`); Rust
 keeps retrying at the backoff cap with the reason in `last_rejection`. One service declaring a type
 both ways fails at startup (Kotlin: `IllegalStateException` from the handler registry; Rust: a panic
-in `shared_query` / `query`). Switching a type between exclusive and shared needs every registrant
+in `shared_query_handler` / `query_handler`). Switching a type between exclusive and shared needs every registrant
 gone and the owner grace expired.
 
 Sandbox: `examples.Inventory` is shared by service-b (Kotlin) and service-c (Rust); service-a's
@@ -196,7 +196,7 @@ queryBus.stream(ExportWorkouts(ownerId), StreamOptions(initialCredit = 32, timeo
 ```
 
 ```rust
-// Sender::stream(&q, StreamOptions) -> Result<BoxStream<'_, Result<Q::Item, MessagingError>>, MessagingError>
+// QueryBus::stream(&q, StreamOptions) -> Result<BoxStream<'static, Result<Q::Item, MessagingError>>, MessagingError>
 let mut rows = app.queries().stream(&ExportWorkouts { owner_id }, StreamOptions {
     timeout: Some(Duration::from_secs(30)), max_results: 0, priority: None, initial_credit: 32, retry: None,
 }).await?;                                        // returns once the first item (or the end) is in
@@ -267,7 +267,7 @@ reset by every part, after it.
 **Mode mismatch.** A type has one handler, whatever its kind, and the request's mode must match
 it: a stream to a type whose handler is unary, and a unary query (or a scatter-gather target) to a
 streaming handler, are answered `INVALID_REQUEST` by the handler's library ("`<type>` is a
-streaming query: send it with `QueryBus.stream` / `Sender::stream` (mode STREAMING)", "... is not a
+streaming query: send it with `QueryBus.stream` / `QueryBus::stream` (mode STREAMING)", "... is not a
 streaming query handler (it answers mode UNARY)"): the caller used the wrong mode, which no retry
 fixes, unlike `NO_HANDLER` for a type the instance does not serve at all.
 
@@ -449,7 +449,7 @@ result.updates.collect { change -> render(change) }   // completes when the hand
 ```
 
 ```rust
-// Sender::subscribe(self: &Arc<Self>, &q, SubscriptionOptions) -> Result<Subscription<Q>, MessagingError>
+// QueryBus::subscribe(&q, SubscriptionOptions) -> Result<Subscription<Q>, MessagingError>
 let sub = app.queries().subscribe(&WatchAccount { account_id }, SubscriptionOptions {
     timeout: Some(Duration::from_secs(5)), max_results: 0, priority: None, initial_credit: 32, retry: None,
 }).await?;                                      // returns once the initial result is in
@@ -596,7 +596,7 @@ With several hubs a subscription goes to one live hub (unkeyed round-robin).
 
 Sandbox: `examples.WatchCounter(name)` is a shared subscription type served by service-b (Kotlin,
 `@QueryHandler(shared = true)` returning `Counter`, an in-memory counter per name) and service-c
-(Rust, `shared_subscription_query`); the updates (`CounterChanged`) come from
+(Rust, `shared_subscription_query_handler`); the updates (`CounterChanged`) come from
 `POST /counters/{name}/increment` on service-b (port 8092) and from the command
 `examples.IncrementCounter(name, service)`, owned by service-c and sent by service-a's
 `POST /counters/{name}/increment`. Service-a's `GET /subscribe/counter?name=&updates=N&timeoutMs=`
@@ -966,8 +966,8 @@ deletes and recreates the topic, the new records start again at offset 0 and car
 of the old ones already hold (they live 30 days by default; Kotlin `idempotency.retention`), so for up to 30 days the new records are skipped as duplicates,
 silently. A partner that can recreate its topic needs a `dedupeKey` (its own id of the event), or the service needs a
 different source name for the new topic. Delivery is at least once: a translator or handler exception redelivers the record
-up to the consumer's attempts in all (`SNODRA_CONSUMER_MAX_ATTEMPTS` in Rust, Go and Python; Kotlin's
-`events.consumer.max-attempts`: 5), 1 s apart, then logs it (never the payload) and skips it, offset committed. A `null` / `None` translation is acknowledged and applies nothing. The translator reads the key and headers
+up to the consumer's attempts in all (`SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` in Rust, `SNODRA_CONSUMER_MAX_ATTEMPTS` in Go
+and Python; Kotlin's `events.consumer.max-attempts`: 5), 1 s apart, then logs it (never the payload) and skips it, offset committed. A `null` / `None` translation is acknowledged and applies nothing. The translator reads the key and headers
 as text (the add-on's UTF-8 decoding) and the value as the partner's raw bytes. The source does not create a missing topic; Python's known
 exception, a broker with auto-creation on recreating a topic after a leader loss on an assigned partition, is in
 [the Kafka add-on's limits](/docs/add-ons/kafka-event-store/#partner-topics).
@@ -1002,7 +1002,7 @@ let app = SnodraMessaging::builder(Config::from_env()?).await?
     .store(store)
     .external_source(
         "printer",
-        KafkaExternalSource::new("printer", ExternalSource::new("printer.events"), "orders-service", "kafka:19092")?,
+        KafkaExternalSource::new("printer", ExternalSource::new("printer.events"), "orders-service", "broker:19092")?,
         |record: &ExternalRecord| {
             let n: PrinterNotification = serde_json::from_slice(&record.payload)
                 .map_err(|e| MessagingError::InvalidMessage(format!("not a printer notification: {e}")))?;
@@ -1193,8 +1193,8 @@ timings as `SNODRA_*` variables; each page lists its own names and defaults
 interceptor-discovery entry (`external.calls.enabled`) or its named partner-source entries: they register the adapter
 and the source in code, as the calls above show.
 
-A source's record retries use the consumer's attempt limit (`SNODRA_CONSUMER_MAX_ATTEMPTS` in Rust, Go and Python,
-Kotlin's `events.consumer.max-attempts`: 5) with a fixed 1 s wait. Not every knob is a property: the relay's
+A source's record retries use the consumer's attempt limit (`SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` in Rust,
+`SNODRA_CONSUMER_MAX_ATTEMPTS` in Go and Python, Kotlin's `events.consumer.max-attempts`: 5) with a fixed 1 s wait. Not every knob is a property: the relay's
 backoff multiplier (2), parallelism (4 sagas at a time) and batch size (100 sagas per poll), the deadline scheduler's batch
 size (100 per poll), the saga retry's backoff, and the gauge sampler's interval (15 s) are constants of the library; every
 saga bean is `@ConditionalOnMissingBean`, so a service that needs them different supplies its own.

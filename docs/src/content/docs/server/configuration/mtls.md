@@ -73,20 +73,25 @@ client sends no credentials with a certificate.
 
 ```sh
 SNODRA_SERVICE_NAME=billing-service
-SNODRA_SERVER_TLS_CLIENT_CERT=/etc/snodra/tls/billing-service.pem
-SNODRA_SERVER_TLS_CLIENT_KEY=/etc/snodra/tls/billing-service.key
-SNODRA_SERVER_TLS_CA=/etc/snodra/hub-ca.pem
+SNODRA_SERVER_TLS_CLIENT_CERT_FILE=/etc/snodra/tls/billing-service.pem
+SNODRA_SERVER_TLS_CLIENT_KEY_FILE=/etc/snodra/tls/billing-service.key
+SNODRA_SERVER_TLS_CA_FILE=/etc/snodra/hub-ca.pem
 ```
+
+The older names (`SNODRA_SERVER_TLS_CLIENT_CERT`, `SNODRA_SERVER_TLS_CLIENT_KEY`, `SNODRA_SERVER_TLS_CA`) are refused at
+startup, naming their replacement.
 
 ## Go client
 
-The same variables, read by `snodra.FromEnv()` (or the options `ClientCertificate` and `TLS`); a client certificate
+`SNODRA_SERVER_TLS_CLIENT_CERT`, `SNODRA_SERVER_TLS_CLIENT_KEY` and `SNODRA_SERVER_TLS_CA`, read by `snodra.FromEnv()`
+(or the options `ClientCertificate` and `TLS`); a client certificate
 turns TLS on and cannot be combined with a token or a JWT
 ([Go configuration](/docs/messaging/go/configuration/#authenticating-with-a-client-certificate-mtls)).
 
 ## Python client
 
-The same variables, read by `snodra.Settings.from_env()` (or `client_certificate=ClientCertificate(...)` and `tls=TLSConfig(...)`);
+`SNODRA_SERVER_TLS_CLIENT_CERT`, `SNODRA_SERVER_TLS_CLIENT_KEY` and `SNODRA_SERVER_TLS_CA`, read by
+`snodra.Settings.from_env()` (or `client_certificate=ClientCertificate(...)` and `tls=TLSConfig(...)`);
 a client certificate turns TLS on and cannot be combined with a token or a JWT
 ([Python configuration](/docs/messaging/python/configuration/#authenticating-with-a-client-certificate-mtls)).
 
