@@ -88,7 +88,7 @@ Go, through `rabbitmq.FromEnv` and `rabbitmq.Config`:
 | `SNODRA_RABBITMQ_MANAGEMENT_TIMEOUT_MS` / `Config.ManagementTimeout` | 5s | The longest one management API request waits |
 | `SNODRA_RABBITMQ_CONFIRM_TIMEOUT_MS` | 30000 | The longest a publish waits for the broker's confirm (`Config.ConfirmTimeout`); at least 1 |
 | `SNODRA_RABBITMQ_REQUEST_TIMEOUT_MS` / `Config.RequestTimeout` | 10s | The longest one stream request waits |
-| `SNODRA_RABBITMQ_STATUS_REFRESH_MS` / `Config.StatusRefresh` | 5s | How often a subscription reads the end of each active partition, which its lag is counted against |
+| `SNODRA_RABBITMQ_STATUS_REFRESH_MS` / `Config.StatusRefresh` | 5s | How often a subscription reads the end of each active partition, which its lag is counted against, once every end is known |
 | `SNODRA_RABBITMQ_OFFSET_STORE_MESSAGES` / `SNODRA_RABBITMQ_OFFSET_STORE_INTERVAL_MS` | 10 000 / 5000 | Store a position after so many acknowledgements, or this often, whichever comes first |
 
 `rabbitmq.New` does not connect; `rabbitmq.Open` asks the configured management API once whether its

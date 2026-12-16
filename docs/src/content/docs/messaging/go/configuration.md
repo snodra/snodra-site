@@ -24,7 +24,7 @@ An old name is never read: `New` fails naming it and its replacement, whatever t
 | `SNODRA_SERVER_TLS`, `SNODRA_SERVER_TLS_CA` | `SNODRA_SERVER_TLS_ENABLED`, `SNODRA_SERVER_TLS_CA_FILE` |
 | `SNODRA_SERVER_TLS_CLIENT_CERT`, `SNODRA_SERVER_TLS_CLIENT_KEY` | `SNODRA_SERVER_TLS_CLIENT_CERT_FILE`, `SNODRA_SERVER_TLS_CLIENT_KEY_FILE` |
 | `SNODRA_SERVER_OAUTH2_CA` | `SNODRA_SERVER_OAUTH2_CA_FILE` |
-| `SNODRA_EVENTS_CONSUMER_ENABLED`, `SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` | `SNODRA_EVENTS_CONSUMER_ENABLED`, `SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` |
+| `SNODRA_CONSUMER_ENABLED`, `SNODRA_CONSUMER_MAX_ATTEMPTS` | `SNODRA_EVENTS_CONSUMER_ENABLED`, `SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` |
 | `SNODRA_FORWARD_JWT` | `SNODRA_SECURITY_FORWARD_JWT` |
 | `SNODRA_KAFKA_TOPIC`, `SNODRA_KAFKA_DEAD_LETTER_MODE`, `SNODRA_KAFKA_DEAD_LETTER_RETENTION_MS` | `SNODRA_EVENTS_SOURCE`, `SNODRA_EVENTS_DEAD_LETTER_MODE`, `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS` |
 | `SNODRA_KAFKA_BOOTSTRAP` (also refused by `kafka.FromEnv`) | `SNODRA_KAFKA_BOOTSTRAP_SERVERS` |
@@ -194,7 +194,7 @@ Give every instance sharing a database the same retentions. See [SQL message sto
 | Variable | Default | Meaning |
 |---|---|---|
 | `SNODRA_STORE_MONGO_URI` | required | `mongodb://...` or `mongodb+srv://...`; the database must be a replica set (a single-node one is enough), because the store joins the service's transaction |
-| `SNODRA_STORE_MONGO_DATABASE` | required | the service's database, which holds the shared collections |
+| `SNODRA_STORE_MONGO_DATABASE` | the database the URI names | the service's database, which holds the shared collections (`Config.Database`); optional when the URI names a database, and it wins when both name one; with neither, `New` fails |
 
 `mongo.FromEnv` also reads the seven retention variables of the [SQL table](#sql-sqlfromenv) into the same
 `mongo.Config` fields, with the same defaults (TTL indexes, capped at 2^31-1 seconds). A service that already owns a
@@ -220,7 +220,7 @@ Give every instance sharing a database the same retentions. See [SQL message sto
 | `SNODRA_RABBITMQ_OFFSET_STORE_INTERVAL_MS` | 5000 | or this often, whichever comes first, and always when a partition moves away and at close (`Config.OffsetStoreInterval`); at least 1 |
 | `SNODRA_RABBITMQ_CONFIRM_TIMEOUT_MS` | 30000 | the longest a publish waits for the broker's confirm (`Config.ConfirmTimeout`); a publish with no confirm by then fails and is retried; positive |
 | `SNODRA_RABBITMQ_REQUEST_TIMEOUT_MS` | 10000 | the longest one request on a stream connection waits (`Config.RequestTimeout`); positive |
-| `SNODRA_RABBITMQ_STATUS_REFRESH_MS` | 5000 | how often a subscription reads the end of each active partition, which its lag is counted against (`Config.StatusRefresh`); positive |
+| `SNODRA_RABBITMQ_STATUS_REFRESH_MS` | 5000 | how often a subscription reads the end of each active partition, which its lag is counted against (`Config.StatusRefresh`), once every end is known (every 500 ms until then); positive |
 | `SNODRA_RABBITMQ_MANAGEMENT_TIMEOUT_MS` | 5000 | the longest one management API request waits (`Config.ManagementTimeout`); positive |
 
 Every duration also takes its unit form (`SNODRA_RABBITMQ_STATUS_REFRESH=5s`), never both; a boolean takes `on`/`off`

@@ -62,7 +62,7 @@ Go, through `mongo.FromEnv` and `mongo.Config`:
 | Setting | Default | Meaning |
 |---|---|---|
 | `SNODRA_STORE_MONGO_URI` | required | The connection string, `mongodb://...` or `mongodb+srv://...`; the database must be a replica set (a single-node one is enough) |
-| `SNODRA_STORE_MONGO_DATABASE` | required | The service's database, which holds the shared collections |
+| `SNODRA_STORE_MONGO_DATABASE` | the database the URI names | The service's database, which holds the shared collections; optional when the URI names a database, and it wins when both name one |
 | `SNODRA_OUTBOX_RETENTION_MS` / `Config.OutboxRetention` | 7d | Sent outbox documents are deleted after this (`sentAt` TTL) |
 | `SNODRA_IDEMPOTENCY_RETENTION_MS` / `Config.IdempotencyRetention` | 30d | Processed-event markers are deleted after this (`processedAt` TTL) |
 | `SNODRA_EXTERNAL_CALLS_RETENTION_MS` / `Config.ExternalCallsRetention` | 30d | External-call records, after their last update |
