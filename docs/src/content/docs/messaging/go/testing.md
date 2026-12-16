@@ -6,7 +6,7 @@ title: "Testing"
 
 A handler is a plain function, `func(context.Context, C) (R, error)` (an event handler returns only its error), so a
 service tests it as one: call the function with a context and a message and check the result and the error. Keep the
-function apart from the registration (a named function or a method, passed to `HandleCommand` or `HandleEvent`) so
+function apart from the registration (a named function or a method, passed to `CommandHandler` or `EventHandler`) so
 that a test can reach it.
 
 An event handler is tested the same way. A test that wants the outbox and the markers can use the in-memory stores:
@@ -35,8 +35,8 @@ func paymentSaga(d *snodra.SagaDefinition[PaymentState]) {
 	d.StartOn(snodra.StartedOn(snodra.Associate("orderId", func(e OrderPlaced) string { return e.OrderID }),
 		func(_ context.Context, saga *snodra.SagaContext, state *PaymentState, e OrderPlaced) error {
 			state.OrderID = e.OrderID
-			saga.Associate("paymentRef", "pay-"+e.OrderID)
-			if _, err := saga.Schedule(15*time.Minute, "charge-timeout", nil); err != nil {
+			saga.AssociateWith("paymentRef", "pay-"+e.OrderID)
+			if _, err := saga.Deadlines().Schedule(15*time.Minute, "charge-timeout", nil); err != nil {
 				return err
 			}
 			return saga.Send(RequestCharge{PaymentRef: "pay-" + e.OrderID, Cents: e.Cents}, e.OrderID)
@@ -105,8 +105,8 @@ nothing behind. An expectation that does not hold names what it expected and wha
 payments: expected commands [payments.RequestCharge {"cents":42,"paymentRef":"pay-o1"}] but found [payments.RequestCharge {"cents":40,"paymentRef":"pay-o1"}]
 ```
 
-An association comes from the event (the `Associate` function of a handler) or from what a handler records with
-`SagaContext.Associate`, which may be a header of the message it handles (`snodra.MessageFrom(ctx).Headers`):
+An association comes from the event (the `snodra.Associate` route of a handler) or from what a handler records with
+`SagaContext.AssociateWith`, which may be a header of the message it handles (`snodra.MessageFrom(ctx).Headers`):
 `WhenEventWithHeaders` gives those headers.
 
 ## A service on the in-memory stores
@@ -119,13 +119,13 @@ processed markers:
 ```go
 // registerShipping is the service's own registration: it ships every order it is told of.
 func registerShipping(app *snodra.App) error {
-	return snodra.HandleEvent(app, func(ctx context.Context, e OrderPlaced) error {
-		return snodra.Publish(ctx, app, OrderShipped{OrderID: e.OrderID}, snodra.Key(e.OrderID))
-	}, snodra.InProcessor("shipping"))
+	return snodra.EventHandler(app, func(ctx context.Context, e OrderPlaced) error {
+		return snodra.Publish(ctx, app.Events(), OrderShipped{OrderID: e.OrderID}, snodra.Key(e.OrderID))
+	}, snodra.ProcessingGroup("shipping"))
 }
 
 func TestAPlacedOrderIsShipped(t *testing.T) {
-	m := snodratest.NewInMemory(t, registerShipping, snodra.Service("shipping-service"))
+	m := snodratest.NewInMemory(t, registerShipping, snodra.ServiceName("shipping-service"))
 	id := m.Publish(OrderPlaced{OrderID: "o1", Cents: 42}, "o1", nil)
 	m.AwaitProcessed(id, "shipping", 10*time.Second)
 	shipped := m.AwaitPublished(1, 10*time.Second)
@@ -148,24 +148,24 @@ func TestAPlacedOrderIsShipped(t *testing.T) {
 
 The `Await…` methods look again every 20 ms and fail the test with what they saw when the time runs out. The service
 is named `service` unless an option names it; an option that replaces the stores fails the test. The app runs without
-a hub (`snodra.HubDisabled`): a command or point query of a type the service handles itself is answered in-process,
-any other fails at once as `NO_HANDLER`, a `Gather`, `Stream` or `Subscribe` fails at once with `ErrNeverSent` (no hub
+a hub (`snodra.HubEnabled(false)`): a command or point query of a type the service handles itself is answered in-process,
+any other fails at once as `NO_HANDLER`, a `ScatterGather`, `Stream` or `Subscribe` fails at once with `ErrNeverSent` (no hub
 can take it), and `App.Ready`, which waits for every hub, never reports ready (it returns when its context ends or the
 app stops). The consumer's
-attempts come from `SNODRA_CONSUMER_MAX_ATTEMPTS` (`snodra.FromEnv()` in the options): a test of a dead letter sets it to 1.
+attempts come from `SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` (`snodra.FromEnv()` in the options): a test of a dead letter sets it to 1.
 
 ## Services against an in-process hub
 
 `snodratest.NewHub` starts a hub inside the test, on a free loopback port, and stops it when the test ends. It routes
 commands and queries between the apps connected to it as the hub does, so two or more services are tested against
-each other without a container: point each app at `hub.Address()` with `snodra.Hubs`.
+each other without a container: point each app at `hub.Address()` with `snodra.HubAddress`.
 
 ```go
 // startOn starts a service on the in-process hub, waits until the hub registered it and stops it
 // when the test ends.
 func startOn(t *testing.T, hub *snodratest.Hub, service string, register func(*snodra.App) error) *snodra.App {
 	t.Helper()
-	app, err := snodra.New(snodra.Service(service), snodra.Hubs(hub.Address()))
+	app, err := snodra.New(snodra.ServiceName(service), snodra.HubAddress(hub.Address()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func startOn(t *testing.T, hub *snodratest.Hub, service string, register func(*s
 func TestAnOrderIsShippedThroughTheHub(t *testing.T) {
 	hub := snodratest.NewHub(t)
 	startOn(t, hub, "shipping-service", func(app *snodra.App) error {
-		return snodra.HandleCommand(app, func(_ context.Context, c ShipOrder) (OrderShipped, error) {
+		return snodra.CommandHandler(app, func(_ context.Context, c ShipOrder) (OrderShipped, error) {
 			return OrderShipped(c), nil
 		})
 	})
@@ -195,7 +195,7 @@ func TestAnOrderIsShippedThroughTheHub(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	shipped, err := snodra.Send[OrderShipped](ctx, orders, ShipOrder{OrderID: "o1"})
+	shipped, err := snodra.Send[OrderShipped](ctx, orders.Commands(), ShipOrder{OrderID: "o1"})
 	if err != nil || shipped.OrderID != "o1" {
 		t.Fatalf("shipped %+v, %v", shipped, err)
 	}
@@ -204,7 +204,7 @@ func TestAnOrderIsShippedThroughTheHub(t *testing.T) {
 
 | Method | What it does |
 |---|---|
-| `Address()` | the hub's `host:port`, for `snodra.Hubs` |
+| `Address()` | the hub's `host:port`, for `snodra.HubAddress` |
 | `Registered()` | the instance ids registered now, sorted |
 | `Control(ctx, instanceID, request)` | sends a processor control request to one instance and returns its answer, a `ControlResponse` |
 

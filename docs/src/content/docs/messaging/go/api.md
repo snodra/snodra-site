@@ -78,7 +78,7 @@ that serve the contract it names. Hubs route by contract since Snodra Server 0.7
 
 ## Handlers
 
-`HandleCommand`, `HandleQuery`, `HandleStream` and `HandleSubscription` register a handler for a type, taking the
+`CommandHandler`, `QueryHandler`, `StreamingQueryHandler` and `SubscriptionQueryHandler` register a handler for a type, taking the
 `*snodra.App`, a function and handler options. Handlers are registered before `App.Start` (or `Run`). A registration
 error is returned at once and kept: `Start` returns every one of them, joined, and does not start. The errors are: a
 registration after `Start` (`ErrRegistrationClosed`), a type registered twice (as a command and a query, say), an empty
@@ -89,7 +89,7 @@ another message type, a command with `Shared`, and a guard (`RequireAuthenticate
 - A handler runs with a context that is cancelled when the hub cancels the request (the caller gave up, or the request
   timed out). A handler that ignores its context keeps its permit and its concurrency slot until it returns.
 - A panic in a handler is recovered and answered as `HANDLER_ERROR` with the message `handler panicked`.
-- `MaxConcurrent` handlers run at once; the rest wait at the hub.
+- `MaxConcurrentHandlers` handlers run at once; the rest wait at the hub.
 
 ### Handler errors
 
@@ -102,7 +102,7 @@ A handler's error is answered `HANDLER_ERROR` unless it was made with `snodra.Un
 
 ```go
 // An anonymous caller is refused before the payload is decoded; a guard needs snodra.JWKS.
-_ = snodra.HandleCommand(app, func(ctx context.Context, cmd ArchiveOrder) (snodra.Empty, error) {
+_ = snodra.CommandHandler(app, func(ctx context.Context, cmd ArchiveOrder) (snodra.Empty, error) {
 	caller, _ := snodra.CallerFrom(ctx)
 	fmt.Println("archived by", caller.Subject)
 	return snodra.Empty{}, nil
@@ -114,7 +114,7 @@ the handler's own message type.
 
 ```go
 // Only the customer who owns the order may cancel it.
-_ = snodra.HandleCommand(app, cancelOrder, snodra.RequireMessage(func(c snodra.Caller, cmd CancelOrder) bool {
+_ = snodra.CommandHandler(app, cancelOrder, snodra.RequireMessage(func(c snodra.Caller, cmd CancelOrder) bool {
 	return cmd.CustomerID == c.Subject
 }))
 ```
@@ -124,16 +124,18 @@ _ = snodra.HandleCommand(app, cancelOrder, snodra.RequireMessage(func(c snodra.C
 decoded; the handler does not run. When a handler has
 several, every one must accept. Every guard needs `snodra.JWKS` (or `SNODRA_JWKS_URL` and `SNODRA_ISSUER`): registering a
 guarded handler without it is an error, and `Start` and `Run` fail. `snodra.Shared()` registers a query
-type (also a streaming or subscription query) as shared: many services may own it, and a `Gather` asks every instance
+type (also a streaming or subscription query) as shared: many services may own it, and a `ScatterGather` asks every instance
 of every owner. Every owner must register it shared.
 
 ## Sending
 
-Any service, including one that owns no handler, sends with `Send` (a command, to the one instance that handles its
-type) and `Query` (a query):
+Any service, including one that owns no handler, sends with `snodra.Send` on a bus: `app.Commands()` for a command, to
+the one instance that handles its type, and `app.Queries()` for a point query. Go has no generic methods, so the bus is
+the call's argument; the query bus also takes `ScatterGather`, `ScatterGatherStream`, `Stream` and `Subscribe`, and
+`app.Events()` takes `Publish`. The names are the ones every official library uses.
 
 ```go
-receipt, err := snodra.Send[Receipt](ctx, app, PlaceOrder{OrderID: "o-1", Cents: 1250},
+receipt, err := snodra.Send[Receipt](ctx, app.Commands(), PlaceOrder{OrderID: "o-1", Cents: 1250},
 	snodra.RoutingKey("o-1"), snodra.Timeout(3*time.Second))
 if err != nil {
 	var e *snodra.Error
@@ -147,24 +149,24 @@ if err != nil {
 	}
 	return
 }
-order, err := snodra.Query[Receipt](ctx, app, GetOrder{OrderID: receipt.OrderID})
+order, err := snodra.Send[Receipt](ctx, app.Queries(), GetOrder{OrderID: receipt.OrderID})
 ```
 
 The options of a call (`SendOption`):
 
 | Option | Meaning |
 |---|---|
-| `Timeout(d)` | this call's timeout, sent as `Request.timeout_ms`; wins over `DefaultTimeout`; a context deadline that comes sooner is the timeout instead; with none, the hub applies the type's own timeout or its default |
+| `Timeout(d)` | this call's timeout, sent as `Request.timeout_ms`; wins over `RequestTimeout`; a context deadline that comes sooner is the timeout instead; with none, the hub applies the type's own timeout or its default |
 | `RoutingKey(key)` | commands of one type with the same key go to the same instance of the owning service, typically the aggregate id; queries, streams and gathers ignore it |
 | `Priority(p)` | the request's priority, higher first while the target's queue at the hub is not empty; wins over `Priorities` |
 | `Header(name, value)` | adds a header, which the handler sees in `MessageInfo.Headers`; the names the library sets itself (`authorization`, `traceparent`, `tracestate`, `correlationId`, `correlation-id`, `snodra-schema-version`, `snodra-response-schema-version`, in any letter case) fail with `ErrReservedHeader` |
-| `Retry(policy)`, `NoRetry()` | this call's retry policy; wins over `DefaultRetry` |
+| `SendRetry(policy)`, `NoRetry()` | this call's retry policy; wins over the app's `Retry` option |
 | `InitialCredit(n)` | the credit window of a `Stream` or `Subscribe` (default 64) |
-| `MaxResults(n)` | ends a `Gather` after `n` successful parts, a `Stream` after `n` items, a `Subscribe` after `n` updates |
+| `MaxResults(n)` | ends a `ScatterGather` after `n` successful parts, a `Stream` after `n` items, a `Subscribe` after `n` updates |
 
 Every request carries both version headers, always explicit, also for version 1: `snodra-schema-version` is the
 `MessageVersion` of the request type, and `snodra-response-schema-version` the version of the answer the call expects
-(the `R` of `Send`, `Query` and `Gather`, the item type of `Stream`, the initial type of `Subscribe`; 1 when that type
+(the `R` of `Send` and `ScatterGather`, the item type of `Stream`, the initial type of `Subscribe`; 1 when that type
 is not a message with a `MessageVersion`). This holds for every mode and for a call answered in-process, whose handler
 sees both in `MessageInfo.Headers`. The hub routes only to an instance that serves exactly that contract
 ([Message contracts](/docs/library-authors/contracts/)).
@@ -186,24 +188,24 @@ carry (the handled request's caller when `ForwardJWT` is on; anonymous outside a
 key, timeout, priority and retry do not apply (the caller's context bounds the call), nothing goes to the telemetry,
 and its errors are those a hub would have relayed. `snodra.AlwaysRouteThroughHub(true)`
 (`SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB=true`) sends every request through a hub, so a routing key keeps its instance
-affinity across the instances of the service. `Gather`, `Stream` and `Subscribe` always go through a hub.
+affinity across the instances of the service. `ScatterGather`, `Stream` and `Subscribe` always go through a hub.
 
 ### A service without a hub
 
-`snodra.HubDisabled()` (`SNODRA_SERVER_ENABLED=false`) runs the service without a hub: it needs no hub address, opens
-no stream and registers nowhere. A `Send` or a `Query` of a type it handles itself, a shared query type too, is
+`snodra.HubEnabled(false)` (`SNODRA_SERVER_ENABLED=false`) runs the service without a hub: it needs no hub address, opens
+no stream and registers nowhere. A `Send` of a type it handles itself, a shared query type too, is
 answered in-process as above; a command or point query of any other type fails at once with `NO_HANDLER` (`no handler
-for type <type>`, never retried: no hub will bring an owner), and `Gather`, `Stream` and `Subscribe` fail at once with
+for type <type>`, never retried: no hub will bring an owner), and `ScatterGather`, `ScatterGatherStream`, `Stream` and `Subscribe` fail at once with
 `ErrNeverSent` (no hub can take them, never retried). Its events, processors, sagas and external sources run on its
 stores as with a hub, and a saga command
 that none of its handlers takes fails at once with the permanent reason `NO_HANDLER`. `App.Ready` never reports ready
-(there is no hub to acknowledge the registration). `snodra.New` refuses `HubDisabled` together with
+(there is no hub to acknowledge the registration). `snodra.New` refuses `HubEnabled(false)` together with
 `AlwaysRouteThroughHub(true)` (`SNODRA_SERVER_ENABLED=false` with `SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB=true`, from
 options or from the environment): the service does not start, and the error names both settings.
 
 ### Retries
 
-Retries are opt-in: `snodra.DefaultRetry(snodra.RetryNeverRan)` for every call, or `snodra.Retry(...)` per call.
+Retries are opt-in: the option `snodra.Retry(snodra.RetryNeverRan)` for every call, or `snodra.SendRetry(...)` per call.
 `RetryNeverRan` is 3 attempts, 100 ms doubling up to 2 s, each wait jittered by +/-20 %. A command is retried only
 when its handler never ran (`ErrNeverSent`, `NO_HANDLER`, `RESOURCE_EXHAUSTED`); a query is also retried after an
 unknown outcome (`ErrOutcomeUnknown`, `TIMEOUT`, `HANDLER_DISCONNECTED`). Every attempt has a fresh request id and all
@@ -213,14 +215,14 @@ attempts share one time budget; never use `MessageInfo.ID` to detect a retried c
 
 | Mode | Asking | Serving | Answer |
 |---|---|---|---|
-| point | `Query` | `HandleQuery` | one result from one instance |
-| scatter-gather | `Gather` | `HandleQuery` with `Shared()` | the answers of every instance of every owner |
-| streaming | `Stream` | `HandleStream` | many items, under the caller's credit |
-| subscription | `Subscribe` | `HandleSubscription` | an initial result, then updates until it is closed |
+| point | `Send` | `QueryHandler` | one result from one instance |
+| scatter-gather | `ScatterGather`, `ScatterGatherStream` | `QueryHandler` with `Shared()` | the answers of every instance of every owner |
+| streaming | `Stream` | `StreamingQueryHandler` | many items, under the caller's credit |
+| subscription | `Subscribe` | `SubscriptionQueryHandler` | an initial result, then updates until it is closed |
 
 ```go
 // Serving a stream: the items go out under the caller's credit.
-_ = snodra.HandleStream(app, func(ctx context.Context, _ ListOrders, w *snodra.StreamWriter[Receipt]) error {
+_ = snodra.StreamingQueryHandler(app, func(ctx context.Context, _ ListOrders, w *snodra.StreamWriter[Receipt]) error {
 	for _, r := range []Receipt{{OrderID: "o-1", Total: 1250}, {OrderID: "o-2", Total: 80}} {
 		if err := w.Send(ctx, r); err != nil {
 			return err // the caller stopped reading, or the hub stream is gone
@@ -230,7 +232,7 @@ _ = snodra.HandleStream(app, func(ctx context.Context, _ ListOrders, w *snodra.S
 })
 
 // Reading one: breaking out of the loop cancels the stream at the hub.
-for r, err := range snodra.Stream[Receipt](ctx, app, ListOrders{}) {
+for r, err := range snodra.Stream[Receipt](ctx, app.Queries(), ListOrders{}) {
 	if err != nil {
 		return // the last thing the sequence yields
 	}
@@ -238,15 +240,24 @@ for r, err := range snodra.Stream[Receipt](ctx, app, ListOrders{}) {
 }
 
 // Asking every instance of every owner of a shared query type.
-gathered, err := snodra.Gather[Receipt](ctx, app, GetOrder{OrderID: "o-1"}, snodra.Timeout(2*time.Second))
+gathered, err := snodra.ScatterGather[Receipt](ctx, app.Queries(), GetOrder{OrderID: "o-1"}, snodra.Timeout(2*time.Second))
 if err == nil {
 	fmt.Println(len(gathered.Parts), "answers from", gathered.Targets, "targets")
 }
+
+// The same gather, each part as it arrives.
+for part, err := range snodra.ScatterGatherStream[Receipt](ctx, app.Queries(), GetOrder{OrderID: "o-1"}) {
+	if err != nil {
+		return // the gather failed as a whole: the last thing the sequence yields
+	}
+	fmt.Println(part.Service, part.Instance, part.Value, part.Err)
+}
 ```
 
-- **Gather.** Partial answers are answers: a gather where some targets failed or timed out still succeeds, and
+- **ScatterGather.** Partial answers are answers: a gather where some targets failed or timed out still succeeds, and
   `Gathered` says what was missing (`Parts`, each with its `Service`, `Instance`, `Value` or `Err`; `Failed`;
-  `TimedOut`; `Targets`). `Timeout` is the deadline of the whole gather.
+  `TimedOut`; `Targets`). `Timeout` is the deadline of the whole gather. `ScatterGatherStream` yields the parts as they
+  arrive instead; the retry policy applies until the first part, and breaking out of the loop drops the later parts.
 - **Stream.** Nothing is sent until the range starts, and each range sends the query anew. An error is the last thing the
   sequence yields. Breaking out of the loop, an item that does not decode, lost parts and the local guard cancel the
   stream at the hub, which tells the handler, so credit and goroutines are released. A stream is retried only until its
@@ -258,13 +269,13 @@ if err == nil {
 ```go
 // Serving a subscription: the initial result now, updates whenever you emit them. The type
 // arguments are the query, its initial result and its updates, as Subscribe[I, U] reads them.
-updates, _ := snodra.HandleSubscription[WatchOrder, OrderStatus, OrderStatus](app, func(_ context.Context, q WatchOrder) (OrderStatus, error) {
+updates, _ := snodra.SubscriptionQueryHandler[WatchOrder, OrderStatus, OrderStatus](app, func(_ context.Context, q WatchOrder) (OrderStatus, error) {
 	return OrderStatus{Status: "placed"}, nil
 })
 updates.Emit(func(q WatchOrder) bool { return q.OrderID == "o-1" }, OrderStatus{Status: "shipped"})
 
 // Following one.
-sub, err := snodra.Subscribe[OrderStatus, OrderStatus](ctx, app, WatchOrder{OrderID: "o-1"})
+sub, err := snodra.Subscribe[OrderStatus, OrderStatus](ctx, app.Queries(), WatchOrder{OrderID: "o-1"})
 if err != nil {
 	return
 }
@@ -278,18 +289,18 @@ for u, err := range sub.Updates() {
 }
 ```
 
-`HandleSubscription[Q, I, U]` returns `*Updates[Q, U]`, typed by the query and its update:
+`SubscriptionQueryHandler[Q, I, U]` returns `*Updates[Q, U]`, typed by the query and its update:
 `Emit(match func(Q) bool, update U) int` reaches every open subscription whose match function accepts and returns how
 many it reached; `Complete` and `Fail` end them. The type is declared to the hubs as a subscription type
-(`Register.subscription_query_types`) on every registration, so a hub serves it with `Subscribe` only: a `Query`,
-`Stream` or `Gather` of it, and a `Subscribe` of a query type that is not declared a subscription type, fail
+(`Register.subscription_query_types`) on every registration, so a hub serves it with `Subscribe` only: a `Send`,
+`Stream` or `ScatterGather` of it, and a `Subscribe` of a query type that is not declared a subscription type, fail
 with `INVALID_REQUEST` (a type nobody registered is `NO_HANDLER`). A subscription takes no permit and no handler slot, and `MaxSubscriptions` bounds
 them. The caller's context bounds the whole subscription: when it ends, the subscription is cancelled at the hub.
 `Updates()` can be ranged over once.
 
 ## Errors
 
-A failed `Send`, `Query`, `Gather`, `Stream` or `Subscribe` is one of:
+A failed `Send`, `ScatterGather`, `ScatterGatherStream`, `Stream` or `Subscribe` is one of:
 
 | Error | Test with | Meaning |
 |---|---|---|
@@ -303,7 +314,7 @@ A failed `Send`, `Query`, `Gather`, `Stream` or `Subscribe` is one of:
 A request for a contract nobody serves, with the schema catalogue on, fails with `CodeNoHandler` and a `Detail` such as
 `no handler for orders.PlaceOrder (payload 1, response 1); live: (payload 2, response 2)`: the versions an instance
 serves now, to set against the `MessageVersion` of the request type and of the reply type. In a service without a hub
-(`HubDisabled`), a command or point query of a type none of its handlers takes fails at once with `CodeNoHandler` and
+(`HubEnabled(false)`), a command or point query of a type none of its handlers takes fails at once with `CodeNoHandler` and
 the message `no handler for type <type>`, never retried.
 
 A context deadline is the caller's timeout; a cancelled context returns at once with `context.Canceled`, together with
@@ -330,7 +341,7 @@ says where roles are read in the token, and `ForwardJWT` whether outgoing reques
 - `App.Ready(ctx)` waits until every hub has acknowledged the registration: one hub being enough to serve is not enough
   here, so while a configured hub is down `Ready` waits (`App.HubIDs` tells which hubs serve). When a hub that has not
   acknowledged it refuses the registration, or no access token can be had, `Ready` fails at once with a
-  `*snodra.RegistrationRejectedError` carrying the `Rejection`. Without a hub (`HubDisabled`) it never reports ready.
+  `*snodra.RegistrationRejectedError` carrying the `Rejection`. Without a hub (`HubEnabled(false)`) it never reports ready.
 - `App.Run(ctx)` starts, waits for `ctx` to end, then shuts down within 15 s.
 - `App.Shutdown(ctx)` leaves the hubs in order: an empty registration so requests route elsewhere at once, then every
   subscription served here ends, then the handlers in flight (at most 5 s), then the stream half-close. It returns by
@@ -363,8 +374,8 @@ the OpenTelemetry API
 
 ```go
 app, err := snodra.New(
-	snodra.Service("orders-service"),
-	snodra.Hubs("snodra-server:7000"),
+	snodra.ServiceName("orders-service"),
+	snodra.HubAddress("snodra-server:7000"),
 	snodra.Telemetry(observability.New()), // uses the global OpenTelemetry providers
 )
 ```
@@ -405,7 +416,7 @@ become underscores, a unit `s` adds `_seconds` and a counter `_total` (`snodra_e
 | `snodra.deadlines.due` | gauge | `name` |
 | `snodra.external.calls` | counter | `handler`, `outcome` (`succeeded`, `replayed`, `failed`, `retryable`, `unknown`) |
 
-The request duration covers a `Send` or `Query` from the call to its result, retries included; a call its caller
+The request duration covers a `Send` from the call to its result, retries included; a call its caller
 cancels, a call its options refuse and a call answered in-process record no metric.
 
 - **Outbox.** Every send attempt of the relay counts once, `ok` when the event store took the event, else `failed`; both
@@ -448,7 +459,7 @@ cancels, a call its options refuse and a call answered in-process record no metr
   `CountsSagas()` answers true, as `observability.New` does: counting costs two store queries every 15 seconds and one
   after every deadline poll (every second by default), and an `Instrumentation` of your own that does not ask never
   triggers them.
-- **Idempotent handlers.** Each call of a `HandleIdempotentCommand` or `HandleIdempotentEvent` handler counts one
+- **Idempotent handlers.** Each call of a `IdempotentCommandHandler` or `IdempotentEventHandler` handler counts one
   `snodra.external.calls`, `handler` the handled message's type: `succeeded` (the body ran and its success was
   recorded), `replayed` (the stored reply of an earlier success was returned), `failed` (the body failed for good, or
   a stored failure was returned), `retryable` (the body asked for a later attempt, another call of the key is in
@@ -465,7 +476,7 @@ own.
 
 An event is a message type like a command or a query: a Go type with `MessageType() string`, whose payload is a JSON
 object. `Publish` builds it and appends it to the service's outbox, for example
-`snodra.Publish(ctx, app, OrderPlaced{OrderID: cmd.OrderID, Total: cmd.Cents}, snodra.Key(cmd.OrderID))`.
+`snodra.Publish(ctx, app.Events(), OrderPlaced{OrderID: cmd.OrderID, Total: cmd.Cents}, snodra.Key(cmd.OrderID))`.
 
 `Publish` needs the message store and the event store ([Add-ons](#event-stores-and-message-stores)); without them the
 first call fails, naming the missing one. It returns once the entry is appended, not when the event reaches the event
@@ -520,10 +531,10 @@ Every instance runs one relay unless `OutboxEnabled(false)` (`SNODRA_OUTBOX_ENAB
 
 ### Event handlers
 
-`HandleEvent[E Message](app, func(ctx context.Context, e E) error, opts ...EventOption)` registers a handler of the
-event type `E`; `InProcessor(name)` puts it in a named processor. As for the other handlers, registration happens
+`EventHandler[E Message](app, func(ctx context.Context, e E) error, opts ...EventOption)` registers a handler of the
+event type `E`; `ProcessingGroup(name)` puts it in a named processor. As for the other handlers, registration happens
 before `Start` (or `Run`) and an error is returned at once and again by `Start`.
-An event handler that calls an external system can be registered with `HandleIdempotentEvent` instead
+An event handler that calls an external system can be registered with `IdempotentEventHandler` instead
 ([Idempotent event handlers](#idempotent-event-handlers)).
 
 A handler runs inside the processor's transaction, together with the event's processed-event marker:
@@ -548,7 +559,7 @@ in mode `collection` it is parked as an `INVALID` letter, in `event-store` it is
 and in `log` it is logged and skipped. A payload that does not decode as the handler's type is not retried either: in
 `collection` it is parked as a `HANDLER_FAILED` letter with `InvalidMessage` as its error type, and in the other modes
 it is published or logged like any other exhausted record. A handler that fails is tried up to
-`SNODRA_CONSUMER_MAX_ATTEMPTS` times (5 by default), the first included, one second apart; after that the record
+`SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` times (5 by default), the first included, one second apart; after that the record
 becomes a dead letter, according to [`DeadLetterMode`](#dead-letters). A subscription that fails is reopened after 1 s,
 doubling up to 30 s, and the wait starts over after a delivery or a subscription that lived 30 s.
 
@@ -560,8 +571,8 @@ correlation id, that user id and its trace context.
 
 | Processor | Registered with | Subscription | Markers |
 |---|---|---|---|
-| `default` | `HandleEvent` without `InProcessor` | `<prefix>.default` | `processor:default:<eventId>` |
-| `<name>` | `HandleEvent` with `InProcessor(name)` | `<prefix>.<name>` | `processor:<name>:<eventId>` |
+| `default` | `EventHandler` without `ProcessingGroup` | `<prefix>.default` | `processor:default:<eventId>` |
+| `<name>` | `EventHandler` with `ProcessingGroup(name)` | `<prefix>.<name>` | `processor:<name>:<eventId>` |
 
 The prefix is the service name unless `SubscriptionPrefix` (`SNODRA_EVENTS_SUBSCRIPTION_PREFIX`) sets one.
 
@@ -579,7 +590,7 @@ new subscription to the end of the source before you deploy it with the event st
 the consumer group `<prefix>.<name>` to `latest` while it has no member). A changed prefix makes every processor's
 subscription new in the same way.
 
-`ConsumerEnabled(false)` (`SNODRA_CONSUMER_ENABLED=false`) stops the instances reading event subscriptions, for a tool
+`ConsumerEnabled(false)` (`SNODRA_EVENTS_CONSUMER_ENABLED=false`) stops the instances reading event subscriptions, for a tool
 that only publishes.
 
 ## Processor status
@@ -628,8 +639,8 @@ keeps the assigned segments, and a record fetched before the pause comes again o
 `PROCESSOR_PAUSED`. A resume clears the stored pause and delivers from where it stopped. The state is idempotent, so a
 repeated pause is not an error.
 
-The service's own code does the same with `app.PauseProcessor(ctx, processor)` and `app.ResumeProcessor(ctx,
-processor)`, by `local`: the pause is written to the message store (every instance follows at its next poll) and applied
+The service's own code does the same with `app.ProcessorControl().Pause(ctx, processor)` and
+`app.ProcessorControl().Resume(ctx, processor)`, by `local`: the pause is written to the message store (every instance follows at its next poll) and applied
 here at once, so the status reads `PROCESSOR_PAUSED`, then `PROCESSOR_RUNNING` again once resumed. Each fails, changing
 nothing, with an error wrapping `snodra.ErrInvalid` that names the processor when this instance does not run it (or has
 not started), with the store's error when the message store cannot keep the pause, or with `ctx`'s when it ended; the
@@ -702,7 +713,7 @@ showing `replaying`; another instance's range is left to that instance. A reset 
 // Once per reset that replays anything, on the instance that executes it, before any marker
 // or position moves. An error (or a panic) stops the reset with RESET_HANDLER_FAILED; the
 // handlers that ran have run.
-err := snodra.HandleReset(app, "orders", func(ctx context.Context, reset snodra.ResetContext) error {
+err := snodra.ResetHandler(app, "orders", func(ctx context.Context, reset snodra.ResetContext) error {
 	if _, whole := reset.Target.(snodra.ResetEarliest); whole {
 		return orders.DeleteAll(ctx) // the projection is rebuilt from the replay
 	}
@@ -710,12 +721,12 @@ err := snodra.HandleReset(app, "orders", func(ctx context.Context, reset snodra.
 })
 
 // Never again in a replay: an effect outside the database.
-err = snodra.HandleEvent(app, func(ctx context.Context, e OrderPlaced) error {
+err = snodra.EventHandler(app, func(ctx context.Context, e OrderPlaced) error {
 	return mail.Confirm(ctx, e)
-}, snodra.InProcessor("orders"), snodra.DisallowReplay())
+}, snodra.ProcessingGroup("orders"), snodra.DisallowReplay())
 ```
 
-`HandleReset` registers before `App.Start` (like every handler; a late call is `ErrRegistrationClosed`), takes the
+`ResetHandler` registers before `App.Start` (like every handler; a late call is `ErrRegistrationClosed`), takes the
 `default` processor or a name matching `[a-z0-9][a-z0-9-]{0,47}`, and runs its handlers in registration order. A
 processor with a reset handler must also have an event handler, or `Start` fails: no reset of it could ever run.
 `ResetContext` is `{Processor string, OperationID string, Target ResetTarget, Ranges []ReplayRange}`; `Ranges` is never
@@ -840,7 +851,7 @@ err := snodra.HandleSaga(app, "orders", func(d *snodra.SagaDefinition[OrderSagaS
 		snodra.Associate("orderId", func(e OrderPlaced) string { return e.OrderID }),
 		func(ctx context.Context, saga *snodra.SagaContext, state *OrderSagaState, e OrderPlaced) error {
 			state.OrderID = e.OrderID
-			if _, err := saga.Schedule(15*time.Minute, "charge-timeout", nil); err != nil {
+			if _, err := saga.Deadlines().Schedule(15*time.Minute, "charge-timeout", nil); err != nil {
 				return err
 			}
 			return saga.Send(ChargeCard{OrderID: e.OrderID}, e.OrderID)
@@ -882,12 +893,12 @@ headers and the correlation id of the message that scheduled it.
 | Call | Meaning |
 |---|---|
 | `SagaID()`, `CorrelationID()` | The instance id and the correlation id of the message being handled. |
-| `Associate(key, value)`, `RemoveAssociation(key, value)` | Add or remove an association. Removing the start association frees the start key. |
+| `AssociateWith(key, value)`, `RemoveAssociationWith(key, value)` | Add or remove an association. Removing the start association frees the start key. |
 | `End()` | Ends the instance after the handler returns and cancels its scheduled deadlines. |
 | `Send(command, routingKey)`, `Publish(event, key)` | **Record** a command or event in the saga's transaction, sent after the commit, in order. `Publish` also refuses at record time an event the outbox could never hold. |
 | `SendReply[R](saga, command, routingKey)` | `Send` for a command whose reply the caller names as `R`; the `R` decides the response version. |
-| `Schedule(after, name, payload)`, `ScheduleAt(at, name, payload)` | Record a deadline; both return its id. The payload is JSON with its type name. |
-| `CancelDeadline(id)`, `CancelDeadlines(name)` | Cancel a deadline, or every scheduled deadline of that name. |
+| `Deadlines().Schedule(after, name, payload)`, `Deadlines().ScheduleAt(at, name, payload)` | Record a deadline, after a duration or at an instant (Go has no overloading); both return its id. The payload is JSON with its type name. |
+| `Deadlines().Cancel(id)`, `Deadlines().CancelAll(name)` | Cancel a deadline, or every scheduled deadline of that name. |
 
 A recorded command keeps the two version headers it will be sent with: the version of its type, and the response
 version, which is the one of the `R` of `SendReply` when given, else the one of this instance's handler of the command,
@@ -895,7 +906,7 @@ else 1. The relay sends them unchanged, also after a restart. A recorded event k
 the relay publishes.
 
 A handling records at most 999 messages. Nothing is sent or published while the handler runs. The package-level
-`Send`, `Query` and `Publish` are refused with an error naming `SagaContext` while a saga handler runs; use the
+`Send` and `Publish` are refused with an error naming `SagaContext` while a saga handler runs; use the
 context, and do not capture the `*App` to call them later for the same reason.
 
 **Start keys and matching.** A start key is `"<type>|<key>=<value>"` with `%`, `|` and `=` escaped. It lives with its
@@ -927,7 +938,7 @@ The marker is committed even when no instance matched. The state uses optimistic
 write; a version or start-key conflict retries the event up to 5 attempts (200 ms doubling to 5 s, jittered), and a
 handler failure gets 2 attempts, 50 ms apart. An event that fails every attempt is parked in `saga_failures` with its marker
 and the consumer moves on. A stage that cannot even park (the message store fails) fails the record's attempt, which
-is tried again with the consumer's attempts and wait (`SNODRA_CONSUMER_MAX_ATTEMPTS`, 5, one second apart; the stage
+is tried again with the consumer's attempts and wait (`SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS`, 5, one second apart; the stage
 gets the attempts stage 1 left). After the last one, stage 1's failure decides when it failed too (the record is
 handled in the configured dead-letter mode); a failure of the saga stage alone is logged at error, counted in the processor's failures, and the record is
 acknowledged and counted `failed`, without a dead letter (stage 1 has nothing to retry). A record parked `SEQUENCED` is
@@ -962,7 +973,7 @@ failure being re-applied.
 
 Every instance runs the relay. It polls every 500 ms: failure notices due first, then the sagas whose first pending
 entry is due, at most 100 sagas per poll and 4 at a time. One saga's entries go strictly in `seq` order under a
-30-second lease (`SagaRelay`, `Lease`): it is claimed for the lease, renewed before each entry and, while a command's
+30-second lease (`SagasRelay`, `Lease`): it is claimed for the lease, renewed before each entry and, while a command's
 send runs, every third of the lease, so it never lapses under a send that is still running and another instance
 cannot take the saga meanwhile; a crashed instance holds it for one lease at most. Once the relay stops (`Shutdown`), a
 send still running has its lease renewed for 15 s more at most: then only the renewal stops and the lease expires,
@@ -989,7 +1000,7 @@ A failed attempt is classified as **transient** or **permanent**:
 |---|---|
 | never sent; unknown outcome; hub `NO_HANDLER`; `TIMEOUT`; `HANDLER_DISCONNECTED`; `RESOURCE_EXHAUSTED`; `{"snodra":"retryable"}`; a non-messaging sender failure | no handler in a service without a hub (`NO_HANDLER`); local `UNAUTHENTICATED`/`PERMISSION_DENIED` (`DENIED`); `INVALID_REQUEST` (`INVALID`); `{"snodra":"unknown-outcome"}` (`UNKNOWN_OUTCOME`); any other `HANDLER_ERROR`, an error code the library does not know (read as `HANDLER_ERROR`) or `CANCELLED` (`FAILED`) |
 
-A transient failure waits 1 s, doubling to 5 minutes (±20 %), 10 attempts in all (`SagaRelay`), then becomes
+A transient failure waits 1 s, doubling to 5 minutes (±20 %), 10 attempts in all (`SagasRelay`), then becomes
 `EXHAUSTED`. The failure and its pending notice are written in one `MarkFailed` before the notice is delivered, and the
 saga's later entries are still sent: the saga decides what a failure means. A permanent failure is recorded at once.
 
@@ -998,12 +1009,12 @@ saga's later entries are still sent: the saga decides what a failure means. A pe
 `SagaCommandFailed` is the local event `snodra.SagaCommandFailed` with `SagaID`, `CommandType`, `IdempotencyKey`,
 `Reason` and `Message`; its id is `failed:<sagaId>:<seq>` and it carries the command's correlation id. The runtime
 routes it to the live instance of its type that handles it, by `SagaID`, without an association, and also runs any
-ordinary `HandleEvent` handler the service has for the type. It is **never** appended to the outbox or published to the
+ordinary `EventHandler` handler the service has for the type. It is **never** appended to the outbox or published to the
 event store.
 
 | Reason | When |
 |---|---|
-| `NO_HANDLER` | Nobody handles the command type in a service without a hub (`HubDisabled`). A hub's `NO_HANDLER` is transient and ends as `EXHAUSTED`. |
+| `NO_HANDLER` | Nobody handles the command type in a service without a hub (`HubEnabled(false)`). A hub's `NO_HANDLER` is transient and ends as `EXHAUSTED`. |
 | `DENIED` | The handler requires an authenticated caller (or denies the caller): a saga command has no caller. |
 | `INVALID` | The handler could not read the payload. |
 | `FAILED` | The handler failed with any other error, including an idempotent adapter's permanent failure. |
@@ -1016,7 +1027,7 @@ the saga runs, then the delivery counts as failed and is retried, and the marker
 
 ### Deadlines
 
-`Schedule`/`ScheduleAt` and the cancel operations are recorded in the saga's transaction. Every instance runs a
+`Deadlines().Schedule`/`ScheduleAt` and the cancel operations are recorded in the saga's transaction. Every instance runs a
 scheduler every second: it claims each due deadline with a 30-second lease, then runs the handler, writes the state,
 its dispatch entries and the deadline changes, and marks the deadline fired, all in one transaction. A deadline no
 longer scheduled is left alone; one whose saga ended, is gone or has no handler of that name is cancelled. A failed
@@ -1030,12 +1041,12 @@ in step (NTP or the platform's time sync).
 
 ## Idempotent external calls
 
-`HandleIdempotentCommand` makes a command handler safe to call again with the same key, and `HandleIdempotentEvent`
+`IdempotentCommandHandler` makes a command handler safe to call again with the same key, and `IdempotentEventHandler`
 does the same for an event handler: each call is recorded in the message store's `external_calls` under its key before
 the body runs.
 
 ```go
-err := snodra.HandleIdempotentCommand(app, func(ctx context.Context, cmd ChargeCard) (ChargeReceipt, error) {
+err := snodra.IdempotentCommandHandler(app, func(ctx context.Context, cmd ChargeCard) (ChargeReceipt, error) {
 	info, _ := snodra.MessageFrom(ctx)
 	receipt, err := gateway.Charge(ctx, cmd.OrderID, info.Headers["idempotency-key"])
 	switch {
@@ -1075,7 +1086,7 @@ err := snodra.HandleIdempotentCommand(app, func(ctx context.Context, cmd ChargeC
   take-over for a de-duplicating partner). A `Retryable` or `UnknownOutcome` the body returns is settled as such.
   The settlement itself is never cut short by the caller's cancellation: a body that returned is recorded. A body
   whose own timeout expired while the handler's context is alive failed like any error and is stored `FAILED`.
-- **Bounded writes.** The record's writes before the body wait at most the lease (`ExternalCallLease`, 5 minutes)
+- **Bounded writes.** The record's writes before the body wait at most the lease (`ExternalCallsLease`, 5 minutes)
   together, and so does the settlement after it. A command whose record could not be written in time ran nothing and
   fails with the retryable marker (a saga relay tries again); a store error before the body stays a plain
   `HANDLER_ERROR`. A settlement that cannot be written is an unrecorded success (below), and the record is then marked
@@ -1101,17 +1112,17 @@ err := snodra.HandleIdempotentCommand(app, func(ctx context.Context, cmd ChargeC
 
 ### Idempotent event handlers
 
-`HandleIdempotentEvent[E Message](app, key, func(ctx context.Context, e E) error, opts ...EventOption)` registers an
-event handler as `HandleEvent` does (its processor, `DisallowReplay`, its contract) and runs its body under an
+`IdempotentEventHandler[E Message](app, key, func(ctx context.Context, e E) error, opts ...EventOption)` registers an
+event handler as `EventHandler` does (its processor, `DisallowReplay`, its contract) and runs its body under an
 external-call record, so a redelivery of the event, or another event with the same key, never reaches the external
 system twice.
 
 ```go
-err := snodra.HandleIdempotentEvent(app,
+err := snodra.IdempotentEventHandler(app,
 	func(e OrderPlaced, _ snodra.MessageInfo) string { return "ship:" + e.OrderID },
 	func(ctx context.Context, e OrderPlaced) error {
 		return carrier.Book(ctx, e.OrderID, "ship:"+e.OrderID)
-	}, snodra.InProcessor("shipping"))
+	}, snodra.ProcessingGroup("shipping"))
 ```
 
 - **The key** comes from the key function over the decoded event and its `MessageInfo`; a nil key function reads the
@@ -1121,7 +1132,7 @@ err := snodra.HandleIdempotentEvent(app,
   stored permanent failure, an unknown outcome, a call in flight and a blank or missing key fail the attempt like any
   handler error: the consumer tries the record again and parks it as a dead letter after its attempts.
 - **`ExternalIdempotentEvent()`** says the partner de-duplicates by the key: a lapsed call is taken over and run
-  again. `HandleEvent` refuses it.
+  again. `EventHandler` refuses it.
 - **The body runs in the processor's transaction**, with the event's stage-1 marker; the record's writes are their own,
   outside it. A slow external call holds that transaction open. A body that ran in an attempt whose transaction
   rolled back (another handler failed, the commit failed) is not run again by the retry: the retry replays the record.
@@ -1218,14 +1229,14 @@ each record into one of the service's events, and the core applies it to the eve
 ```go
 const service = "orders-service" // the app's own name: the source's group is built from it
 printer, err := kafka.NewExternalSource("printer", service, kafka.ExternalSourceConfig{
-	Topic: "printer.events", // group "orders-service.external.printer", SNODRA_KAFKA_BOOTSTRAP's cluster
+	Topic: "printer.events", // group "orders-service.external.printer", SNODRA_KAFKA_BOOTSTRAP_SERVERS's cluster
 	// StartAt: kafka.StartLatest, // a new group skips what the topic already holds
 })
 if err != nil {
 	log.Fatal(err)
 }
 defer func() { _ = printer.Close() }() // after the app shut down
-app, err := snodra.New(snodra.FromEnv(), snodra.Service(service), snodra.WithStore(snodra.NewMemoryMessageStore()),
+app, err := snodra.New(snodra.FromEnv(), snodra.ServiceName(service), snodra.WithStore(snodra.NewMemoryMessageStore()),
 	snodra.ExternalSource("printer", printer, func(r snodra.ExternalRecord) (*snodra.TranslatedEvent, error) {
 		var n PrinterNotification
 		if err := json.Unmarshal(r.Payload, &n); err != nil {
@@ -1242,8 +1253,8 @@ app, err := snodra.New(snodra.FromEnv(), snodra.Service(service), snodra.WithSto
   partner's source; with the Kafka module it is `kafka.NewExternalSource(name, service, config)` (see
   [Kafka event store](/docs/add-ons/kafka-event-store/#partner-topics)): the group `<service>.external.<name>` unless
   `GroupID` is set, the earliest offset for a new group unless `StartAt` is `kafka.StartLatest`, the servers of
-  `SNODRA_KAFKA_BOOTSTRAP` unless `BootstrapServers` is set. `service` must be the app's own service name, the one
-  `snodra.Service` or `SNODRA_SERVICE_NAME` gives it. **Give the provider the same name:** `New` refuses a provider
+  `SNODRA_KAFKA_BOOTSTRAP_SERVERS` unless `BootstrapServers` is set. `service` must be the app's own service name, the one
+  `snodra.ServiceName` or `SNODRA_SERVICE_NAME` gives it. **Give the provider the same name:** `New` refuses a provider
   whose `Name()` differs, with an error wrapping `snodra.ErrInvalid`. The source never creates the partner's topic, and
   `kgo.AllowAutoTopicCreation` among its options is refused. Each instance runs one reader per source, from `Start`
   until `Shutdown`, beside the event processors; a service whose only events come from partners needs no event store
@@ -1279,7 +1290,7 @@ app, err := snodra.New(snodra.FromEnv(), snodra.Service(service), snodra.WithSto
 ## Event stores and message stores
 
 The two stores are add-ons: the core ships neither and imports neither. A service passes one of each to `New`, with
-`snodra.WithStore(store)` and `snodra.WithEventStore(eventStore)`, next to `snodra.Service` and `snodra.FromEnv`.
+`snodra.WithStore(store)` and `snodra.WithEventStore(eventStore)`, next to `snodra.ServiceName` and `snodra.FromEnv`.
 
 | Add-on | Module | Interface |
 |---|---|---|

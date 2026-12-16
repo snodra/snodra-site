@@ -2,49 +2,69 @@
 title: "Configuration"
 ---
 
-Every setting is an option (`snodra.Service`, `snodra.Hubs`, `snodra.MaxConcurrent`, ...). `snodra.FromEnv()` reads one
-`SNODRA_*` environment name per setting, the primary name, shared with the other libraries that read the environment
-directly; the option in the table is its code-level alias. The add-ons read their own variables through a `FromEnv` of
+Every setting is an option (`snodra.ServiceName`, `snodra.HubAddress`, `snodra.MaxConcurrentHandlers`, ...).
+`snodra.FromEnv()` reads one `SNODRA_*` environment name per setting, the name every official library reads
+([Configuration](/docs/library-authors/configuration/) is the full list, with the value formats); the option in the
+table is its code-level alias. The add-ons read their own variables through a `FromEnv` of
 their own ([Add-ons](#add-ons)). Options apply in order, so one given after `FromEnv()` overrides what the environment
 set. The same list is in the documentation of `FromEnv` (`go doc snodra.FromEnv`).
 
-A variable that is unset, or blank, changes nothing. Numbers are non-negative integers; flags are `true`, `1`, `yes`,
-`false`, `0` or `no`, in any letter case. A value that does not parse, or is out of range, makes `New` fail.
+A variable that is unset, or blank, changes nothing. Numbers are non-negative base-10 integers; booleans are
+`true`/`false`, `on`/`off`, `yes`/`no` or `1`/`0`, in any letter case. A duration `<NAME>_MS` takes whole milliseconds
+and has a unit form, the name without `_MS`, with an integer and `ms`, `s`, `m`, `h` or `d`
+(`SNODRA_OUTBOX_LEASE=2m`); setting both forms makes `New` fail naming both, even when they agree. A value that does
+not parse, or is out of range, makes `New` fail naming the variable.
+
+An old name is never read: `New` fails naming it and its replacement, whatever the new one holds.
+
+| Old | Replacement |
+|---|---|
+| `SNODRA_RECONNECT_BACKOFF_MIN_MS`, `SNODRA_RECONNECT_BACKOFF_MAX_MS` | `SNODRA_SERVER_RECONNECT_BACKOFF_MIN_MS`, `SNODRA_SERVER_RECONNECT_BACKOFF_MAX_MS` |
+| `SNODRA_MAX_CONCURRENT_HANDLERS` | `SNODRA_SERVER_MAX_CONCURRENT_HANDLERS` |
+| `SNODRA_SERVER_TLS`, `SNODRA_SERVER_TLS_CA` | `SNODRA_SERVER_TLS_ENABLED`, `SNODRA_SERVER_TLS_CA_FILE` |
+| `SNODRA_SERVER_TLS_CLIENT_CERT`, `SNODRA_SERVER_TLS_CLIENT_KEY` | `SNODRA_SERVER_TLS_CLIENT_CERT_FILE`, `SNODRA_SERVER_TLS_CLIENT_KEY_FILE` |
+| `SNODRA_SERVER_OAUTH2_CA` | `SNODRA_SERVER_OAUTH2_CA_FILE` |
+| `SNODRA_EVENTS_CONSUMER_ENABLED`, `SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` | `SNODRA_EVENTS_CONSUMER_ENABLED`, `SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` |
+| `SNODRA_FORWARD_JWT` | `SNODRA_SECURITY_FORWARD_JWT` |
+| `SNODRA_KAFKA_TOPIC`, `SNODRA_KAFKA_DEAD_LETTER_MODE`, `SNODRA_KAFKA_DEAD_LETTER_RETENTION_MS` | `SNODRA_EVENTS_SOURCE`, `SNODRA_EVENTS_DEAD_LETTER_MODE`, `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS` |
+| `SNODRA_KAFKA_BOOTSTRAP` (also refused by `kafka.FromEnv`) | `SNODRA_KAFKA_BOOTSTRAP_SERVERS` |
+| `SNODRA_STORE_SQL_DRIVER` (also refused by `sql.FromEnv`) | `SNODRA_STORE_SQL_DIALECT` |
+| `SNODRA_EVENTS_DEAD_LETTER_MODE=topic` (a value) | `event-store` |
 
 ## Configuration (`snodra.FromEnv`)
 
 | Variable | Option | Default | Meaning |
 |---|---|---|---|
-| `SNODRA_SERVICE_NAME` | `Service` | required | the hub `service_name`: the logical name of the service, for example `orders-service` |
-| `SNODRA_INSTANCE_ID` | `Instance` | a random UUID | the instance id, unique per process (a pod name, for instance); a `Register` whose id is held by another service is refused |
-| `SNODRA_SERVER_ADDRESS` | `Hubs` | `static://snodra-server:7000` | the hubs: a comma-separated list of `host:port` (a `static://`, `http://` or `https://` prefix is accepted), or one `dns:///name:port` whose every address is a hub, resolved again every 30 s; see [Several hubs](/docs/messaging/go/api/#several-hubs) |
+| `SNODRA_SERVICE_NAME` | `ServiceName` | required | the hub `service_name`: the logical name of the service, for example `orders-service` |
+| `SNODRA_INSTANCE_ID` | `InstanceID` | a random UUID | the instance id, unique per process (a pod name, for instance); a `Register` whose id is held by another service is refused |
+| `SNODRA_SERVER_ADDRESS` | `HubAddress` | `static://snodra-server:7000` | the hubs: a comma-separated list of `host:port` (a `static://`, `http://` or `https://` prefix is accepted), or one `dns:///name:port` whose every address is a hub, resolved again every 30 s; see [Several hubs](/docs/messaging/go/api/#several-hubs) |
 | `SNODRA_SERVER_STATUS_INTERVAL_MS` | `StatusInterval` | 5000 | how often every acknowledged hub gets an `InstanceStatus`, which also goes out at once whenever the acknowledged hubs change; at least 1 |
-| `SNODRA_MAX_CONCURRENT_HANDLERS` | `MaxConcurrent` | 256 | handlers run at once, at least 1; also the permits offered to the hubs, which queue further requests for this instance |
-| `SNODRA_RECONNECT_BACKOFF_MIN_MS`, `SNODRA_RECONNECT_BACKOFF_MAX_MS` | `ReconnectBackoff` | 500, 5000 | the wait between two attempts to reach a hub: the minimum, doubling up to the maximum, each wait jittered by +/-20 % and never above the maximum; back to the minimum once an attempt reached the `RegisterAck`; a refused `Register` waits 80 to 100 % of the maximum |
+| `SNODRA_SERVER_MAX_CONCURRENT_HANDLERS` | `MaxConcurrentHandlers` | 256 | handlers run at once, at least 1; also the permits offered to the hubs, which queue further requests for this instance |
+| `SNODRA_SERVER_RECONNECT_BACKOFF_MIN_MS`, `SNODRA_SERVER_RECONNECT_BACKOFF_MAX_MS` | `ReconnectBackoff` | 500, 5000 | the wait between two attempts to reach a hub: the minimum, doubling up to the maximum, each wait jittered by +/-20 % and never above the maximum; back to the minimum once an attempt reached the `RegisterAck`; a refused `Register` waits 80 to 100 % of the maximum |
 | `SNODRA_SERVER_LOAD_FACTOR` | `LoadFactor` | 100 | `Register.load_factor`: the instance's relative capacity; `0` reads as 100 |
 | `SNODRA_SERVER_TAGS` | `Tags` | none | `Register.tags`, `key=value,key=value`: unkeyed requests prefer instances whose tags match more of the sender's |
-| `SNODRA_SERVER_REQUEST_TIMEOUT_MS` | `DefaultTimeout` | none | the timeout of every `Send` and `Query` that sets none, sent as `Request.timeout_ms`; a per-call `Timeout` wins over it, and a context deadline that comes sooner caps it. With none, the hub applies its per-type override or its default (5 s); `0` is none |
+| `SNODRA_SERVER_REQUEST_TIMEOUT_MS` | `RequestTimeout` | none | the timeout of every call that sets none (`Send`, `ScatterGather`, `ScatterGatherStream`, `Stream`, `Subscribe`), sent as `Request.timeout_ms`; a per-call `Timeout` wins over it, and a context deadline that comes sooner caps it. With none, the hub applies its per-type override or its default (5 s); `0` is none |
 | `SNODRA_SERVER_PRIORITIES` | `Priorities` | none | the default `Request.priority` per sent type, `type=n,type=n` (higher first while the target's queue at the hub is not empty); a per-call `Priority` wins |
-| `SNODRA_SERVER_RETRY_ENABLED` | `DefaultRetry` | false | `true` sets the default retry policy from the four variables below; `false` leaves no retry unless a call sets `Retry`, which wins per call |
+| `SNODRA_SERVER_RETRY_ENABLED` | `Retry` | false | `true` sets the default retry policy from the four variables below; `false` leaves no retry unless a call sets `SendRetry`, which wins per call |
 | `SNODRA_SERVER_RETRY_MAX_ATTEMPTS` | `RetryPolicy.MaxAttempts` | 3 | attempts in all, the first included; at least 1 (1 is no retry) |
 | `SNODRA_SERVER_RETRY_INITIAL_BACKOFF_MS`, `SNODRA_SERVER_RETRY_MULTIPLIER`, `SNODRA_SERVER_RETRY_MAX_BACKOFF_MS` | `RetryPolicy` | 100, 2, 2000 | the wait before the second attempt, the growth factor (a finite number of at least 1) and the cap of one wait; each wait is jittered by +/-20 % and never above the cap. The policy variables are checked even while retry is off |
 | `SNODRA_SERVER_STREAM_CREDIT_TIMEOUT_MS` | `StreamCreditTimeout` | 600000 | how long a streaming handler waits for the caller's credit before the stream ends with `TIMEOUT` and the handler's context is cancelled (the default is the hub's default maximum stream duration, 10 min); at least 1 |
 | `SNODRA_SERVER_MAX_SUBSCRIPTIONS` | `MaxSubscriptions` | 1024 | the most subscription queries this instance serves at once; one more is refused with `RESOURCE_EXHAUSTED`; at least 1 |
 | `SNODRA_JWKS_URL`, `SNODRA_ISSUER` | `JWKS` | unset | set both to verify forwarded tokens (RS256 signature, issuer, expiry); the issuer is required with the URL. Unset: no token is an identity (every caller is anonymous), a guarded handler cannot be registered, and a warning is logged once |
 | `SNODRA_SECURITY_ROLES_CLAIM` | `RolesClaim` | `roles` | where a token's roles are read: a dotted path to a list of strings (`realm_access.roles`, `groups`), or `scope` for the space-separated scopes |
-| `SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB` | `AlwaysRouteThroughHub` | false | `true` sends every `Send` and `Query` through a hub, also one of a type this instance handles itself; `false` answers a command, or a query that is not shared, of an own type in-process ([API](/docs/messaging/go/api/#requests-answered-in-process)); refused at startup together with the hub turned off (`SNODRA_SERVER_ENABLED=false`) |
-| `SNODRA_SERVER_ENABLED` | `HubDisabled` | true | `false` runs the service without a hub: no address needed, no stream; its own commands and queries are answered in-process, a command or point query of a type none of its handlers takes fails at once as `NO_HANDLER`, a `Gather`, `Stream` or `Subscribe` fails at once with `ErrNeverSent` (no hub can take it), and its events and sagas run on its stores ([API](/docs/messaging/go/api/#a-service-without-a-hub)) |
-| `SNODRA_FORWARD_JWT` | `ForwardJWT` | true | whether a request sent while handling one carries the handled request's token, so that the downstream handler acts for the same user |
+| `SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB` | `AlwaysRouteThroughHub` | false | `true` sends every `Send` through a hub, also one of a type this instance handles itself; `false` answers a command, or a query that is not shared, of an own type in-process ([API](/docs/messaging/go/api/#requests-answered-in-process)); refused at startup together with the hub turned off (`SNODRA_SERVER_ENABLED=false`) |
+| `SNODRA_SERVER_ENABLED` | `HubEnabled` | true | `false` runs the service without a hub: no address needed, no stream; its own commands and queries are answered in-process, a command or point query of a type none of its handlers takes fails at once as `NO_HANDLER`, a `ScatterGather`, `Stream` or `Subscribe` fails at once with `ErrNeverSent` (no hub can take it), and its events and sagas run on its stores ([API](/docs/messaging/go/api/#a-service-without-a-hub)) |
+| `SNODRA_SECURITY_FORWARD_JWT` | `ForwardJWT` | true | whether a request sent while handling one carries the handled request's token, so that the downstream handler acts for the same user |
 | `SNODRA_SERVER_TOKEN` | `Token` | none | the static access token sent in `Register.credentials.token` on every hub stream; needed when the hub enforces access control; never logged |
 | `SNODRA_SERVER_TOKEN_FILE` | `TokenFile` | none | a file holding the token, for mounted secrets; **wins over `SNODRA_SERVER_TOKEN`**; surrounding blanks are ignored; read again before every connection and on every heartbeat, so a rotated secret needs no restart |
 | `SNODRA_SERVER_OAUTH2_TOKEN_URI` | `JWT` with `NewClientCredentials` | none | turns JWT authentication on: the provider's token endpoint; needs a client secret; see [Authenticating with a JWT](#authenticating-with-a-jwt) |
 | `SNODRA_SERVER_OAUTH2_CLIENT_ID` | `ClientCredentials.ClientID` | the service name | the OAuth2 client id; it must be the service name (the hub checks the token's `azp` against it) |
 | `SNODRA_SERVER_OAUTH2_CLIENT_SECRET`, `SNODRA_SERVER_OAUTH2_CLIENT_SECRET_FILE` | `ClientCredentials.ClientSecret`, `.ClientSecretFile` | none | the client secret, or a file holding it, **which wins** and is read at every token fetch; one of them is required with the token URI |
-| `SNODRA_SERVER_OAUTH2_SCOPE`, `SNODRA_SERVER_OAUTH2_CA` | `ClientCredentials.Scope`, `.CAFile` | none | the `scope` sent with the grant (space-separated); a PEM file of extra root certificates for the token endpoint, beside the system's |
-| `SNODRA_SERVER_TLS` | `TLS` | false | `true` makes every hub connection TLS (1.2 or later); needed when the hub serves TLS. An `https://` hub address implies TLS with the system's roots |
-| `SNODRA_SERVER_TLS_CA` | `TLSConfig.CAFile` | system roots | PEM file with the CA that signs the hubs' certificates, read again at every connection; needs `SNODRA_SERVER_TLS=true` |
-| `SNODRA_SERVER_TLS_SERVER_NAME` | `TLSConfig.ServerName` | the host of each hub address | the name the hubs' certificates must carry, also sent as SNI; needs `SNODRA_SERVER_TLS=true` |
-| `SNODRA_SERVER_TLS_CLIENT_CERT`, `SNODRA_SERVER_TLS_CLIENT_KEY` | `ClientCertificate` | none | the client certificate chain (leaf first) and its private key, PEM, for mutual TLS; both or neither; **they turn TLS on** (`SNODRA_SERVER_TLS=false` next to them is an error); see [Authenticating with a client certificate](#authenticating-with-a-client-certificate-mtls) |
+| `SNODRA_SERVER_OAUTH2_SCOPE`, `SNODRA_SERVER_OAUTH2_CA_FILE` | `ClientCredentials.Scope`, `.CAFile` | none | the `scope` sent with the grant (space-separated); a PEM file of extra root certificates for the token endpoint, beside the system's |
+| `SNODRA_SERVER_TLS_ENABLED` | `TLS` | false | `true` makes every hub connection TLS (1.2 or later); needed when the hub serves TLS. An `https://` hub address implies TLS with the system's roots |
+| `SNODRA_SERVER_TLS_CA_FILE` | `TLSConfig.CAFile` | system roots | PEM file with the CA that signs the hubs' certificates, read again at every connection; needs `SNODRA_SERVER_TLS_ENABLED=true` |
+| `SNODRA_SERVER_TLS_SERVER_NAME` | `TLSConfig.ServerName` | the host of each hub address | the name the hubs' certificates must carry, also sent as SNI; needs `SNODRA_SERVER_TLS_ENABLED=true` |
+| `SNODRA_SERVER_TLS_CLIENT_CERT_FILE`, `SNODRA_SERVER_TLS_CLIENT_KEY_FILE` | `ClientCertificate` | none | the client certificate chain (leaf first) and its private key, PEM, for mutual TLS; both or neither; **they turn TLS on** (`SNODRA_SERVER_TLS_ENABLED=false` next to them is an error); see [Authenticating with a client certificate](#authenticating-with-a-client-certificate-mtls) |
 
 ### Events
 
@@ -57,13 +77,13 @@ A variable that is unset, or blank, changes nothing. Numbers are non-negative in
 | `SNODRA_OUTBOX_BATCH_SIZE` | none | 100 | the most entries one claim returns (at least 1) |
 | `SNODRA_OUTBOX_MAX_ATTEMPTS` | none | 10 | how many sends one entry gets before it is marked failed (at least 1) |
 | `SNODRA_OUTBOX_LEASE_MS` | none | 120000 | how long a claimed batch stays the relay's; it must be longer than a send (45 s), so 45000 or less makes `New` fail. A crashed relay's entries are claimed again after the lease |
-| `SNODRA_CONSUMER_ENABLED` | `ConsumerEnabled` | true | every instance reads the subscriptions of the processors it has handlers for; a tool that only publishes turns it off |
-| `SNODRA_CONSUMER_MAX_ATTEMPTS` | none | 5 | handler invocations per record, the first included (at least 1); after them the record becomes a dead letter ([Dead letters](#dead-letters)). The saga stage runs within these attempts; a record whose saga stage alone failed them all is logged and skipped |
+| `SNODRA_EVENTS_CONSUMER_ENABLED` | `ConsumerEnabled` | true | every instance reads the subscriptions of the processors it has handlers for; a tool that only publishes turns it off |
+| `SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` | none | 5 | handler invocations per record, the first included (at least 1); after them the record becomes a dead letter ([Dead letters](#dead-letters)). The saga stage runs within these attempts; a record whose saga stage alone failed them all is logged and skipped |
 | `SNODRA_STORE_INIT_SCHEMA` | none | true | `Start` applies or creates the message store's schema; `false` checks it instead, for a service that runs its own migrations |
 
 Options with no variable: `Codec` (the payload codec, JSON by default), `Logger` (a `*slog.Logger`, `slog.Default`
 by default), `Telemetry` (see [API](/docs/messaging/go/api/#telemetry)), `WithStore` and `WithEventStore` (the stores
-themselves, see [Add-ons](#add-ons)) and, per call, `Timeout`, `Retry`, `NoRetry`, `RoutingKey`,
+themselves, see [Add-ons](#add-ons)) and, per call, `Timeout`, `SendRetry`, `NoRetry`, `RoutingKey`,
 `Priority`, `Header`, `InitialCredit` and `MaxResults`.
 
 ### Dead letters
@@ -73,7 +93,7 @@ themselves, see [Add-ons](#add-ons)) and, per call, `Timeout`, `Retry`, `NoRetry
 | `SNODRA_EVENTS_DEAD_LETTER_MODE` | `DeadLetterMode` | `collection` | where a record a processor cannot handle goes: `collection` (the message store's dead letters), `event-store` (the event store's dead-letter source `<source>.dlt`, which needs a store with the `native-dead-letter` capability) or `log` (logged and skipped) |
 | `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS` | `DeadLetterRetention` | 2592000000 (30 days) | how long a collected letter is kept: the library writes its `ExpireAt` (the park time plus this) and the store's retention removes it, which also unblocks its key; at least 1000 (1 s) |
 
-The mode's variable is `SNODRA_EVENTS_DEAD_LETTER_MODE`; `SNODRA_DEAD_LETTER_MODE` is not read.
+The mode's variable is `SNODRA_EVENTS_DEAD_LETTER_MODE`; the old `SNODRA_KAFKA_DEAD_LETTER_MODE` and the value `topic` are refused.
 
 ### Processor control and reset
 
@@ -88,16 +108,16 @@ record exhausted its attempts, and dead-letter counts are sampled every 30 s (an
 | Variable | Option | Default | Meaning |
 |---|---|---|---|
 | `SNODRA_SAGAS_ENABLED` | `SagasEnabled` | true | `false` turns the sagas off: a saga registered with `HandleSaga` is not recorded, so no saga stage, dispatch relay or deadline scheduler runs and it needs no store |
-| `SNODRA_SAGAS_MAX_ATTEMPTS` | `SagaMaxAttempts` | 5 | attempts of one (event, saga type), the first included, on a version conflict, a start-key duplicate or a handler error, before the event is parked in `saga_failures`; a conflict waits 200 ms doubling to 5 s (±20 %), a handler error gets at most 2 of the attempts, 50 ms apart; at least 1 |
-| `SNODRA_SAGAS_RELAY_POLL_INTERVAL_MS` | `SagaRelay` (`PollInterval`) | 500 | how often the dispatch relay looks for sagas with a pending entry; at least 1 |
-| `SNODRA_SAGAS_RELAY_LEASE_MS` | `SagaRelay` (`Lease`) | 30000 | how long one relay holds a saga's `seq` order before another instance may take it over: it is renewed before each entry and, while a command's send runs, every third of it, so it never lapses under a running send (after the relay stops, for 15 s at most); at least 1 |
-| `SNODRA_SAGAS_RELAY_MAX_ATTEMPTS` | `SagaRelay` (`MaxAttempts`) | 10 | sends of one command before `EXHAUSTED`, and deliveries of one `SagaCommandFailed` notice before it is logged and dropped; at least 1 |
-| `SNODRA_SAGAS_RELAY_INITIAL_BACKOFF_MS`, `SNODRA_SAGAS_RELAY_MAX_BACKOFF_MS` | `SagaRelay` (`InitialBackoff`, `MaxBackoff`) | 1000, 300000 | the wait before a command's second attempt, doubling up to the cap, each wait jittered by ±20 %; 0 is allowed |
-| `SNODRA_SAGAS_RELAY_SEND_TIMEOUT_MS` | `SagaRelay` (`SendTimeout`) | 60000 | the longest one command send is waited for; a send with no answer by then is retried as a transient failure. A call through the hub also gets the hub's 11 s guard; at least 1 |
+| `SNODRA_SAGAS_MAX_ATTEMPTS` | `SagasMaxAttempts` | 5 | attempts of one (event, saga type), the first included, on a version conflict, a start-key duplicate or a handler error, before the event is parked in `saga_failures`; a conflict waits 200 ms doubling to 5 s (±20 %), a handler error gets at most 2 of the attempts, 50 ms apart; at least 1 |
+| `SNODRA_SAGAS_RELAY_POLL_INTERVAL_MS` | `SagasRelay` (`PollInterval`) | 500 | how often the dispatch relay looks for sagas with a pending entry; at least 1 |
+| `SNODRA_SAGAS_RELAY_LEASE_MS` | `SagasRelay` (`Lease`) | 30000 | how long one relay holds a saga's `seq` order before another instance may take it over: it is renewed before each entry and, while a command's send runs, every third of it, so it never lapses under a running send (after the relay stops, for 15 s at most); at least 1 |
+| `SNODRA_SAGAS_RELAY_MAX_ATTEMPTS` | `SagasRelay` (`MaxAttempts`) | 10 | sends of one command before `EXHAUSTED`, and deliveries of one `SagaCommandFailed` notice before it is logged and dropped; at least 1 |
+| `SNODRA_SAGAS_RELAY_INITIAL_BACKOFF_MS`, `SNODRA_SAGAS_RELAY_MAX_BACKOFF_MS` | `SagasRelay` (`InitialBackoff`, `MaxBackoff`) | 1000, 300000 | the wait before a command's second attempt, doubling up to the cap, each wait jittered by ±20 %; 0 is allowed |
+| `SNODRA_SAGAS_RELAY_SEND_TIMEOUT_MS` | `SagasRelay` (`SendTimeout`) | 60000 | the longest one command send is waited for; a send with no answer by then is retried as a transient failure. A call through the hub also gets the hub's 11 s guard; at least 1 |
 | `SNODRA_DEADLINES_POLL_INTERVAL_MS`, `SNODRA_DEADLINES_LEASE_MS` | `Deadlines` | 1000, 30000 | how often due deadlines are looked for, and how long a claimed deadline stays the claiming instance's before it may fire again; at least 1 |
-| `SNODRA_EXTERNAL_CALLS_LEASE_MS` | `ExternalCallLease` | 300000 (5 min) | how long an `IN_PROGRESS` adapter call may take before its outcome is unknown; it also bounds the record's own writes; at least 1 |
+| `SNODRA_EXTERNAL_CALLS_LEASE_MS` | `ExternalCallsLease` | 300000 (5 min) | how long an `IN_PROGRESS` adapter call may take before its outcome is unknown; it also bounds the record's own writes; at least 1 |
 
-In code, a zero field of `SagaRelayConfig` and a zero argument of `Deadlines` keep the default; a negative one makes
+In code, a zero field of `SagasRelayConfig` and a zero argument of `Deadlines` keep the default; a negative one makes
 `New` fail. The retentions of the sagas, the deadlines and the external calls are the message store's: its add-on's
 `FromEnv` reads them ([SQL](#sql-sqlfromenv), [MongoDB](#mongodb-mongofromenv)). Two values have no setting: the
 relay takes at most 100 sagas per poll and dispatches 4 at once.
@@ -113,44 +133,58 @@ The core reads the variables above. An add-on has a `FromEnv` of its own, and th
 add-on: `kafka.New(kafka.FromEnv())`, `sql.New(sql.FromEnv())`, `mongo.New(mongo.FromEnv())` and
 `rabbitmq.New(rabbitmq.FromEnv())`. An add-on reads its variables only when the service calls its `FromEnv`; having
 them in the environment changes nothing by itself. A value an add-on's `FromEnv` cannot read makes its `New` fail with
-`snodra.ErrInvalid`, naming the variable (the Kafka add-on reads only the bootstrap servers), and a printed or logged
-(`log/slog`) `rabbitmq.Config` hides its passwords, while a `sql.Config` or `mongo.Config` shows of its connection
+`snodra.ErrInvalid`, naming the variable, and a printed or logged
+(`log/slog`) `rabbitmq.Config` or `kafka.Config` hides its passwords, while a `sql.Config` or `mongo.Config` shows of its connection
 string only the scheme (`postgres://<hidden>`; `<hidden>` for a DSN without one), since any other part may carry a
 secret. The store is then passed to `snodra.New` with `WithEventStore` or `WithStore`. A service needs one event store
 and one message store; there is no classpath, so the choice is in code.
 
 ### Kafka (`kafka.FromEnv`)
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `SNODRA_KAFKA_BOOTSTRAP` | `kafka:19092` | the brokers, `host:port` entries separated by commas; required |
+| Variable | `kafka.Config` field | Default | Meaning |
+|---|---|---|---|
+| `SNODRA_KAFKA_BOOTSTRAP_SERVERS` | `BootstrapServers` | `broker:19092` | the brokers, `host:port` entries separated by commas |
+| `SNODRA_KAFKA_SECURITY_PROTOCOL` | `SecurityProtocol` | none (franz-go's: plaintext) | `PLAINTEXT`, `SSL`, `SASL_PLAINTEXT` or `SASL_SSL`, in any case: whether the brokers are dialed with TLS and authenticated with SASL |
+| `SNODRA_KAFKA_SASL_MECHANISM` | `SASLMechanism` | none | `PLAIN`, `SCRAM-SHA-256` or `SCRAM-SHA-512` (franz-go's `plain` and `scram`) |
+| `SNODRA_KAFKA_SASL_USERNAME`, `SNODRA_KAFKA_SASL_PASSWORD`, `SNODRA_KAFKA_SASL_PASSWORD_FILE` | `SASLUsername`, `SASLPassword`, `SASLPasswordFile` | none | the SASL login; the file, read once by `New`, wins over the password; a user needs its password and the mechanism, a password its user |
+| `SNODRA_KAFKA_TLS_CA_FILE` | `TLSCAFile` | none (the system's roots) | PEM CA certificates the brokers are verified against |
+| `SNODRA_KAFKA_TLS_CLIENT_CERT_FILE`, `SNODRA_KAFKA_TLS_CLIENT_KEY_FILE` | `TLSClientCertFile`, `TLSClientKeyFile` | none | the client certificate and its key, PEM; each needs the other |
+| `SNODRA_KAFKA_ADMIN_TIMEOUT_MS` | `AdminTimeout` | 10000 | the most one admin call, commit or offset read waits; positive |
+| `SNODRA_KAFKA_STATUS_REFRESH_MS` | `StatusRefresh` | 1000 | how often a subscription refreshes the end offsets its lag is counted against; positive |
+| `SNODRA_KAFKA_MAX_POLL_RECORDS` | `MaxPollRecords` | 100 | the most records one poll hands a subscription; at least 1 |
 
-`kafka.FromEnv` returns only the bootstrap servers. The other settings are fields of `kafka.Config`: `MaxPollRecords`
-(100), `StatusRefresh` (1 s), `AdminTimeout` (10 s) and `Options`, which takes extra franz-go options for the
-connection (TLS, SASL, a logger); the store sets the group, the topic, the reset offset, the group protocol, the
-partitioner and the commit behavior itself. See [Kafka event store](/docs/add-ons/kafka-event-store/).
+The security rows are the shared subset, mapped onto franz-go: the protocol and the TLS files onto
+`kgo.DialTLSConfig`, the SASL fields onto `kgo.SASL`. Without a protocol the TLS files ask for TLS and a user for SASL;
+a protocol the other rows contradict (a CA file with `PLAINTEXT`, a user with `SSL`, `SASL_SSL` without a user) makes
+`New` fail. `Config.Options` is the pass-through, extra franz-go options for every client (a logger, a client id,
+timeouts). A `kgo.Opt` cannot be read back, so `New` builds a client from the options alone (it connects to nothing)
+and asks it: a subset row and the option for the same client setting, both set, make `New` fail naming both, even when
+they agree. The TLS dial is one setting (the protocol, the CA file or the client pair, against `kgo.DialTLSConfig`,
+`kgo.DialTLS` or `kgo.Dialer`), SASL another (the mechanism, the user or a password, and a protocol without SASL,
+against `kgo.SASL`). The store sets the group, the topic, the reset offset, the group protocol, the partitioner and
+the commit behavior itself. See [Kafka event store](/docs/add-ons/kafka-event-store/).
 
 ### SQL (`sql.FromEnv`)
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `SNODRA_STORE_SQL_URL` | required | the database: `postgres://user:password@host:port/database?params`, `postgresql://...`, `mysql://user:password@host:port/database?params`, or a native `go-sql-driver/mysql` DSN |
-| `SNODRA_STORE_SQL_DRIVER` | from the URL's scheme | `postgres` (or `postgresql`) or `mysql`; set it when the URL does not say (a native MySQL DSN is recognized); another value makes `New` fail |
-| `SNODRA_STORE_SQL_NOTIFY` | true | PostgreSQL: an append sends `pg_notify` in its transaction and the relay listens, so a commit wakes it at once; `false` polls. Turn it off behind PgBouncer in transaction mode. MySQL always polls |
+| `SNODRA_STORE_SQL_DIALECT` | from the URL's scheme | `postgresql` or `mysql`, in any case (`Config.Dialect`); set it when the URL does not say (a native MySQL DSN is recognized); another value, `postgres` included, makes `New` fail |
+| `SNODRA_STORE_SQL_NOTIFY` | true | PostgreSQL (`Config.Notify`, on when nil): an append sends `pg_notify` in its transaction and the relay listens, so a commit wakes it at once; `false` (in code `Notify: new(false)`) polls. Turn it off behind PgBouncer in transaction mode. MySQL always polls |
 | `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` | 60000 | how often the retention purge runs; `0` turns the purge off; a negative value makes `New` fail |
 
-The retentions, in milliseconds and each positive, are read by `sql.FromEnv` and `mongo.FromEnv` alike; an unset
-variable keeps the `Config` field's default:
+The retentions, each positive and each also in its unit form (`SNODRA_OUTBOX_RETENTION=7d`), are read by
+`sql.FromEnv` and `mongo.FromEnv` alike; an unset or blank variable keeps the `Config` field's default:
 
 | Variable | `Config` field | Default | What is deleted after it |
 |---|---|---|---|
 | `SNODRA_OUTBOX_RETENTION_MS` | `OutboxRetention` | 604800000 (7 days) | sent outbox entries |
-| `SNODRA_IDEMPOTENCY_RETENTION_MS` | `ProcessedRetention` | 2592000000 (30 days) | processed-event markers |
-| `SNODRA_EXTERNAL_CALLS_RETENTION_MS` | `ExternalCallRetention` | 2592000000 (30 days) | external-call records, after their last update |
-| `SNODRA_SAGAS_ENDED_RETENTION_MS` | `SagaEndedRetention` | 2592000000 (30 days) | ended sagas |
-| `SNODRA_SAGAS_DISPATCH_RETENTION_MS` | `SagaDispatchRetention` | 604800000 (7 days) | dispatched saga entries |
-| `SNODRA_SAGAS_FAILED_RETENTION_MS` | `FailedRetention` | 2592000000 (30 days) | what failed for good: saga entries given up on and parked saga failures |
-| `SNODRA_DEADLINES_RETENTION_MS` | `DeadlineRetention` | 604800000 (7 days) | fired or cancelled deadlines |
+| `SNODRA_IDEMPOTENCY_RETENTION_MS` | `IdempotencyRetention` | 2592000000 (30 days) | processed-event markers |
+| `SNODRA_EXTERNAL_CALLS_RETENTION_MS` | `ExternalCallsRetention` | 2592000000 (30 days) | external-call records, after their last update |
+| `SNODRA_SAGAS_ENDED_RETENTION_MS` | `SagasEndedRetention` | 2592000000 (30 days) | ended sagas |
+| `SNODRA_SAGAS_DISPATCH_RETENTION_MS` | `SagasDispatchRetention` | 604800000 (7 days) | dispatched saga entries |
+| `SNODRA_SAGAS_FAILED_RETENTION_MS` | `SagasFailedRetention` | 2592000000 (30 days) | what failed for good: saga entries given up on and parked saga failures |
+| `SNODRA_DEADLINES_RETENTION_MS` | `DeadlinesRetention` | 604800000 (7 days) | fired or cancelled deadlines |
 
 The dead letters' retention is the core's `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS` ([Dead letters](#dead-letters)).
 Give every instance sharing a database the same retentions. See [SQL message store](/docs/add-ons/sql-message-store/).
@@ -184,10 +218,13 @@ Give every instance sharing a database the same retentions. See [SQL message sto
 | `SNODRA_RABBITMQ_MANAGEMENT_CA_FILE` | system roots | PEM CA certificates an `https` management API is verified against |
 | `SNODRA_RABBITMQ_OFFSET_STORE_MESSAGES` | 10000 | a subscription stores its position every so many acknowledgements (`Config.OffsetStoreMessages`); at least 1 |
 | `SNODRA_RABBITMQ_OFFSET_STORE_INTERVAL_MS` | 5000 | or this often, whichever comes first, and always when a partition moves away and at close (`Config.OffsetStoreInterval`); at least 1 |
-| `SNODRA_RABBITMQ_CONFIRM_TIMEOUT_MS` | 30000 | the longest a publish waits for the broker's confirm (`Config.ConfirmTimeout`); a publish with no confirm by then fails and is retried; at least 1 |
+| `SNODRA_RABBITMQ_CONFIRM_TIMEOUT_MS` | 30000 | the longest a publish waits for the broker's confirm (`Config.ConfirmTimeout`); a publish with no confirm by then fails and is retried; positive |
+| `SNODRA_RABBITMQ_REQUEST_TIMEOUT_MS` | 10000 | the longest one request on a stream connection waits (`Config.RequestTimeout`); positive |
+| `SNODRA_RABBITMQ_STATUS_REFRESH_MS` | 5000 | how often a subscription reads the end of each active partition, which its lag is counted against (`Config.StatusRefresh`); positive |
+| `SNODRA_RABBITMQ_MANAGEMENT_TIMEOUT_MS` | 5000 | the longest one management API request waits (`Config.ManagementTimeout`); positive |
 
-`Config.ManagementTimeout` is 5 s and `RequestTimeout` 10 s. A printed or logged (`log/slog`)
-`Config` hides both passwords. See [RabbitMQ Streams event store](/docs/add-ons/rabbitmq-streams-event-store/).
+Every duration also takes its unit form (`SNODRA_RABBITMQ_STATUS_REFRESH=5s`), never both; a boolean takes `on`/`off`
+too, and a blank variable is unset. A printed or logged (`log/slog`) `Config` hides both passwords. See [RabbitMQ Streams event store](/docs/add-ons/rabbitmq-streams-event-store/).
 
 ## Event stores and message stores
 
@@ -223,8 +260,8 @@ at most and follows no redirect):
 
 ```go
 app, err := snodra.New(
-	snodra.Service("orders-service"),
-	snodra.Hubs("https://hub.example.test:7000"), // https:// implies TLS
+	snodra.ServiceName("orders-service"),
+	snodra.HubAddress("https://hub.example.test:7000"), // https:// implies TLS
 	snodra.JWT(snodra.NewClientCredentials(snodra.ClientCredentials{
 		TokenURL:         "https://idp.example.test/oauth2/token",
 		ClientSecretFile: "/run/secrets/orders-service-secret",

@@ -83,8 +83,9 @@ startup, naming their replacement.
 
 ## Go client
 
-`SNODRA_SERVER_TLS_CLIENT_CERT`, `SNODRA_SERVER_TLS_CLIENT_KEY` and `SNODRA_SERVER_TLS_CA`, read by `snodra.FromEnv()`
-(or the options `ClientCertificate` and `TLS`); a client certificate
+`SNODRA_SERVER_TLS_CLIENT_CERT_FILE`, `SNODRA_SERVER_TLS_CLIENT_KEY_FILE` and `SNODRA_SERVER_TLS_CA_FILE`, read by
+`snodra.FromEnv()` (or the options `ClientCertificate` and `TLS`); the older names are refused, naming their
+replacement; a client certificate
 turns TLS on and cannot be combined with a token or a JWT
 ([Go configuration](/docs/messaging/go/configuration/#authenticating-with-a-client-certificate-mtls)).
 

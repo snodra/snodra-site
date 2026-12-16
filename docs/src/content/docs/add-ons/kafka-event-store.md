@@ -64,15 +64,20 @@ Go, from the environment and `kafka.Config`:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `SNODRA_KAFKA_BOOTSTRAP` | `kafka:19092` | The bootstrap servers, `host:port` entries separated by commas |
-| `Config.MaxPollRecords` | 100 | The most records one poll hands a subscription |
-| `Config.StatusRefresh` | 1s | How often a subscription refreshes the end offsets and the committed offsets it counts lag from |
-| `Config.AdminTimeout` | 10s | The most one admin call, commit or offset read waits |
-| `Config.Options` | none | Extra franz-go options for every client: TLS, SASL, a logger. The store sets the group, topic, reset offset, group protocol, partitioner and commit behavior itself |
+| `SNODRA_KAFKA_BOOTSTRAP_SERVERS` / `Config.BootstrapServers` | `broker:19092` | The bootstrap servers, `host:port` entries separated by commas |
+| `SNODRA_KAFKA_SECURITY_PROTOCOL`, `SNODRA_KAFKA_SASL_*`, `SNODRA_KAFKA_TLS_*` / `Config.SecurityProtocol`, `SASLMechanism`, `SASLUsername`, `SASLPassword`, `SASLPasswordFile`, `TLSCAFile`, `TLSClientCertFile`, `TLSClientKeyFile` | none (franz-go's) | The shared security subset, mapped onto franz-go's `kgo.DialTLSConfig` and `kgo.SASL` (plain, scram) |
+| `SNODRA_KAFKA_MAX_POLL_RECORDS` / `Config.MaxPollRecords` | 100 | The most records one poll hands a subscription |
+| `SNODRA_KAFKA_STATUS_REFRESH_MS` / `Config.StatusRefresh` | 1s | How often a subscription refreshes the end offsets and the committed offsets it counts lag from |
+| `SNODRA_KAFKA_ADMIN_TIMEOUT_MS` / `Config.AdminTimeout` | 10s | The most one admin call, commit or offset read waits |
+| `Config.Options` | none | The pass-through: extra franz-go options for every client (a logger, a client id, timeouts). The store sets the group, topic, reset offset, group protocol, partitioner and commit behavior itself |
 
-`kafka.FromEnv()` reads `SNODRA_KAFKA_BOOTSTRAP` and leaves the other fields at their defaults; set
-them on the returned `Config`. There are no librdkafka properties in the Go module: a connection
-setting is a franz-go option in `Config.Options`. The module is
+`kafka.FromEnv()` reads the shared variables (the durations also in their unit form, never both) and refuses the old
+`SNODRA_KAFKA_BOOTSTRAP`, naming `SNODRA_KAFKA_BOOTSTRAP_SERVERS`. There are no librdkafka properties in the Go module:
+any other connection setting is a franz-go option in `Config.Options`. A `kgo.Opt` cannot be read back, so `New`
+builds a client from the options alone (it connects to nothing) and asks it: a subset setting and the option for the
+same client setting, both set, fail `New` naming both, even when they agree. The TLS dial (the protocol, the CA or the
+client pair) clashes with `kgo.DialTLSConfig`, `kgo.DialTLS` or `kgo.Dialer`; SASL (the mechanism, the user or a
+password, and a protocol without SASL) with `kgo.SASL`. The module is
 `github.com/snodra/snodra-messaging-go/kafka`; the full Go settings are in
 [Go configuration](/docs/messaging/go/configuration/#kafka-kafkafromenv).
 
@@ -178,14 +183,14 @@ Rust, with the add-on's `ExternalSource` passed to
 
 Go, with `kafka.NewExternalSource(name, service, kafka.ExternalSourceConfig{...})`, passed to `snodra.New` with
 `snodra.ExternalSource(name, source, translate)` ([Go partner topics](/docs/messaging/go/api/#partner-topics)).
-`service` must be the app's own service name (`snodra.Service` or `SNODRA_SERVICE_NAME`), and both calls take the same
+`service` must be the app's own service name (`snodra.ServiceName` or `SNODRA_SERVICE_NAME`), and both calls take the same
 `name`: `snodra.New` refuses a source whose name differs.
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `ExternalSourceConfig.Topic` | required | The partner's topic; create it before the source starts |
 | `ExternalSourceConfig.GroupID` | `<service>.external.<name>` | The consumer group the source reads in |
-| `ExternalSourceConfig.BootstrapServers` | `SNODRA_KAFKA_BOOTSTRAP` (`kafka:19092`) | The partner's cluster, `host:port` entries separated by commas |
+| `ExternalSourceConfig.BootstrapServers` | `SNODRA_KAFKA_BOOTSTRAP_SERVERS` (`broker:19092`) | The partner's cluster, `host:port` entries separated by commas |
 | `ExternalSourceConfig.StartAt` | `kafka.StartEarliest` | Where a new group starts: `kafka.StartEarliest` reads everything the topic holds, `kafka.StartLatest` only what is produced after the group joined. A group with a committed offset goes on from it |
 | `ExternalSourceConfig.Options` | none | Extra franz-go options for the source's clients (TLS, SASL); the event store's options are not taken over. The source sets the group, topic, reset offset (`StartAt`), group protocol and commit behavior itself; `kgo.AllowAutoTopicCreation` is refused |
 | `ExternalSourceConfig.MaxPollRecords` | 100 | The most records one poll hands the source |

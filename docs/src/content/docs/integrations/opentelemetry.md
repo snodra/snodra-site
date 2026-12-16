@@ -57,7 +57,7 @@ API only: install the SDK and its exporters as for Rust, then pass it to the app
 
 ```go
 app, err := snodra.New(
-	snodra.Service("orders-service"),
+	snodra.ServiceName("orders-service"),
 	snodra.Telemetry(observability.New()), // the global providers; or WithMeterProvider, WithTracerProvider, WithPropagator
 )
 ```

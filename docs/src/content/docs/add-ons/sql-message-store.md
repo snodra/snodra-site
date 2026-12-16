@@ -52,18 +52,18 @@ Go, through `sql.FromEnv` and `sql.Config`:
 | Setting | Default | Meaning |
 |---|---|---|
 | `SNODRA_STORE_SQL_URL` | required | `postgres://...`, `postgresql://...`, `mysql://...`, or a native `go-sql-driver/mysql` DSN |
-| `SNODRA_STORE_SQL_DRIVER` | detected from the URL | `postgres` or `mysql`; set it only for a URL whose scheme does not say (a native MySQL DSN is detected); another value is refused |
-| `SNODRA_STORE_SQL_NOTIFY` | `true` | PostgreSQL: `pg_notify('snodra_outbox', '')` in the append's transaction wakes the relay; turn it off behind PgBouncer in transaction mode. MySQL always polls |
+| `SNODRA_STORE_SQL_DIALECT` / `Config.Dialect` | detected from the URL | `postgresql` or `mysql`; set it only for a URL whose scheme does not say (a native MySQL DSN is detected); another value, `postgres` included, is refused, and so is the old `SNODRA_STORE_SQL_DRIVER` |
+| `SNODRA_STORE_SQL_NOTIFY` / `Config.Notify` | `true` | PostgreSQL: `pg_notify('snodra_outbox', '')` in the append's transaction wakes the relay; turn it off behind PgBouncer in transaction mode. MySQL always polls |
 | `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` | 60000 | How often retention runs; `0` turns the purge off |
-| `Config.MaxOpenConns` / `Config.MaxIdleConns` | 10 / 5 | The pool; at least two connections, because a write that commits on its own inside the service's transaction takes a second one. Each idempotent event in flight (`HandleIdempotentEvent`) takes two: size the pool above the number of processors plus the concurrent `AcceptExternal` calls |
+| `Config.MaxOpenConns` / `Config.MaxIdleConns` | 10 / 5 | The pool; at least two connections, because a write that commits on its own inside the service's transaction takes a second one. Each idempotent event in flight (`IdempotentEventHandler`) takes two: size the pool above the number of processors plus the concurrent `AcceptExternal` calls |
 | `Config.ConnMaxLifetime` | 30m | How long a pooled connection is reused |
 | `SNODRA_OUTBOX_RETENTION_MS` / `Config.OutboxRetention` | 7d | Sent outbox rows |
-| `SNODRA_IDEMPOTENCY_RETENTION_MS` / `Config.ProcessedRetention` | 30d | Processed-event markers |
-| `SNODRA_EXTERNAL_CALLS_RETENTION_MS`, `SNODRA_SAGAS_ENDED_RETENTION_MS`, `SNODRA_SAGAS_FAILED_RETENTION_MS` / `Config.ExternalCallRetention`, `Config.SagaEndedRetention`, `Config.FailedRetention` | 30d | External calls after their last update, ended sagas, what failed for good |
-| `SNODRA_SAGAS_DISPATCH_RETENTION_MS`, `SNODRA_DEADLINES_RETENTION_MS` / `Config.SagaDispatchRetention`, `Config.DeadlineRetention` | 7d | Dispatched saga entries, fired or cancelled deadlines |
+| `SNODRA_IDEMPOTENCY_RETENTION_MS` / `Config.IdempotencyRetention` | 30d | Processed-event markers |
+| `SNODRA_EXTERNAL_CALLS_RETENTION_MS`, `SNODRA_SAGAS_ENDED_RETENTION_MS`, `SNODRA_SAGAS_FAILED_RETENTION_MS` / `Config.ExternalCallsRetention`, `Config.SagasEndedRetention`, `Config.SagasFailedRetention` | 30d | External calls after their last update, ended sagas, what failed for good |
+| `SNODRA_SAGAS_DISPATCH_RETENTION_MS`, `SNODRA_DEADLINES_RETENTION_MS` / `Config.SagasDispatchRetention`, `Config.DeadlinesRetention` | 7d | Dispatched saga entries, fired or cancelled deadlines |
 
-`sql.FromEnv` reads the URL, the driver, notify, the purge interval and the retentions
-(milliseconds, each positive; a value it cannot read makes `New` fail, naming the variable) and
+`sql.FromEnv` reads the URL, the dialect, notify, the purge interval and the retentions
+(each positive, also in the unit form; a value it cannot read makes `New` fail, naming the variable) and
 leaves the rest at their defaults. `SNODRA_STORE_INIT_SCHEMA` (the core variable) decides whether
 `App.Start` applies V1 or checks the schema. The full Go settings are in
 [Go configuration](/docs/messaging/go/configuration/#sql-sqlfromenv).
@@ -74,7 +74,7 @@ Python, through `SqlConfig.from_env` and `SqlConfig`:
 |---|---|---|
 | `SNODRA_STORE_SQL_URL` | required | `postgres://...`, `postgresql://...`, or `mysql://...` |
 | `SNODRA_STORE_SQL_DRIVER` | detected from the URL | `postgres` or `mysql`; set it only for a URL whose scheme does not say |
-| `SNODRA_STORE_SQL_NOTIFY` | `true` | PostgreSQL: `pg_notify('snodra_outbox', '')` in the append's transaction wakes the relay; turn it off behind PgBouncer in transaction mode. MySQL always polls |
+| `SNODRA_STORE_SQL_NOTIFY` / `Config.Notify` | `true` | PostgreSQL: `pg_notify('snodra_outbox', '')` in the append's transaction wakes the relay; turn it off behind PgBouncer in transaction mode. MySQL always polls |
 | `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` | 60000 | How often retention runs; `0` or negative turns the purge off |
 | `SqlConfig.min_size` / `SqlConfig.max_size` | 1 / 10 | The connection pool (at least two connections, because a write that commits on its own inside the service's transaction takes a second one) |
 | `SNODRA_OUTBOX_RETENTION_MS` (`outbox_retention`) | 7d | Sent outbox rows |

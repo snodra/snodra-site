@@ -812,8 +812,8 @@ local). It is a general option: extra request headers, never the reserved `autho
 ### Deadlines
 
 `DeadlineManager.schedule(after | at, name, payload)` records a deadline in the saga's transaction; `cancel(id)` and
-`cancelAll(name)` mark it `CANCELLED` in the same one. In Go these are `SagaContext.Schedule`/`ScheduleAt`,
-`CancelDeadline` and `CancelDeadlines`; in Python `ctx.schedule`, `ctx.cancel_deadline` and `ctx.cancel_deadlines`.
+`cancelAll(name)` mark it `CANCELLED` in the same one. In Go these are `SagaContext.Deadlines().Schedule`/`ScheduleAt`,
+`Cancel` and `CancelAll`; in Python `ctx.schedule`, `ctx.cancel_deadline` and `ctx.cancel_deadlines`.
 A deadline of an ended saga is cancelled (when the saga ends, and again
 if one is found due later). The payload may be any object the library's codec can write; it is stored as JSON text with its
 type name (the class's `@MessageType` name, else its class name) and decoded to the first parameter of the `@DeadlineHandler`.
@@ -910,13 +910,13 @@ let app = SnodraMessaging::builder(Config::from_env()?).await?
 <TabItem label="Go">
 
 ```go
-err := snodra.HandleIdempotentCommand(app, func(ctx context.Context, cmd RequestCharge) (ChargeReceipt, error) {
+err := snodra.IdempotentCommandHandler(app, func(ctx context.Context, cmd RequestCharge) (ChargeReceipt, error) {
     info, _ := snodra.MessageFrom(ctx)
     return gateway.Charge(ctx, cmd.PaymentRef, info.Headers["idempotency-key"])
 })
 
 // An event handler, against a partner that de-duplicates the key:
-err = snodra.HandleIdempotentEvent(app,
+err = snodra.IdempotentEventHandler(app,
     func(e OrderShipped, _ snodra.MessageInfo) string { return "ship:" + e.OrderID },
     func(ctx context.Context, e OrderShipped) error { return carrier.Book(ctx, e.OrderID) },
     snodra.ExternalIdempotentEvent())
@@ -966,8 +966,8 @@ deletes and recreates the topic, the new records start again at offset 0 and car
 of the old ones already hold (they live 30 days by default; Kotlin `idempotency.retention`), so for up to 30 days the new records are skipped as duplicates,
 silently. A partner that can recreate its topic needs a `dedupeKey` (its own id of the event), or the service needs a
 different source name for the new topic. Delivery is at least once: a translator or handler exception redelivers the record
-up to the consumer's attempts in all (`SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` in Rust, `SNODRA_CONSUMER_MAX_ATTEMPTS` in Go
-and Python; Kotlin's `events.consumer.max-attempts`: 5), 1 s apart, then logs it (never the payload) and skips it, offset committed. A `null` / `None` translation is acknowledged and applies nothing. The translator reads the key and headers
+up to the consumer's attempts in all (`SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` in Rust and Go, `SNODRA_CONSUMER_MAX_ATTEMPTS`
+in Python; Kotlin's `events.consumer.max-attempts`: 5), 1 s apart, then logs it (never the payload) and skips it, offset committed. A `null` / `None` translation is acknowledged and applies nothing. The translator reads the key and headers
 as text (the add-on's UTF-8 decoding) and the value as the partner's raw bytes. The source does not create a missing topic; Python's known
 exception, a broker with auto-creation on recreating a topic after a leader loss on an assigned partition, is in
 [the Kafka add-on's limits](/docs/add-ons/kafka-event-store/#partner-topics).
@@ -1193,8 +1193,8 @@ timings as `SNODRA_*` variables; each page lists its own names and defaults
 interceptor-discovery entry (`external.calls.enabled`) or its named partner-source entries: they register the adapter
 and the source in code, as the calls above show.
 
-A source's record retries use the consumer's attempt limit (`SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` in Rust,
-`SNODRA_CONSUMER_MAX_ATTEMPTS` in Go and Python, Kotlin's `events.consumer.max-attempts`: 5) with a fixed 1 s wait. Not every knob is a property: the relay's
+A source's record retries use the consumer's attempt limit (`SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` in Rust and Go,
+`SNODRA_CONSUMER_MAX_ATTEMPTS` in Python, Kotlin's `events.consumer.max-attempts`: 5) with a fixed 1 s wait. Not every knob is a property: the relay's
 backoff multiplier (2), parallelism (4 sagas at a time) and batch size (100 sagas per poll), the deadline scheduler's batch
 size (100 per poll), the saga retry's backoff, and the gauge sampler's interval (15 s) are constants of the library; every
 saga bean is `@ConditionalOnMissingBean`, so a service that needs them different supplies its own.

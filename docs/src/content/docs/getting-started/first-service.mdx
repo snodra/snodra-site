@@ -65,7 +65,7 @@ export SNODRA_SERVER_ADDRESS=static://localhost:7000
 <TabItem label="Go">
 
 Follow [the Go quick start](/docs/messaging/go/quickstart/) through the message types and the handlers. A
-function passed to `snodra.HandleCommand` or `snodra.HandleQuery` is the handler; `app.Run` opens the hub stream and
+function passed to `snodra.CommandHandler` or `snodra.QueryHandler` is the handler; `app.Run` opens the hub stream and
 registers the types. Events, their processors and sagas need one event store and one message store; the quickstart
 adds them.
 ```sh

@@ -75,7 +75,7 @@ func main() {
 }
 
 func run(ctx context.Context, opts ...snodra.Option) error {
-	app, err := snodra.New(append([]snodra.Option{snodra.Service("orders-service")}, opts...)...)
+	app, err := snodra.New(append([]snodra.Option{snodra.ServiceName("orders-service")}, opts...)...)
 	if err != nil {
 		return err
 	}
@@ -83,7 +83,7 @@ func run(ctx context.Context, opts ...snodra.Option) error {
 	var mu sync.Mutex
 	orders := map[string]Receipt{}
 
-	err = snodra.HandleCommand(app, func(ctx context.Context, cmd PlaceOrder) (Receipt, error) {
+	err = snodra.CommandHandler(app, func(ctx context.Context, cmd PlaceOrder) (Receipt, error) {
 		if cmd.OrderID == "" {
 			return Receipt{}, snodra.InvalidRequest("orderId is required")
 		}
@@ -95,7 +95,7 @@ func run(ctx context.Context, opts ...snodra.Option) error {
 	if err != nil {
 		return err
 	}
-	err = snodra.HandleQuery(app, func(ctx context.Context, q GetOrder) (Receipt, error) {
+	err = snodra.QueryHandler(app, func(ctx context.Context, q GetOrder) (Receipt, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		order, ok := orders[q.OrderID]
@@ -139,7 +139,7 @@ if err != nil {
 	return err
 }
 app, err := snodra.New(
-	snodra.Service("orders-service"),
+	snodra.ServiceName("orders-service"),
 	snodra.WithStore(store),
 	snodra.WithEventStore(events),
 	snodra.FromEnv(),
@@ -154,7 +154,7 @@ if err != nil {
 }
 defer func() { _ = tx.Rollback(txctx) }() // a no-op after the commit
 
-if err := snodra.Publish(txctx, app, OrderPlaced{OrderID: cmd.OrderID, Total: cmd.Cents},
+if err := snodra.Publish(txctx, app.Events(), OrderPlaced{OrderID: cmd.OrderID, Total: cmd.Cents},
 	snodra.Key(cmd.OrderID)); err != nil {
 	return Receipt{}, err
 }
@@ -165,14 +165,14 @@ if err := tx.Commit(txctx); err != nil {
 
 ```go
 // In the same service, or in any other one: the handler and its marker commit together.
-err = snodra.HandleEvent(app, func(ctx context.Context, e OrderPlaced) error {
+err = snodra.EventHandler(app, func(ctx context.Context, e OrderPlaced) error {
 	return projectOrder(ctx, e)
-}, snodra.InProcessor("orders"))
+}, snodra.ProcessingGroup("orders"))
 ```
 
 The relay in every instance publishes what the outbox holds, at least once; a redelivered event finds its
 `processor:orders:<eventId>` marker and is skipped. `snodra.Key` is the order key: events with one key reach a
-processor in publish order. A handler without `InProcessor` runs in the `default` processor. The pieces are in
+processor in publish order. A handler without `ProcessingGroup` runs in the `default` processor. The pieces are in
 [API](/docs/messaging/go/api/#events), the settings in [Configuration](/docs/messaging/go/configuration/#events), and
 the stores in [Add-ons](/docs/add-ons/).
 
@@ -185,7 +185,7 @@ and discards it. A reset runs a handler you register first, then replays the ran
 
 ```go
 // Runs before any marker or position moves when a reset replays anything.
-err := snodra.HandleReset(app, "orders", func(ctx context.Context, reset snodra.ResetContext) error {
+err := snodra.ResetHandler(app, "orders", func(ctx context.Context, reset snodra.ResetContext) error {
 	return resetProjection(ctx) // rebuilt from the replay
 })
 if err != nil {
@@ -193,9 +193,9 @@ if err != nil {
 }
 
 // An effect outside the database is never replayed.
-err = snodra.HandleEvent(app, func(ctx context.Context, e OrderPlaced) error {
+err = snodra.EventHandler(app, func(ctx context.Context, e OrderPlaced) error {
 	return sendConfirmation(ctx, e)
-}, snodra.InProcessor("orders"), snodra.DisallowReplay())
+}, snodra.ProcessingGroup("orders"), snodra.DisallowReplay())
 ```
 
 With the service registered, pause, reset and read the letters through the hub (the write credential is the hub's, see
@@ -233,7 +233,7 @@ err := snodra.HandleSaga(app, "orders", func(d *snodra.SagaDefinition[OrderSagaS
 		snodra.Associate("orderId", func(e OrderPlaced) string { return e.OrderID }),
 		func(ctx context.Context, saga *snodra.SagaContext, state *OrderSagaState, e OrderPlaced) error {
 			state.OrderID = e.OrderID
-			if _, err := saga.Schedule(15*time.Minute, "charge-timeout", nil); err != nil {
+			if _, err := saga.Deadlines().Schedule(15*time.Minute, "charge-timeout", nil); err != nil {
 				return err
 			}
 			return saga.Send(ChargeCard{OrderID: e.OrderID}, e.OrderID)
@@ -258,7 +258,7 @@ Every handler of a command a saga sends must be idempotent by `idempotency-key`:
 external call itself belongs in an idempotent command handler, which records the call before its body runs:
 
 ```go
-err = snodra.HandleIdempotentCommand(app, func(ctx context.Context, cmd ChargeCard) (ChargeReceipt, error) {
+err = snodra.IdempotentCommandHandler(app, func(ctx context.Context, cmd ChargeCard) (ChargeReceipt, error) {
 	info, _ := snodra.MessageFrom(ctx)
 	receipt, err := gateway.Charge(ctx, cmd.OrderID, info.Headers["idempotency-key"])
 	switch {
@@ -291,7 +291,7 @@ SNODRA_SERVER_ADDRESS=localhost:7000 go run ./examples/quickstart
 [Configuration](/docs/messaging/go/configuration/) lists them all.
 
 A service that publishes or handles events also needs its event store and its message store: Kafka or RabbitMQ
-Streams, and MongoDB or SQL. Their variables (`SNODRA_KAFKA_BOOTSTRAP`, `SNODRA_STORE_MONGO_URI`, ...) are read by the
+Streams, and MongoDB or SQL. Their variables (`SNODRA_KAFKA_BOOTSTRAP_SERVERS`, `SNODRA_STORE_MONGO_URI`, ...) are read by the
 add-on's own `FromEnv` and are listed in [Configuration](/docs/messaging/go/configuration/#add-ons).
 
 ## Next

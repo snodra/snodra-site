@@ -64,14 +64,14 @@ Go, through `mongo.FromEnv` and `mongo.Config`:
 | `SNODRA_STORE_MONGO_URI` | required | The connection string, `mongodb://...` or `mongodb+srv://...`; the database must be a replica set (a single-node one is enough) |
 | `SNODRA_STORE_MONGO_DATABASE` | required | The service's database, which holds the shared collections |
 | `SNODRA_OUTBOX_RETENTION_MS` / `Config.OutboxRetention` | 7d | Sent outbox documents are deleted after this (`sentAt` TTL) |
-| `SNODRA_IDEMPOTENCY_RETENTION_MS` / `Config.ProcessedRetention` | 30d | Processed-event markers are deleted after this (`processedAt` TTL) |
-| `SNODRA_EXTERNAL_CALLS_RETENTION_MS` / `Config.ExternalCallRetention` | 30d | External-call records, after their last update |
-| `SNODRA_SAGAS_ENDED_RETENTION_MS` / `Config.SagaEndedRetention` | 30d | Ended sagas |
-| `SNODRA_SAGAS_DISPATCH_RETENTION_MS` / `Config.SagaDispatchRetention` | 7d | Dispatched saga entries |
-| `SNODRA_DEADLINES_RETENTION_MS` / `Config.DeadlineRetention` | 7d | Fired or cancelled deadlines |
-| `SNODRA_SAGAS_FAILED_RETENTION_MS` / `Config.FailedRetention` | 30d | What failed for good |
+| `SNODRA_IDEMPOTENCY_RETENTION_MS` / `Config.IdempotencyRetention` | 30d | Processed-event markers are deleted after this (`processedAt` TTL) |
+| `SNODRA_EXTERNAL_CALLS_RETENTION_MS` / `Config.ExternalCallsRetention` | 30d | External-call records, after their last update |
+| `SNODRA_SAGAS_ENDED_RETENTION_MS` / `Config.SagasEndedRetention` | 30d | Ended sagas |
+| `SNODRA_SAGAS_DISPATCH_RETENTION_MS` / `Config.SagasDispatchRetention` | 7d | Dispatched saga entries |
+| `SNODRA_DEADLINES_RETENTION_MS` / `Config.DeadlinesRetention` | 7d | Fired or cancelled deadlines |
+| `SNODRA_SAGAS_FAILED_RETENTION_MS` / `Config.SagasFailedRetention` | 30d | What failed for good |
 
-`mongo.FromEnv` reads the URI, the database and the retentions (milliseconds, each positive; a value
+`mongo.FromEnv` reads the URI, the database and the retentions (each positive, also in the unit form; a value
 it cannot read makes `New` fail, naming the variable); an unset retention keeps its default. The
 dead letters' retention is the core's `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS`. `Store.InitSchema`
 creates every index and TTL index idempotently; `SNODRA_STORE_INIT_SCHEMA=false` makes `App.Start`

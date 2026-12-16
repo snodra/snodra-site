@@ -21,27 +21,27 @@ against the 0.8.0 image.
 
 ## What it gives you
 
-- Typed handlers: `HandleCommand`, `HandleQuery`, `HandleStream`, `HandleSubscription` and `HandleEvent`, with guards
+- Typed handlers: `CommandHandler`, `QueryHandler`, `StreamingQueryHandler`, `SubscriptionQueryHandler` and `EventHandler`, with guards
   (`RequireAuthenticated`, `RequireRole`, `RequireCaller`, and `RequireMessage`, which reads the decoded message).
-- Sending: `Send` and `Query`, with per-call timeout, routing key, priority, headers and an opt-in retry policy.
+- Sending: `Send` on `app.Commands()` or `app.Queries()`, with per-call timeout, routing key, priority, headers and an opt-in retry policy.
 - Message contracts: an optional `MessageVersion`, JSON Schemas generated from the Go types (or checked in with
   `JSONSchema`), declared in `Register` so the hub's [schema catalogue](/docs/server/catalog/) lists them. Every
   request and published event carries its message type's version, the hub routes a request only to an instance that
   serves exactly that contract, and a consumer skips an event of another version
   ([Contracts and versions](/docs/messaging/go/api/#contracts-and-versions)); `App.Contracts` reads what the app
   declares.
-- Every query mode: point, scatter-gather (`Gather`), streaming (`Stream`) and subscription (`Subscribe`); streams and
+- Every query mode: point, scatter-gather (`ScatterGather`, `ScatterGatherStream`), streaming (`Stream`) and subscription (`Subscribe`); streams and
   subscription updates are `iter.Seq2[T, error]`.
 - Events: `Publish` appends the event to the service's outbox in the transaction the context carries, and the relay in
   every instance publishes it to the event store, at least once. `Key` gives the event its order key.
-- Event handlers: `HandleEvent` runs in the `default` processor or in a named one (`InProcessor`), with the
+- Event handlers: `EventHandler` runs in the `default` processor or in a named one (`ProcessingGroup`), with the
   processed-event marker and the handler's writes in one transaction, so a redelivery is skipped.
 - Sagas: `HandleSaga` runs in the `default` processor after the event handlers (stage 2), with associations, start
   keys, an optimistic state version, parked failures, deadlines and the local `SagaCommandFailed` notice. A relay in
   every instance sends each saga's commands and events after its transaction committed, in `seq` order under a lease;
   a command carries `idempotency-key` and `saga-id`, the recording message's correlation and trace, and no caller
   identity.
-- Idempotent external calls: `HandleIdempotentCommand` and `HandleIdempotentEvent` record each call in
+- Idempotent external calls: `IdempotentCommandHandler` and `IdempotentEventHandler` record each call in
   `external_calls` under the `idempotency-key` header or a key derived from the message, so a command the saga relay
   sends twice, or an event delivered twice, reaches the external system once. `Retryable` and `UnknownOutcome` write
   the two reserved markers the relay reads.
@@ -53,7 +53,7 @@ against the 0.8.0 image.
   committing the offset after the dispatch; a record that keeps failing is logged and skipped, never a dead letter.
 - Processor status and control: every started processor reports its state, segments, counters, last error and
   dead-letter count to the hub; the hub pauses and resumes it persistently, resets it to earliest, latest, a timestamp
-  or explicit positions (a leased operation, with `HandleReset` handlers), and lists, retries and discards its dead
+  or explicit positions (a leased operation, with `ResetHandler` handlers), and lists, retries and discards its dead
   letters. `DisallowReplay()` keeps a handler out of a replay, and every control runs off the hub read loop.
 - Dead letters: a record that exhausts its attempts is parked according to `DeadLetterMode`
   (`SNODRA_EVENTS_DEAD_LETTER_MODE`): `collection` keeps it in the message store's dead letters, `event-store` publishes it to
@@ -67,7 +67,7 @@ against the 0.8.0 image.
   health check.
 - Caller identity from the forwarded token, verified against the issuer's keys (`JWKS`); guards need a JWKS.
 - Commands and queries of the service's own types answered in-process, without the hub, unless
-  `AlwaysRouteThroughHub` is on; `HubDisabled` runs a service without a hub at all.
+  `AlwaysRouteThroughHub` is on; `HubEnabled(false)` runs a service without a hub at all.
 - Telemetry behind an interface, with an OpenTelemetry implementation in the separate `observability` module and the
   suite's metric names and labels ([Monitoring](/docs/operations/monitoring/)).
 - A test kit, `snodratest`, on the standard library and the core only: the saga fixture, a service on the in-memory
