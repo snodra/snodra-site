@@ -14,8 +14,10 @@ every handler registers for and every sender addresses, for example `orders.Plac
 (`snodra.JSON`, on `encoding/json`), the same JSON every Snodra library reads and writes: it decodes by the
 [case table](/docs/library-authors/messages/#decoding-a-field), coercing nothing (an integer field takes a whole JSON
 number only, `1.0` and `1e2` read exactly and `1.5` refused; a string is never a number), refusing a required field
-(not a pointer, not `omitempty` or `omitzero`) that is missing or `null`, a `null` payload, a timestamp without a zone or
-with more than 9 fraction digits, bytes that are not padded standard base64, and an enum value its `EnumValues` does not
+(not a pointer, not `omitempty` or `omitzero`, as the generated schema lists it) that is missing or `null` (`null` reads
+as empty for a slice, map or interface field), reading an optional field given `null` as absent, refusing a `null`
+payload, a timestamp without a zone,
+with a comma before its fraction or with more than 9 fraction digits, bytes that are not padded standard base64, and an enum value its `EnumValues` does not
 list; a field the type does not declare is ignored, also one in another letter case. It writes a `time.Time` in UTC
 with `Z` and 0, 3, 6 or 9 fraction digits, and refuses a NaN or an infinity. Go has no set type, so the set rows do not
 apply; `snodra.Codec`

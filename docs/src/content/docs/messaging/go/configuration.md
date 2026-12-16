@@ -100,7 +100,9 @@ The mode's variable is `SNODRA_EVENTS_DEAD_LETTER_MODE`; the old `SNODRA_KAFKA_D
 There is no variable for the control state: it lives in the message store's processor-control port (`Control()`) and
 every instance reads it at start and every 5 s. Its clocks are fixed, as the protocol gives them: a reset prepare
 asks for a lease of at least 1 s, an executing reset renews it every 10 s (at most a third of it), an execute stops
-itself after 120 s, a consumer is given 30 s to leave its subscription, a processor stays `FAILING` for 60 s after a
+itself after 120 s, a prepare waits at most 8 s from its arrival for the consumer to leave its subscription (the
+handler of the record in hand is cancelled at 5 s; one still running at 8 s makes the prepare refuse
+`CONTROL_REFUSAL_FAILED`, keeping the lock), a processor stays `FAILING` for 60 s after a
 record exhausted its attempts, and dead-letter counts are sampled every 30 s (and after a park).
 
 ### Sagas, deadlines and external calls
