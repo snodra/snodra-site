@@ -439,6 +439,11 @@ the answer to reach it.
   running: the reader has stopped and the record in hand has finished, a cancelled handler included once it has
   returned. A handler still running at 8 s (one that ignores its cancellation, or a runtime that cannot cancel it)
   means the prepare refuses with `ControlRefusal.CONTROL_REFUSAL_FAILED` and keeps the lock, as above.
+- The same bound holds wherever the library stops a processor's consumer while it serializes that processor's control
+  requests: an instance that leaves its subscription because another instance holds a reset waits at most 8 s (and may
+  cancel at 5 s), then leaves a reader that is still running behind, already told to stop, and starts again on a later
+  poll once it has ended, never beside it. No control request waits behind a handler that ignores its cancellation.
+  Only a shutdown waits longer for the record in hand (the Kotlin library: 30 s).
 
 ### Resets
 
