@@ -121,8 +121,8 @@ add-on: `KafkaEventStore(KafkaConfig.from_env())`, `SqlStore(SqlConfig.from_env(
 and `RabbitMQEventStore(RabbitMQConfig.from_env())`. An add-on reads its variables only when the service calls its
 `from_env()`; having them in the environment changes nothing by itself. Every add-on reads by the same rules as the
 core (blank is unset, the two duration forms, the shared booleans, old names refused). A value a `from_env()` cannot
-read raises naming its variable (`snodra.ConfigurationError`, a `ValueError`, for the core's reader; `snodra.Invalid`
-for the event stores' own checks); nothing is silently dropped. The store is then passed to `snodra.App` with `event_store=` or `store=`. A service needs one event store and one message store; there is no classpath, so the choice
+read, or a configuration a core or add-on constructor refuses, raises `snodra.ConfigurationError` (a `ValueError`)
+naming its variable or field; `snodra.Invalid` is for a store argument a call refuses. Nothing is silently dropped. The store is then passed to `snodra.App` with `event_store=` or `store=`. A service needs one event store and one message store; there is no classpath, so the choice
 is in code.
 
 ### Kafka (`KafkaConfig.from_env`)
@@ -133,7 +133,7 @@ is in code.
 | `SNODRA_KAFKA_SECURITY_PROTOCOL` | `security_protocol` | none (aiokafka's default) | `PLAINTEXT`, `SSL`, `SASL_PLAINTEXT` or `SASL_SSL`; without it, the TLS files ask for TLS and a SASL user for SASL |
 | `SNODRA_KAFKA_SASL_MECHANISM` | `sasl_mechanism` | none | `PLAIN`, `SCRAM-SHA-256` or `SCRAM-SHA-512` |
 | `SNODRA_KAFKA_SASL_USERNAME` | `sasl_username` | none | aiokafka's `sasl_plain_username`; needs a password and the mechanism |
-| `SNODRA_KAFKA_SASL_PASSWORD`, `SNODRA_KAFKA_SASL_PASSWORD_FILE` | `sasl_password`, `sasl_password_file` | none | aiokafka's `sasl_plain_password`, or a file holding it, which wins (read when the store is built, trimmed); needs the user; never printed |
+| `SNODRA_KAFKA_SASL_PASSWORD`, `SNODRA_KAFKA_SASL_PASSWORD_FILE` | `sasl_password`, `sasl_password_file` | none | aiokafka's `sasl_plain_password`, or a file holding it, which wins (both trimmed; the file is read when the store is built); needs the user; never printed |
 | `SNODRA_KAFKA_TLS_CA_FILE` | `tls_ca_file` | none | PEM CA certificates of the brokers, loaded into the `ssl_context` the store builds |
 | `SNODRA_KAFKA_TLS_CLIENT_CERT_FILE`, `SNODRA_KAFKA_TLS_CLIENT_KEY_FILE` | `tls_client_cert_file`, `tls_client_key_file` | none | the PEM client certificate and its key, loaded into the same `ssl_context`; each needs the other |
 | `SNODRA_KAFKA_ADMIN_TIMEOUT_MS` | `admin_timeout` | 10.0 (10 s) | the most one admin call, commit or offset read waits |
@@ -159,7 +159,7 @@ brokers, never its security: its own `consumer_options` reach the partner's clus
 | `SNODRA_STORE_SQL_URL` | required | the database: `postgres://user:password@host:port/database?params`, `postgresql://...`, or `mysql://user:password@host:port/database?params` |
 | `SNODRA_STORE_SQL_DIALECT` | from the URL's scheme | `dialect`: `postgresql` or `mysql`; set it when the URL does not say. `postgres` is refused, and so is the old `SNODRA_STORE_SQL_DRIVER`, naming this variable |
 | `SNODRA_STORE_SQL_NOTIFY` | true | `notify`, PostgreSQL: an append sends `pg_notify` in its transaction and the relay listens, so a commit wakes it at once; `false` polls. Turn it off behind PgBouncer in transaction mode. MySQL always polls. A flag as above |
-| `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` | 60000 (1 min) | `purge_interval`: how often the retention purge runs; `0` turns the purge off (a negative `purge_interval` in code does too) |
+| `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` | 60000 (1 min) | `purge_interval`: how often the retention purge runs; `0` turns the purge off, in the environment and in code (a negative `purge_interval` in code does too) |
 | the [retention variables](#message-store-retentions) | | how long the store keeps what it may let go |
 
 The connection pool (`min_size` 1, `max_size` 10, at least two connections) is a field of `SqlConfig`. An idempotent event handler in flight
@@ -204,7 +204,7 @@ is refused naming its variable. Every instance sharing a database needs the same
 | `SNODRA_RABBITMQ_HOSTS` | `rabbitmq` | the nodes to try first, `host` or `host:port`, comma-separated |
 | `SNODRA_RABBITMQ_PORT` | 0 (5552, or 5551 with TLS) | the port of a host given without one |
 | `SNODRA_RABBITMQ_VIRTUAL_HOST` | `/` | the virtual host; empty reads as `/` |
-| `SNODRA_RABBITMQ_USERNAME`, `SNODRA_RABBITMQ_PASSWORD` | `guest` | the user and its password; the password is never logged |
+| `SNODRA_RABBITMQ_USERNAME`, `SNODRA_RABBITMQ_PASSWORD` | `guest` | the user and its password, trimmed; blank is unset (the default applies); the password is never logged |
 | `SNODRA_RABBITMQ_PASSWORD_FILE` | none | `password_file`: a file holding the password, which wins over `SNODRA_RABBITMQ_PASSWORD`; read once when `RabbitMQEventStore` is built, trimmed; a file that cannot be read or is empty is refused, naming the variable and the file |
 | `SNODRA_RABBITMQ_TLS` | false | a flag as above; `true` connects with TLS 1.2 or later, verified against `SNODRA_RABBITMQ_TLS_CA_FILE`; TLS without a CA file is refused |
 | `SNODRA_RABBITMQ_TLS_CA_FILE` | none | `tls_ca_file`: the PEM CA certificates the nodes are verified against; required with TLS, ignored without it |
@@ -214,7 +214,7 @@ is refused naming its variable. Every instance sharing a database needs the same
 | `SNODRA_RABBITMQ_REQUEST_TIMEOUT_MS` | 10000 (10 s) | `request_timeout`: the longest one request on a stream connection waits |
 | `SNODRA_RABBITMQ_STATUS_REFRESH_MS` | 5000 (5 s) | `status_refresh`: how often a subscription reads the end of each active partition, once every end is known |
 | `SNODRA_RABBITMQ_MANAGEMENT_URL` | none | the management API's root (`http://rabbitmq:15672`); a URL carrying credentials is refused, and the refusal never quotes it; setting it declares `replay`, and `RabbitMQEventStore` checks the API once at startup |
-| `SNODRA_RABBITMQ_MANAGEMENT_USERNAME`, `SNODRA_RABBITMQ_MANAGEMENT_PASSWORD` | the stream user's | `management_username`, `management_password`: the management API's own login |
+| `SNODRA_RABBITMQ_MANAGEMENT_USERNAME`, `SNODRA_RABBITMQ_MANAGEMENT_PASSWORD` | the stream user's | `management_username`, `management_password`: the management API's own login, trimmed; blank is unset (the stream user's applies) |
 | `SNODRA_RABBITMQ_MANAGEMENT_PASSWORD_FILE` | none | `management_password_file`: a file holding the management password, which wins; read once, only with the URL |
 | `SNODRA_RABBITMQ_MANAGEMENT_CA_FILE` | the system roots | `management_ca_file`: the PEM CA an `https://` management API is verified against; read only with the URL |
 | `SNODRA_RABBITMQ_MANAGEMENT_TIMEOUT_MS` | 5000 (5 s) | `management_timeout`: the longest one management API request waits |

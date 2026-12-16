@@ -98,7 +98,8 @@ Python, from the environment and `KafkaConfig`:
 `KafkaConfig.from_env()` reads the shared variables (the durations also in their unit form, never both) and refuses the
 old `SNODRA_KAFKA_BOOTSTRAP`, naming `SNODRA_KAFKA_BOOTSTRAP_SERVERS`; keyword arguments override them. An incomplete
 pair is refused, and a subset setting and the `client_options` key it covers (`security_protocol`, `sasl_mechanism`,
-`sasl_plain_username`, `sasl_plain_password`, `ssl_context`), both set, fail naming both, even when they agree. Pass the
+`sasl_plain_username`, `sasl_plain_password`, `ssl_context`), both set, fail naming both, even when they agree. Every
+configuration refusal raises `snodra.ConfigurationError`, naming the variable or field. Pass the
 store to `snodra.App` with `event_store=KafkaEventStore(config)`. The package is `snodra-messaging-kafka`; the full
 Python settings are in [Python configuration](/docs/messaging/python/configuration/#kafka-kafkaconfigfrom_env).
 

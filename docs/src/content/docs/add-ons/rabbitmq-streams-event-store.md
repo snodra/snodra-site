@@ -117,9 +117,9 @@ Python, through `RabbitMQConfig.from_env` and `RabbitMQConfig`:
 | `SNODRA_RABBITMQ_OFFSET_STORE_MESSAGES` / `SNODRA_RABBITMQ_OFFSET_STORE_INTERVAL_MS` | 10 000 / 5000 | Store a position after so many acknowledgements, or this often, whichever comes first |
 
 Every duration also takes its unit form (`SNODRA_RABBITMQ_STATUS_REFRESH=5s`), never both; a boolean takes
-`true`/`false`, `on`/`off`, `yes`/`no` or `1`/`0` in any case, and a blank variable is unset. A value
-`RabbitMQConfig.from_env` cannot read is refused with `snodra.Invalid`, naming its variable. `frame_max` and `heartbeat`
-are code options.
+`true`/`false`, `on`/`off`, `yes`/`no` or `1`/`0` in any case, and a blank variable is unset. A value a
+`RabbitMQConfig` constructor or `RabbitMQConfig.from_env` refuses raises `snodra.ConfigurationError`, naming its
+variable. `frame_max` and `heartbeat` are code options.
 
 `RabbitMQEventStore` does not connect on creation; `open()` queries the configured management API once whether its
 metrics collection is on, and drops `replay` when it is not. Without the management API, a reset is

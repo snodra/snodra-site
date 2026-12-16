@@ -79,7 +79,7 @@ Python, through `SqlConfig.from_env` and `SqlConfig`:
 | `SNODRA_STORE_SQL_URL` | required | `postgres://...`, `postgresql://...`, or `mysql://...` |
 | `SNODRA_STORE_SQL_DIALECT` / `SqlConfig.dialect` | detected from the URL | `postgresql` or `mysql`; set it only for a URL whose scheme does not say; another value, `postgres` included, is refused, and so is the old `SNODRA_STORE_SQL_DRIVER` |
 | `SNODRA_STORE_SQL_NOTIFY` / `SqlConfig.notify` | `true` | PostgreSQL: `pg_notify('snodra_outbox', '')` in the append's transaction wakes the relay; turn it off behind PgBouncer in transaction mode. MySQL always polls |
-| `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` / `SqlConfig.purge_interval` | 60000 | How often retention runs; `0` turns the purge off (in code, a negative `purge_interval`) |
+| `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` / `SqlConfig.purge_interval` | 60000 | How often retention runs; `0` turns the purge off, in the environment and in code (a negative `purge_interval` in code does too) |
 | `SqlConfig.min_size` / `SqlConfig.max_size` | 1 / 10 | The connection pool (at least two connections, because a write that commits on its own inside the service's transaction takes a second one) |
 | `SNODRA_OUTBOX_RETENTION_MS` (`outbox_retention`) | 7d | Sent outbox rows |
 | `SNODRA_IDEMPOTENCY_RETENTION_MS` (`idempotency_retention`) | 30d | Processed-event markers |
@@ -87,8 +87,8 @@ Python, through `SqlConfig.from_env` and `SqlConfig`:
 | `SNODRA_SAGAS_DISPATCH_RETENTION_MS`, `SNODRA_DEADLINES_RETENTION_MS` (`sagas_dispatch_retention`, `deadlines_retention`) | 7d | Dispatched saga entries, fired or cancelled deadlines |
 
 `SqlConfig.from_env()` reads the URL, dialect, notify, purge interval and the retentions (each positive, also in the
-unit form, never both) and leaves the pool at its defaults; a value it cannot read raises `ValueError`
-(`snodra.ConfigurationError`) naming the variable. The store's name stays `postgres` or `mysql`. A printed
+unit form, never both) and leaves the pool at its defaults; a value it cannot read, or a configuration `SqlConfig`
+refuses, raises `snodra.ConfigurationError` (a `ValueError`) naming the variable or field. The store's name stays `postgres` or `mysql`. A printed
 `SqlConfig` shows of the URL only its scheme.
 `SNODRA_STORE_INIT_SCHEMA` (the core variable) decides whether `App.start()` applies V1 or checks the schema.
 The package is `snodra-messaging-sql`; the full Python settings are in

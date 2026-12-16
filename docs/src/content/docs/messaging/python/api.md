@@ -123,7 +123,7 @@ The options of a call:
 | Option | Meaning |
 |---|---|
 | `timeout` | this call's timeout in seconds, sent as `Request.timeout_ms`; wins over `Settings.request_timeout`; with none, the hub applies the type's own timeout or its default |
-| `routing_key` | commands of one type with the same key go to the same instance of the owning service, typically the aggregate id; queries, streams and gathers ignore it |
+| `routing_key` | commands of one type with the same key go to the same instance of the owning service, typically the aggregate id; queries, streams and scatter-gathers ignore it |
 | `priority` | the request's priority (an integer), higher first while the target's queue at the hub is not empty; wins over `priorities` |
 | `headers` | adds headers, which the handler sees in `MessageInfo.headers`; the names the library sets itself (`authorization`, `traceparent`, `tracestate`, `correlationId`, `correlation-id`, `snodra-schema-version`, `snodra-response-schema-version`, in any letter case) raise `ReservedHeader` |
 | `retry` | this call's retry policy (`RetryPolicy(...)` or `False` for no retry); wins over `Settings.retry` |
@@ -169,7 +169,7 @@ entirely: see [A service without a hub](#a-service-without-a-hub).
 ### A service without a hub
 
 `Settings(hub_enabled=False)` (`SNODRA_SERVER_ENABLED=false`) runs the service without a hub: no stream is opened and no
-address is needed (`hubs=()` is accepted). Every command and point query of a type it handles itself is answered
+address is needed (`hub_address=()` is accepted). Every command and point query of a type it handles itself is answered
 in-process, a shared query type included (there is no hub to spread it over every owner), and a saga's command to one
 of its own types is answered the same way. A type without a local handler fails as no handler (`HubError` with
 `NO_HANDLER`), and a `scatter_gather`, a `stream` or a `subscribe` fails promptly with `NeverSent`: those always need a hub.
@@ -968,7 +968,7 @@ and a cancelled or shut-down retry rolls back and records nothing.
 
 ### The dispatch relay
 
-Every instance runs the relay (unless `sagas_enabled` is off). It polls every 500 ms (`saga_relay_poll_interval`): it
+Every instance runs the relay (unless `sagas_enabled` is off). It polls every 500 ms (`sagas_relay_poll_interval`): it
 reads the sagas with a pending entry, starts a task per saga (at most 100 per pass, 4 dispatching at once), claims
 a saga's dispatch lease for 30 seconds (`sagas_relay_lease`). One saga's entries go strictly in `seq` order under the
 lease; a slow send holds only its own saga, not the polling pass. The lease is renewed before each entry (a lease lost
@@ -1348,7 +1348,7 @@ on could then create it again.
 A partner's cluster that needs TLS or SASL takes the Kafka consumer's own options in `consumer_options` (keyword
 arguments of `aiokafka.AIOKafkaConsumer`); an option the source sets itself (servers, group, offset reset, metadata
 refresh, auto-commit, timeouts and poll bounds, deserializers, topic matching: `snodra_kafka.FIXED_OPTIONS`) or one
-the consumer does not take is refused with `snodra.Invalid`, naming it. The `repr` of the config and of the source
+the consumer does not take is refused with `snodra.ConfigurationError`, naming it. The `repr` of the config and of the source
 names the options, never their values:
 
 ```python
@@ -1426,7 +1426,7 @@ Outside any transaction, a store call runs in a short transaction of its own.
 
 | Error | Meaning |
 |---|---|
-| `Invalid` / `InvalidMessage` | the event or a store argument is invalid: a payload that is not a JSON object, an integer too large, a missing setting. Nothing was appended |
+| `Invalid` / `InvalidMessage` | the event or a store argument is invalid: a payload that is not a JSON object, an integer too large, an unknown segment or position. Nothing was appended |
 | `Rejected` | the event store will never take the event; the relay gives it up at once |
 | `Failed` / `MessageStoreFailed` | the store failed; another try may succeed, and the relay retries within its attempts |
 | `Conflict` | another writer got to the record first; the caller retries the operation as a whole, in a new transaction |
