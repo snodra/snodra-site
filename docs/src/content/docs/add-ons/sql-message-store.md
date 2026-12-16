@@ -77,18 +77,19 @@ Python, through `SqlConfig.from_env` and `SqlConfig`:
 | Setting | Default | Meaning |
 |---|---|---|
 | `SNODRA_STORE_SQL_URL` | required | `postgres://...`, `postgresql://...`, or `mysql://...` |
-| `SNODRA_STORE_SQL_DRIVER` | detected from the URL | `postgres` or `mysql`; set it only for a URL whose scheme does not say |
-| `SNODRA_STORE_SQL_NOTIFY` | `true` | PostgreSQL: `pg_notify('snodra_outbox', '')` in the append's transaction wakes the relay; turn it off behind PgBouncer in transaction mode. MySQL always polls |
-| `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` | 60000 | How often retention runs; `0` or negative turns the purge off |
+| `SNODRA_STORE_SQL_DIALECT` / `SqlConfig.dialect` | detected from the URL | `postgresql` or `mysql`; set it only for a URL whose scheme does not say; another value, `postgres` included, is refused, and so is the old `SNODRA_STORE_SQL_DRIVER` |
+| `SNODRA_STORE_SQL_NOTIFY` / `SqlConfig.notify` | `true` | PostgreSQL: `pg_notify('snodra_outbox', '')` in the append's transaction wakes the relay; turn it off behind PgBouncer in transaction mode. MySQL always polls |
+| `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` / `SqlConfig.purge_interval` | 60000 | How often retention runs; `0` turns the purge off (in code, a negative `purge_interval`) |
 | `SqlConfig.min_size` / `SqlConfig.max_size` | 1 / 10 | The connection pool (at least two connections, because a write that commits on its own inside the service's transaction takes a second one) |
 | `SNODRA_OUTBOX_RETENTION_MS` (`outbox_retention`) | 7d | Sent outbox rows |
-| `SNODRA_IDEMPOTENCY_RETENTION_MS` (`processed_retention`) | 30d | Processed-event markers |
-| `SNODRA_EXTERNAL_CALLS_RETENTION_MS`, `SNODRA_SAGAS_ENDED_RETENTION_MS`, `SNODRA_SAGAS_FAILED_RETENTION_MS` (`external_call_retention`, `saga_ended_retention`, `failed_retention`) | 30d | External calls after their last update, ended sagas, what failed for good |
-| `SNODRA_SAGAS_DISPATCH_RETENTION_MS`, `SNODRA_DEADLINES_RETENTION_MS` (`saga_dispatch_retention`, `deadline_retention`) | 7d | Dispatched saga entries, fired or cancelled deadlines |
+| `SNODRA_IDEMPOTENCY_RETENTION_MS` (`idempotency_retention`) | 30d | Processed-event markers |
+| `SNODRA_EXTERNAL_CALLS_RETENTION_MS`, `SNODRA_SAGAS_ENDED_RETENTION_MS`, `SNODRA_SAGAS_FAILED_RETENTION_MS` (`external_calls_retention`, `sagas_ended_retention`, `sagas_failed_retention`) | 30d | External calls after their last update, ended sagas, what failed for good |
+| `SNODRA_SAGAS_DISPATCH_RETENTION_MS`, `SNODRA_DEADLINES_RETENTION_MS` (`sagas_dispatch_retention`, `deadlines_retention`) | 7d | Dispatched saga entries, fired or cancelled deadlines |
 
-`SqlConfig.from_env()` reads the URL, driver, notify, purge interval and the retentions (each a positive number of
-milliseconds) and leaves the pool at its defaults; a value it cannot read raises `ValueError` naming the variable. A
-printed `SqlConfig` shows of the URL only its scheme.
+`SqlConfig.from_env()` reads the URL, dialect, notify, purge interval and the retentions (each positive, also in the
+unit form, never both) and leaves the pool at its defaults; a value it cannot read raises `ValueError`
+(`snodra.ConfigurationError`) naming the variable. The store's name stays `postgres` or `mysql`. A printed
+`SqlConfig` shows of the URL only its scheme.
 `SNODRA_STORE_INIT_SCHEMA` (the core variable) decides whether `App.start()` applies V1 or checks the schema.
 The package is `snodra-messaging-sql`; the full Python settings are in
 [Python configuration](/docs/messaging/python/configuration/#sql-sqlconfigfrom_env).

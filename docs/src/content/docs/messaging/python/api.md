@@ -45,7 +45,7 @@ and each request reaches the ones that serve the contract it names. One that nam
 
 ## Handlers
 
-`@app.command_handler`, `@app.query_handler`, `@app.stream_handler` and `app.subscription_handler` register a handler for
+`@app.command_handler`, `@app.query_handler`, `@app.streaming_query_handler` and `app.subscription_query_handler` register a handler for
 a type on the `snodra.App`. Handlers are registered before `app.start()` (or `run()`). Registering after startup raises
 `snodra.RegistrationClosed`.
 
@@ -53,7 +53,7 @@ a type on the `snodra.App`. Handlers are registered before `app.start()` (or `ru
   timed out). A handler that ignores cancellation keeps its permit and its concurrency slot until it returns.
 - Handler code must never block the event loop: run blocking synchronous work in `asyncio.to_thread`.
 - An unhandled exception in a handler is caught and answered as `HANDLER_ERROR` with a safe message.
-- `max_concurrent` handlers run at once; further requests wait at the hub.
+- `max_concurrent_handlers` handlers run at once; further requests wait at the hub.
 
 ### The return annotation
 
@@ -94,25 +94,25 @@ allows, and a rule that raises refuses the caller. It applies to every request k
 and subscription, and the in-process answers — after the payload decoded and before the handler runs. The rule is a
 plain function: an `async` one is a `TypeError`, and a rule written for another message class is refused when it runs.
 
-`@app.query_handler(shared=True)` registers a query type as shared: many services may own it, and a `gather` asks every
-instance of every owner. Every owner must register it shared. `@app.stream_handler(shared=True)` shares a streaming type
+`@app.query_handler(shared=True)` registers a query type as shared: many services may own it, and a `scatter_gather` asks every
+instance of every owner. Every owner must register it shared. `@app.streaming_query_handler(shared=True)` shares a streaming type
 the same way (its name goes to `Register.shared_query_types`): many services may own it, and a `stream` goes to one live
 instance that owns it; a point query of the type is still refused with `INVALID_REQUEST`.
 
 ## Sending
 
-Any service, including one that owns no handler, sends with `send` (a command, to the one instance that handles its
-type) and `query` (a point query):
+Any service, including one that owns no handler, sends a command on the command bus, `app.commands.send` (to the one
+instance that handles its type), and a point query on the query bus, `app.queries.send`:
 
 ```python
-receipt = await app.send(
+receipt = await app.commands.send(
     PlaceOrder(order_id="o-1", items=[Item(sku="sku-1", quantity=2)]),
     OrderReceipt,
     routing_key="o-1",
     timeout=3.0,
 )
 
-order = await app.query(
+order = await app.queries.send(
     GetOrder(order_id=receipt.order_id),
     Order,
 )
@@ -122,13 +122,13 @@ The options of a call:
 
 | Option | Meaning |
 |---|---|
-| `timeout` | this call's timeout in seconds, sent as `Request.timeout_ms`; wins over `default_timeout`; with none, the hub applies the type's own timeout or its default |
+| `timeout` | this call's timeout in seconds, sent as `Request.timeout_ms`; wins over `Settings.request_timeout`; with none, the hub applies the type's own timeout or its default |
 | `routing_key` | commands of one type with the same key go to the same instance of the owning service, typically the aggregate id; queries, streams and gathers ignore it |
 | `priority` | the request's priority (an integer), higher first while the target's queue at the hub is not empty; wins over `priorities` |
 | `headers` | adds headers, which the handler sees in `MessageInfo.headers`; the names the library sets itself (`authorization`, `traceparent`, `tracestate`, `correlationId`, `correlation-id`, `snodra-schema-version`, `snodra-response-schema-version`, in any letter case) raise `ReservedHeader` |
-| `retry` | this call's retry policy (`RetryPolicy(...)` or `False` for no retry); wins over `default_retry` |
+| `retry` | this call's retry policy (`RetryPolicy(...)` or `False` for no retry); wins over `Settings.retry` |
 | `initial_credit` | the credit window of a `stream` or `subscribe` (default 64) |
-| `max_results` | ends a `gather` after `n` successful parts, a `stream` after `n` items, a `subscribe` after `n` updates |
+| `max_results` | ends a `scatter_gather` after `n` successful parts, a `stream` after `n` items, a `subscribe` after `n` updates |
 
 A request sent while a handler runs carries that request's correlation id, its caller's token (see `forward_jwt`) and
 its trace context. Outside a handler it carries a new correlation id.
@@ -141,10 +141,10 @@ its full timeout again, and no new hub is tried once that deadline has passed.
 
 Every request the library sends carries two headers, **always explicit** (also for version 1), taken from the message
 class: `snodra-schema-version` (the `version` of the request type) and `snodra-response-schema-version` (the version of
-the response the call expects: the `result` of `send`, `query` and `gather`, the item of `stream`, the initial type of
+the response the call expects: the `result` of `app.commands.send`, `app.queries.send` and `scatter_gather`, the item of `stream`, the initial type of
 `subscribe`; 1 for a response that is a list, `None` or a plain dataclass, and the version of `R` for `R | None`). They
 are on the request in every mode (unary, scatter-gather, stream, subscription) and on the in-process path, where the
-handler's `MessageInfo.headers` holds them. A `send` that names no `result` expects what this instance's handler of the
+handler's `MessageInfo.headers` holds them. A command `send` that names no `result` expects what this instance's handler of the
 command answers, else version 1. The hub routes a request only to an instance that serves exactly that contract
 ([Message contracts](/docs/library-authors/contracts/)), and the response version is the one the handler's return
 annotation declares, so a caller and a handler that name the same reply type always agree.
@@ -162,7 +162,7 @@ correlation id, and acts for the caller the hub path would carry
 timeout, priority and retry do not apply, no request metric is recorded (the handler's span still is), and its errors
 are those a hub would have relayed.
 Setting `always_route_through_hub=True` (`SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB=true`) sends every request through a
-hub, so a routing key keeps its instance affinity across the instances of the service. `gather`, `stream` and
+hub, so a routing key keeps its instance affinity across the instances of the service. `scatter_gather`, `stream` and
 `subscribe` always go through a hub. `Settings(hub_enabled=False)` (`SNODRA_SERVER_ENABLED=false`) turns the hub off
 entirely: see [A service without a hub](#a-service-without-a-hub).
 
@@ -172,7 +172,7 @@ entirely: see [A service without a hub](#a-service-without-a-hub).
 address is needed (`hubs=()` is accepted). Every command and point query of a type it handles itself is answered
 in-process, a shared query type included (there is no hub to spread it over every owner), and a saga's command to one
 of its own types is answered the same way. A type without a local handler fails as no handler (`HubError` with
-`NO_HANDLER`), and a `gather`, a `stream` or a `subscribe` fails promptly with `NeverSent`: those always need a hub.
+`NO_HANDLER`), and a `scatter_gather`, a `stream` or a `subscribe` fails promptly with `NeverSent`: those always need a hub.
 `await app.ready()` fails at once with `RuntimeError`, since nothing can acknowledge the registration.
 
 `always_route_through_hub=True` together with `hub_enabled=False` is refused when the settings are built
@@ -182,7 +182,7 @@ external sources) runs on its stores as with a hub. `snodra.testing.InMemory` us
 
 ### Retries
 
-Retries are opt-in: `Settings(default_retry=RetryPolicy())` for every call, or `retry=RetryPolicy(...)` per call. The
+Retries are opt-in: `Settings(retry=RetryPolicy())` for every call, or `retry=RetryPolicy(...)` per call. The
 default policy is 3 attempts, 100 ms doubling up to 2 s, each wait jittered by +/-20 %. A command is retried only when
 its handler never ran (`NeverSent`, `NO_HANDLER`, `RESOURCE_EXHAUSTED`); a query is also retried after an unknown outcome
 (`OutcomeUnknown`, `TIMEOUT`, `HANDLER_DISCONNECTED`). Every attempt has a fresh request id and all attempts share one
@@ -192,33 +192,36 @@ time budget.
 
 | Mode | Asking | Serving | Answer |
 |---|---|---|---|
-| point | `query` | `@app.query_handler` | one result from one instance |
-| scatter-gather | `gather` | `@app.query_handler(shared=True)` | the answers of every instance of every owner |
-| streaming | `stream` | `@app.stream_handler` | many items, under the caller's credit |
-| subscription | `subscribe` | `app.subscription_handler` | an initial result, then updates until it is closed |
+| point | `app.queries.send` | `@app.query_handler` | one result from one instance |
+| scatter-gather | `app.queries.scatter_gather`, `scatter_gather_stream` | `@app.query_handler(shared=True)` | the answers of every instance of every owner |
+| streaming | `app.queries.stream` | `@app.streaming_query_handler` | many items, under the caller's credit |
+| subscription | `app.queries.subscribe` | `app.subscription_query_handler` | an initial result, then updates until it is closed |
 
 ```python
 # Serving a stream: an async generator whose yielded items go out under the caller's credit. Its annotation is the
 # type of the items (from collections.abc import AsyncIterator).
-@app.stream_handler
+@app.streaming_query_handler
 async def list_orders(q: ListOrders) -> AsyncIterator[OrderReceipt]:
     for r in [OrderReceipt("o-1", 1250), OrderReceipt("o-2", 80)]:
         yield r
 
 # Reading one: leaving the async with block cancels the stream at the hub.
-async with app.stream(ListOrders(), OrderReceipt) as items:
+async with app.queries.stream(ListOrders(), OrderReceipt) as items:
     async for r in items:
         print(r.order_id, r.total)
 
 # Asking every instance of every owner of a shared query type.
-gathered = await app.gather(GetOrder("o-1"), Order, timeout=2.0)
+gathered = await app.queries.scatter_gather(GetOrder("o-1"), Order, timeout=2.0)
 print(len(gathered.parts), "answers from", gathered.targets, "targets")
 ```
 
-- **Gather.** Partial answers are answers: a gather where some targets failed or timed out still succeeds, and
+- **Scatter-gather.** Partial answers are answers: a gather where some targets failed or timed out still succeeds, and
   `Gathered` says what was missing (`parts`, each with its `service`, `instance`, `value` or `error`; `failed`;
-  `timed_out`; `targets`). `timeout` is the deadline of the whole gather.
-- **Stream.** `async with app.stream(...) as items:` opens the stream, and `async for item in items:` reads each part.
+  `timed_out`; `targets`). `timeout` is the deadline of the whole gather. `scatter_gather_stream` yields each `Part` as
+  it arrives instead: `async with app.queries.scatter_gather_stream(GetOrder("o-1"), Order) as parts:` then
+  `async for part in parts:`; a failure of the whole gather is raised from the loop after the parts before it, the
+  retry policy applies until the first part, and the counts are left out (use `scatter_gather` when they matter).
+- **Stream.** `async with app.queries.stream(...) as items:` opens the stream, and `async for item in items:` reads each part.
   Leaving the block early, an item that does not decode, lost parts and task cancellation cancel the stream at the hub,
   so credit and tasks are released. A stream is retried only until its first item; after that nothing is retried, and a
   lost hub stream raises `OutcomeUnknown`. A handler waiting for credit longer than `stream_credit_timeout` (10 minutes)
@@ -227,7 +230,7 @@ print(len(gathered.parts), "answers from", gathered.targets, "targets")
 
 ```python
 # Serving a subscription: the decorated name is the Updates that pushes to the open subscriptions.
-@app.subscription_handler(update=OrderStatus)
+@app.subscription_query_handler(update=OrderStatus)
 async def watch_order(q: WatchOrder) -> OrderStatus:
     return OrderStatus(status="placed")
 
@@ -235,13 +238,13 @@ async def watch_order(q: WatchOrder) -> OrderStatus:
 watch_order.emit(lambda q: q.order_id == "o-1", OrderStatus(status="shipped"))
 
 # Following one:
-async with app.subscribe(WatchOrder("o-1"), OrderStatus, OrderStatus) as sub:
+async with app.queries.subscribe(WatchOrder("o-1"), OrderStatus, OrderStatus) as sub:
     print("initial:", sub.initial.status)
     async for u in sub:
         print("update:", u.status)
 ```
 
-`app.subscription_handler(...)` is a decorator whose result is the `Updates[Q, U]` bound to the handler's name:
+`app.subscription_query_handler(...)` is a decorator whose result is the `Updates[Q, U]` bound to the handler's name:
 `emit(match, update)` reaches every open subscription whose match function returns `True` and returns how many it
 reached; `complete(match)` and `fail(match, error)` end them. `emit`
 runs on the app's event loop. A subscription takes no permit and no handler slot, bounded by `max_subscriptions`. The
@@ -394,7 +397,7 @@ become underscores, a unit `s` adds `_seconds` and a counter `_total` (`snodra_e
 | `snodra.deadlines.due` | gauge | `name` |
 | `snodra.external.calls` | counter | `handler`, `outcome` (`succeeded`, `replayed`, `failed`, `retryable`, `unknown`) |
 
-The request duration covers a `send` or `query` from the call to its result, retries included; a call its caller cancels,
+The request duration covers a command or point-query `send` from the call to its result, retries included; a call its caller cancels,
 a call its options refuse and a call answered in-process record no metric. Both histograms have the buckets 0.001,
 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30 and 60 seconds.
 
@@ -470,9 +473,9 @@ one warning per missing hook, which is then not called; a missing `counts_outbox
 ## Events
 
 An event is a message type like a command or a query: a class decorated with `@snodra.message_type("...")` (a
-dataclass or Pydantic model), whose payload is serialized as a JSON object. `app.publish` builds it and appends it to
+dataclass or Pydantic model), whose payload is serialized as a JSON object. `app.events.publish` builds it and appends it to
 the service's outbox, for example
-`await app.publish(OrderPlaced(order_id=cmd.order_id, total=cmd.total), key=cmd.order_id)`.
+`await app.events.publish(OrderPlaced(order_id=cmd.order_id, total=cmd.total), key=cmd.order_id)`.
 
 `publish` needs the message store and the event store ([Add-ons](#event-stores-and-message-stores)); without them the
 first call raises `ConfigurationError`, naming the missing add-on. It returns once the entry is appended, not when the
@@ -525,7 +528,7 @@ Every instance runs one relay unless `Settings(outbox_enabled=False)` (`SNODRA_O
 ### Event handlers
 
 `@app.event_handler` registers a handler of the event type annotated on its first parameter;
-`@app.event_handler(processor="...")` puts it in a named processor. As for the other handlers, registration happens
+`@app.event_handler(processing_group="...")` puts it in a named processor. As for the other handlers, registration happens
 before `start` (or `run`) and an error is raised at once or during startup.
 
 A handler runs inside the processor's transaction, together with the event's processed-event marker:
@@ -542,7 +545,7 @@ in mode `collection` it is parked as an `INVALID` letter, in `event-store` it is
 and in `log` it is logged and skipped. A payload that does not decode as the handler's type is not retried either: in
 `collection` it is parked as a `HANDLER_FAILED` letter with `InvalidMessage` as its error type, and in the other modes
 it is published or logged like any other exhausted record. A handler that fails is tried up to
-`SNODRA_CONSUMER_MAX_ATTEMPTS` times (5 by default), the first included, one second apart; after that the record
+`SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` times (5 by default), the first included, one second apart; after that the record
 becomes a dead letter, according to [`dead_letter_mode`](#dead-letters). A subscription that fails is reopened after
 1 s, doubling up to 30 s, and the wait starts over after a delivery or a subscription that lived 30 s.
 
@@ -574,7 +577,7 @@ correlation id, that user id and its trace context.
 | Processor | Registered with | Subscription | Markers |
 |---|---|---|---|
 | `default` | `@app.event_handler` without `processor` | `<prefix>.default` | `processor:default:<eventId>` |
-| `<name>` | `@app.event_handler(processor=name)` | `<prefix>.<name>` | `processor:<name>:<eventId>` |
+| `<name>` | `@app.event_handler(processing_group=name)` | `<prefix>.<name>` | `processor:<name>:<eventId>` |
 
 The prefix is the service name unless `Settings.subscription_prefix` (`SNODRA_EVENTS_SUBSCRIPTION_PREFIX`) sets one; a
 changed prefix is a new subscription, which starts from the earliest position.
@@ -591,7 +594,7 @@ a handler with effects outside the database repeats every one of them. Leave suc
 new subscription to the end of the source before you deploy it with the event store's own tooling (for Kafka, reset
 the consumer group `<prefix>.<name>` to `latest` while it has no member).
 
-`Settings(consumer_enabled=False)` (`SNODRA_CONSUMER_ENABLED=false`) stops the instances reading event subscriptions,
+`Settings(consumer_enabled=False)` (`SNODRA_EVENTS_CONSUMER_ENABLED=false`) stops the instances reading event subscriptions,
 for a tool that only publishes.
 
 ## Processor status
@@ -644,8 +647,8 @@ keeps the assigned segments, and a record handed out before the pause comes agai
 `PROCESSOR_PAUSED`. A resume clears the stored pause and delivers from where it stopped. The state is idempotent, so a
 repeated pause is not an error.
 
-From code, `await app.pause_processor("orders")` and `await app.resume_processor("orders")` do the same with `local` as
-the author: the write goes to the message store first (bounded at 5 s, `TimeoutError`), then applies here, and the
+From code, `await app.processor_control.pause("orders")` and `await app.processor_control.resume("orders")` do the same
+with `local` as the author: the write goes to the message store first (bounded at 5 s, `TimeoutError`), then applies here, and the
 other instances follow within a poll; a reconnect to the hub does not undo it. Pauses from code and from the hub mix
 freely: the last write wins and names its author. Both raise `RuntimeError` before `App.start` and once the shutdown
 began, and `snodra.NotRunHere` (a `ValueError`) for a processor this instance does not run.
@@ -725,7 +728,7 @@ async def clear_orders(reset: snodra.ResetContext) -> None:
         await orders.delete_all()   # the projection is rebuilt from the replay
 
 # Never again in a replay: an effect outside the database.
-@app.event_handler(processor="orders", replay=False)
+@app.event_handler(processing_group="orders", replay=False)
 async def on_order_placed(event: OrderPlaced) -> None:
     await mail.confirm(event)
 ```
@@ -735,7 +738,7 @@ async def on_order_placed(event: OrderPlaced) -> None:
 processor run in registration order. Registration happens before `start` (`RegistrationClosed` after it), and a
 function that is not such an `async def` raises `TypeError`. `ResetContext` is `(processor, operation_id, target,
 ranges)`; `ranges` is never empty when the handlers run. `replay=False` is an argument of
-`@app.event_handler`/`@app.event_handler(...)`, alongside `processor=`.
+`@app.event_handler`/`@app.event_handler(...)`, alongside `processing_group=`.
 
 ## Dead letters
 
@@ -857,7 +860,7 @@ class OrderSaga:
         self.payment_ref = f"pay-{event.order_id}"
         ctx.associate_with("payment_ref", self.payment_ref)
         ctx.send(ChargeCard(order_id=event.order_id), routing_key=event.order_id)
-        ctx.schedule(15 * 60, "charge-timeout")
+        ctx.deadlines.schedule(15 * 60, "charge-timeout")
 
     @snodra.saga_event("payment_ref", end=True)
     async def charged(self, event: ChargeSucceeded, ctx: snodra.SagaContext) -> None:
@@ -901,11 +904,11 @@ and names the saga.
 | `associate_with(key, value)`, `remove_association_with(key, value)` | Add or remove an association. Removing the start association frees the start key. |
 | `end()` | Ends the instance after the handler returns and cancels its scheduled deadlines. |
 | `send(command, routing_key=None, *, reply=None)`, `publish(event, key=None)` | **Record** a command or event in the saga's transaction, sent after the commit, in order. A command is recorded with its two schema versions: the version of its type, and the response version of `reply` (the class its reply is read as, never read by the saga), else of this instance's handler of the command, else 1; the relay sends exactly these, also after a restart. Name `reply=` for a command another service handles whose reply is a versioned message. An event is recorded with its type's version and published with it. `publish` only encodes here: an event the outbox refuses is given up by the relay as `INVALID`, with no notice, and the later entries go on. |
-| `schedule(after, name, payload=None, *, at=None)` | Record a deadline after a number of seconds, a `timedelta` or an instant, or `at=` an instant; returns its id. The payload is JSON with its type name. |
-| `cancel_deadline(id)`, `cancel(id)`, `cancel_deadlines(name)`, `cancel_all(name)` | Cancel a deadline, or every scheduled deadline of that name. |
+| `deadlines.schedule(after, name, payload=None, *, at=None)` | Record a deadline after a number of seconds, a `timedelta` or an instant, or `at=` an instant; returns its id. The payload is JSON with its type name. |
+| `deadlines.cancel(id)`, `deadlines.cancel_all(name)` | Cancel a deadline, or every scheduled deadline of that name. |
 
-A handling records at most 999 messages. Nothing is sent or published while the handler runs. `app.send` and
-`app.publish` raise `ConfigurationError` naming `SagaContext` inside a saga handler; do not keep a sender or bus to use
+A handling records at most 999 messages. Nothing is sent or published while the handler runs. `app.commands.send` and
+`app.events.publish` raise `ConfigurationError` naming `SagaContext` inside a saga handler; do not keep a sender or bus to use
 there either.
 
 **Start keys and matching.** A start key is `"<type>|<key>=<value>"` with `%`, `|` and `=` escaped. It lives with its
@@ -967,7 +970,7 @@ and a cancelled or shut-down retry rolls back and records nothing.
 
 Every instance runs the relay (unless `sagas_enabled` is off). It polls every 500 ms (`saga_relay_poll_interval`): it
 reads the sagas with a pending entry, starts a task per saga (at most 100 per pass, 4 dispatching at once), claims
-a saga's dispatch lease for 30 seconds (`saga_relay_lease`). One saga's entries go strictly in `seq` order under the
+a saga's dispatch lease for 30 seconds (`sagas_relay_lease`). One saga's entries go strictly in `seq` order under the
 lease; a slow send holds only its own saga, not the polling pass. The lease is renewed before each entry (a lease lost
 by then ends the saga's turn, its entry untouched) and every third of the lease while a send runs, so a send longer than
 the lease keeps it and no other instance sends the same entry meanwhile. A failure notice a relay claims is reserved
@@ -990,7 +993,7 @@ for it for the same lease.
 - **At least once.** An entry is marked sent after its reply. A crash in between sends it again with the same
   idempotency key, so every handler of a command a saga sends must be idempotent by `idempotency-key` (or by a key
   derived from the command that is the same on every send).
-- **The send bound.** A send to a local handler is waited for at most 60 seconds (`saga_relay_send_timeout`). Through
+- **The send bound.** A send to a local handler is waited for at most 60 seconds (`sagas_relay_send_timeout`). Through
   the hub the bound is never shorter than the longest the call can take: the wait for a hub (the default timeout, or
   5 s), the largest bound any live hub gives the command type, the 1 s guard, plus 10 s, so a command type whose hub
   bound is above 60 s is not cut at 60 s. A send past its bound is cancelled and abandoned (logged as abandoned), and the
@@ -1003,7 +1006,7 @@ A failed attempt is classified as **transient** or **permanent**:
 | never sent; unknown outcome; hub `NO_HANDLER`; `TIMEOUT`; `HANDLER_DISCONNECTED`; `RESOURCE_EXHAUSTED`; `{"snodra":"retryable"}`; a non-messaging sender failure | local `NO_HANDLER`; `UNAUTHENTICATED`/`PERMISSION_DENIED` (`DENIED`); `INVALID_REQUEST` (`INVALID`); `{"snodra":"unknown-outcome"}` (`UNKNOWN_OUTCOME`); any other `HANDLER_ERROR` or `CANCELLED` (`FAILED`) |
 
 A transient failure waits 1 s, doubling to 5 minutes (±20 %), 10 attempts in all, then becomes `EXHAUSTED`
-(`saga_relay_initial_backoff`, `saga_relay_max_backoff`, `saga_relay_max_attempts`); each failed attempt is logged
+(`sagas_relay_initial_backoff`, `sagas_relay_max_backoff`, `sagas_relay_max_attempts`); each failed attempt is logged
 once at warning with the command, the attempt and the next time. The failure and its pending notice are written before
 the notice is delivered, and the saga's later entries are still sent. A permanent failure is recorded at once, with
 the attempts made before it unchanged.
@@ -1034,9 +1037,9 @@ what did not commit. A permanently failed command does not hold back the saga's 
 
 ### Deadlines
 
-`schedule` and the cancel operations are recorded in the saga's transaction. Every instance runs a scheduler every
-second (`deadline_poll_interval`): it claims the due deadlines one at a time, up to 100 per poll, each with a
-30-second lease (`deadline_lease`), then runs the handler, writes the state, its dispatch
+`ctx.deadlines.schedule` and the cancel operations are recorded in the saga's transaction. Every instance runs a scheduler every
+second (`deadlines_poll_interval`): it claims the due deadlines one at a time, up to 100 per poll, each with a
+30-second lease (`deadlines_lease`), then runs the handler, writes the state, its dispatch
 entries and the deadline changes, and marks the deadline fired, all in one transaction. A deadline no longer scheduled
 is left alone; one whose saga ended, is gone or has no handler of that name is cancelled. A failed firing retries like
 an event and leaves the claim to expire, so the deadline fires again after the lease: **at least once**, never before
@@ -1088,7 +1091,7 @@ async def print_label(event: OrderShipped) -> None:
   a command handler) that derive the same key share one record, and the second never runs its body. Give each handler
   keys of its own, with a prefix (`label:`, `poll:`).
 - **The record lifecycle.** The first call inserts `IN_PROGRESS` with a fresh owner and a 5-minute lease
-  (`external_call_lease`, `SNODRA_EXTERNAL_CALLS_LEASE_MS`);
+  (`external_calls_lease`, `SNODRA_EXTERNAL_CALLS_LEASE_MS`);
   the first insert wins. A concurrent call sees the owner's in-flight record and
   raises `Retryable`. A repeat after `SUCCEEDED` returns the stored reply without running the body (an event handler's
   repeat does nothing). A repeat after `FAILED` raises a plain `HandlerError` with the stored message. `UNKNOWN`
@@ -1132,7 +1135,7 @@ async def print_label(event: OrderShipped) -> None:
 
 ### Idempotent event handlers
 
-`@app.idempotent_event_handler` takes `processor=` and `replay=` as `@app.event_handler` does, and its handler runs
+`@app.idempotent_event_handler` takes `processing_group=` and `replay=` as `@app.event_handler` does, and its handler runs
 like any other event handler of its processor: for the events of the event store, for `accept_external` and for a
 partner's topic.
 
@@ -1326,7 +1329,7 @@ def printer(record: snodra.ExternalRecord) -> snodra.TranslatedEvent | None:
   before. A failed acknowledgement is logged and the reading goes on; a record that comes again is a no-op by its
   markers.
 - **Retries, never a dead letter.** An exception from the translator or a handler retries the record every second, up
-  to `consumer_max_attempts` invocations in all (`SNODRA_CONSUMER_MAX_ATTEMPTS`, 5), each with a fresh record; then
+  to `consumer_max_attempts` invocations in all (`SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS`, 5), each with a fresh record; then
   it is logged at error, without its payload, and skipped. A `snodra.DecodeError` (a record that can never be read)
   skips it at once. The source never stops for a record.
 - **A reader that stops.** A `BaseException` that is not an `Exception` ends the source's reader: it is logged at

@@ -21,14 +21,15 @@ without contracts, which this library declares ([Messages](/docs/messaging/pytho
 
 ## What it gives you
 
-- Typed handlers: `@app.command_handler`, `@app.query_handler`, `@app.stream_handler`, `app.subscription_handler` and
+- Typed handlers: `@app.command_handler`, `@app.query_handler`, `@app.streaming_query_handler`, `app.subscription_query_handler` and
   `@app.event_handler`, with guards (`authenticated()`, `role()`, `caller_matches()`).
-- Sending: `send` and `query`, with per-call timeout, routing key, priority, headers and an opt-in retry policy.
-- Every query mode: point, scatter-gather (`gather`), streaming (`stream`) and subscription (`subscribe`); streams and
+- Sending: `app.commands.send` and `app.queries.send`, with per-call timeout, routing key, priority, headers and an opt-in retry policy.
+- Every query mode: point, scatter-gather (`scatter_gather`, `scatter_gather_stream`), streaming (`stream`) and
+  subscription (`subscribe`), on `app.queries`; streams and
   subscriptions are async context managers and iterables (`async with`, `async for`).
-- Events: `app.publish` appends the event to the service's outbox in the transaction bound to the current context, and
+- Events: `app.events.publish` appends the event to the service's outbox in the transaction bound to the current context, and
   the relay in every instance publishes it to the event store, at least once. `key` gives the event its order key.
-- Event handlers: `@app.event_handler` runs in the `default` processor or in a named one (`processor=`), with the
+- Event handlers: `@app.event_handler` runs in the `default` processor or in a named one (`processing_group=`), with the
   processed-event marker and the handler's writes in one transaction, so a redelivery is skipped.
 - Sagas: `@app.saga` registers a class with `@saga_start`, `@saga_event`, `@saga_deadline` and
   `@saga_command_failed` handlers. Sagas run in the `default` processor after the event handlers (stage 2), with

@@ -81,13 +81,13 @@ class Stock:
 
 def build(settings: snodra.Settings | None = None) -> snodra.App:
     if settings is None:
-        settings = snodra.Settings.from_env(service="orders-service")
+        settings = snodra.Settings.from_env(service_name="orders-service")
     app = snodra.App(settings)
 
     @app.command_handler
     async def place_order(cmd: PlaceOrder) -> OrderReceipt:
         # A request sent while a request is handled carries its correlation id, the caller's token and the trace on.
-        stock = await app.query(CheckStock(items=cmd.items), Stock)
+        stock = await app.queries.send(CheckStock(items=cmd.items), Stock)
         if not stock.available:
             raise snodra.HandlerError("out of stock", details={"orderId": cmd.order_id})
         return OrderReceipt(order_id=cmd.order_id, total=42)
@@ -140,7 +140,7 @@ class OrderPlaced:
 store = SqlStore(SqlConfig.from_env())             # the message store: outbox and processed-event markers
 events = KafkaEventStore(KafkaConfig.from_env())   # the event store: where the relay publishes
 
-settings = snodra.Settings.from_env(service="orders-service")
+settings = snodra.Settings.from_env(service_name="orders-service")
 app = snodra.App(settings, store=store, event_store=events)
 ```
 
@@ -148,19 +148,19 @@ app = snodra.App(settings, store=store, event_store=events)
 # In a command handler: one transaction, the service's rows and the outbox entry.
 async with store.transaction():
     # your own database writes here...
-    await app.publish(OrderPlaced(order_id=cmd.order_id, total=cmd.total), key=cmd.order_id)
+    await app.events.publish(OrderPlaced(order_id=cmd.order_id, total=cmd.total), key=cmd.order_id)
 ```
 
 ```python
 # In the same service, or in any other one: the handler and its marker commit together.
-@app.event_handler(processor="orders")
+@app.event_handler(processing_group="orders")
 async def on_order_placed(event: OrderPlaced) -> None:
     await project_order(event)
 ```
 
 The relay in every instance publishes what the outbox holds, at least once; a redelivered event finds its
 `processor:orders:<eventId>` marker and is skipped. `key` is the order key: events with one key reach a processor in
-publish order. A handler without `processor=` runs in the `default` processor. The pieces are in
+publish order. A handler without `processing_group=` runs in the `default` processor. The pieces are in
 [API](/docs/messaging/python/api/#events), the settings in
 [Configuration](/docs/messaging/python/configuration/#events), and the stores in [Add-ons](/docs/add-ons/).
 
@@ -178,7 +178,7 @@ async def clear_projection(reset: snodra.ResetContext) -> None:
     await reset_projection()   # rebuilt from the replay
 
 # An effect outside the database is never replayed.
-@app.event_handler(processor="orders", replay=False)
+@app.event_handler(processing_group="orders", replay=False)
 async def on_order_placed(event: OrderPlaced) -> None:
     await send_confirmation(event)
 ```
@@ -240,7 +240,7 @@ class OrderSaga:
         self.payment_ref = f"pay-{event.order_id}"
         ctx.associate_with("payment_ref", self.payment_ref)
         ctx.send(ChargeCard(order_id=event.order_id), routing_key=event.order_id)
-        ctx.schedule(15 * 60, "charge-timeout")
+        ctx.deadlines.schedule(15 * 60, "charge-timeout")
 
     @snodra.saga_event("payment_ref", end=True)
     async def charged(self, event: ChargeSucceeded, ctx: snodra.SagaContext) -> None:
@@ -298,7 +298,7 @@ environment.
 [Configuration](/docs/messaging/python/configuration/) lists them all.
 
 A service that publishes or handles events also needs its event store and its message store: Kafka or RabbitMQ
-Streams, and MongoDB or SQL. Their variables (`SNODRA_KAFKA_BOOTSTRAP`, `SNODRA_STORE_MONGO_URI`, `SNODRA_STORE_SQL_URL`, ...) are read by the
+Streams, and MongoDB or SQL. Their variables (`SNODRA_KAFKA_BOOTSTRAP_SERVERS`, `SNODRA_STORE_MONGO_URI`, `SNODRA_STORE_SQL_URL`, ...) are read by the
 add-on's own `from_env()` and are listed in [Configuration](/docs/messaging/python/configuration/#add-ons).
 
 ## Next

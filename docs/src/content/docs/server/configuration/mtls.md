@@ -91,9 +91,9 @@ turns TLS on and cannot be combined with a token or a JWT
 
 ## Python client
 
-`SNODRA_SERVER_TLS_CLIENT_CERT`, `SNODRA_SERVER_TLS_CLIENT_KEY` and `SNODRA_SERVER_TLS_CA`, read by
-`snodra.Settings.from_env()` (or `client_certificate=ClientCertificate(...)` and `tls=TLSConfig(...)`);
-a client certificate turns TLS on and cannot be combined with a token or a JWT
+`SNODRA_SERVER_TLS_CLIENT_CERT_FILE`, `SNODRA_SERVER_TLS_CLIENT_KEY_FILE` and `SNODRA_SERVER_TLS_CA_FILE`, read by
+`snodra.Settings.from_env()` (or `client_certificate=ClientCertificate(...)` and `tls=TLSConfig(...)`); the older names
+are refused, naming their replacement; a client certificate turns TLS on and cannot be combined with a token or a JWT
 ([Python configuration](/docs/messaging/python/configuration/#authenticating-with-a-client-certificate-mtls)).
 
 ## Rotation and expiry

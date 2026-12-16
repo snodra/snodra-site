@@ -87,17 +87,18 @@ Python, through `MongoConfig.from_env` and `MongoConfig`:
 | Setting | Default | Meaning |
 |---|---|---|
 | `SNODRA_STORE_MONGO_URI` | required | The connection string, `mongodb://...` or `mongodb+srv://...`; the database must be a replica set (a single-node one is enough) |
-| `SNODRA_STORE_MONGO_DATABASE` | required | The service's database, which holds the shared collections |
+| `SNODRA_STORE_MONGO_DATABASE` | the URI's | The service's database, which holds the shared collections; optional when the URI names one (set, it wins), required when it names none |
 | `SNODRA_OUTBOX_RETENTION_MS` (`outbox_retention`) | 7d | Sent outbox documents are deleted after this (`sentAt` TTL) |
-| `SNODRA_IDEMPOTENCY_RETENTION_MS` (`processed_retention`) | 30d | Processed-event markers are deleted after this (`processedAt` TTL) |
-| `SNODRA_EXTERNAL_CALLS_RETENTION_MS` (`external_call_retention`) | 30d | External-call records, after their last update |
-| `SNODRA_SAGAS_ENDED_RETENTION_MS` (`saga_ended_retention`) | 30d | Ended sagas |
-| `SNODRA_SAGAS_DISPATCH_RETENTION_MS` (`saga_dispatch_retention`) | 7d | Dispatched saga entries |
-| `SNODRA_DEADLINES_RETENTION_MS` (`deadline_retention`) | 7d | Fired or cancelled deadlines |
-| `SNODRA_SAGAS_FAILED_RETENTION_MS` (`failed_retention`) | 30d | What failed for good |
+| `SNODRA_IDEMPOTENCY_RETENTION_MS` (`idempotency_retention`) | 30d | Processed-event markers are deleted after this (`processedAt` TTL) |
+| `SNODRA_EXTERNAL_CALLS_RETENTION_MS` (`external_calls_retention`) | 30d | External-call records, after their last update |
+| `SNODRA_SAGAS_ENDED_RETENTION_MS` (`sagas_ended_retention`) | 30d | Ended sagas |
+| `SNODRA_SAGAS_DISPATCH_RETENTION_MS` (`sagas_dispatch_retention`) | 7d | Dispatched saga entries |
+| `SNODRA_DEADLINES_RETENTION_MS` (`deadlines_retention`) | 7d | Fired or cancelled deadlines |
+| `SNODRA_SAGAS_FAILED_RETENTION_MS` (`sagas_failed_retention`) | 30d | What failed for good |
 
-`MongoConfig.from_env()` reads the URI, the database and the retentions (each a positive number of milliseconds; a
-value it cannot read raises `ValueError` naming the variable). A printed `MongoConfig` shows of the URI only its
+`MongoConfig.from_env()` reads the URI, the database and the retentions (each positive, also in the unit form, never
+both; a value it cannot read raises `ValueError` naming the variable). A retention above `2147483647s` is refused
+naming its variable. A printed `MongoConfig` shows of the URI only its
 scheme. `StoreLifecycle.init_schema()` creates every index and TTL index idempotently;
 `SNODRA_STORE_INIT_SCHEMA=false` makes `App.start()` check them instead. Give every instance sharing a
 database the same retentions. The package is `snodra-messaging-mongo`; the full Python settings are in

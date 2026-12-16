@@ -49,7 +49,7 @@ class PaymentSaga:
     @saga_start("order_id")
     async def placed(self, event: OrderPlaced, ctx: SagaContext) -> None:
         ctx.send(RequestCharge(event.order_id))
-        ctx.schedule(timedelta(minutes=15), "charge-timeout")
+        ctx.deadlines.schedule(timedelta(minutes=15), "charge-timeout")
 
     @saga_deadline("charge-timeout", end=True)
     async def expired(self, ctx: SagaContext) -> None:
@@ -107,7 +107,7 @@ class NoteFiled:
 def register(app: App) -> None:
     @app.event_handler
     async def file_note(note: Note) -> None:
-        await app.publish(NoteFiled(note.text))
+        await app.events.publish(NoteFiled(note.text))
 
 
 async def test_a_note_is_filed() -> None:
@@ -155,8 +155,8 @@ class Note:
 
 async def main() -> None:
     async with InProcessHub() as hub:
-        service = App(Settings(service="audit", hubs=(hub.address,)))
-        caller = App(Settings(service="api", hubs=(hub.address,)))
+        service = App(Settings(service_name="audit", hub_address=(hub.address,)))
+        caller = App(Settings(service_name="api", hub_address=(hub.address,)))
 
         @service.query_handler
         async def echo(note: Note) -> Note:
@@ -166,7 +166,7 @@ async def main() -> None:
             await service.ready(5)
             await caller.ready(5)
             assert hub.registered() == sorted([caller.instance_id, service.instance_id])
-            reply = await caller.query(Note("hello"), Note)
+            reply = await caller.queries.send(Note("hello"), Note)
             assert reply == Note("hello")
             print(reply.text)
 

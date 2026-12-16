@@ -85,18 +85,22 @@ Python, from the environment and `KafkaConfig`:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `SNODRA_KAFKA_BOOTSTRAP` | `kafka:19092` | The bootstrap servers, `host:port` entries separated by commas |
+| `SNODRA_KAFKA_BOOTSTRAP_SERVERS` / `KafkaConfig.bootstrap_servers` | `broker:19092` | The bootstrap servers, `host:port` entries separated by commas |
+| `SNODRA_KAFKA_SECURITY_PROTOCOL`, `SNODRA_KAFKA_SASL_*`, `SNODRA_KAFKA_TLS_*` / `KafkaConfig.security_protocol`, `sasl_mechanism`, `sasl_username`, `sasl_password`, `sasl_password_file`, `tls_ca_file`, `tls_client_cert_file`, `tls_client_key_file` | none (aiokafka's) | The shared security subset, mapped onto aiokafka's `security_protocol`, `sasl_mechanism`, `sasl_plain_username`, `sasl_plain_password` and one `ssl_context` built from the PEM files, on every client the store makes |
+| `SNODRA_KAFKA_MAX_POLL_RECORDS` / `KafkaConfig.max_poll_records` | 100 | The most records one poll hands a subscription |
+| `SNODRA_KAFKA_STATUS_REFRESH_MS` / `KafkaConfig.status_refresh` | 1.0s | How often a subscription refreshes the end offsets it counts lag from |
+| `SNODRA_KAFKA_ADMIN_TIMEOUT_MS` / `KafkaConfig.admin_timeout` | 10.0s | The most one admin call, commit or offset read waits |
+| `KafkaConfig.client_options` | none | The pass-through: any other aiokafka keyword argument, given to the producer, consumer and admin clients that take it. An option the store sets itself, or one no client takes, is refused |
 | `KafkaConfig.client_id` | `snodra-messaging` | The client identifier sent with broker requests |
 | `KafkaConfig.request_timeout_ms` | 30 000 | The longest one broker request waits |
 | `KafkaConfig.session_timeout_ms` | 10 000 | How long a crashed instance stays a group member |
-| `KafkaConfig.max_poll_records` | 100 | The most records one poll hands a subscription |
-| `KafkaConfig.status_refresh` | 1.0s | How often a subscription refreshes the end offsets it counts lag from |
-| `KafkaConfig.admin_timeout` | 10.0s | The most one admin call, commit or offset read waits |
 
-`KafkaConfig.from_env()` reads `SNODRA_KAFKA_BOOTSTRAP` and leaves the other fields at their defaults; set
-them on the returned `KafkaConfig`. Pass the store to `snodra.App` with `event_store=KafkaEventStore(config)`.
-The package is `snodra-messaging-kafka`; the full Python settings are in
-[Python configuration](/docs/messaging/python/configuration/#kafka-kafkaconfigfrom_env).
+`KafkaConfig.from_env()` reads the shared variables (the durations also in their unit form, never both) and refuses the
+old `SNODRA_KAFKA_BOOTSTRAP`, naming `SNODRA_KAFKA_BOOTSTRAP_SERVERS`; keyword arguments override them. An incomplete
+pair is refused, and a subset setting and the `client_options` key it covers (`security_protocol`, `sasl_mechanism`,
+`sasl_plain_username`, `sasl_plain_password`, `ssl_context`), both set, fail naming both, even when they agree. Pass the
+store to `snodra.App` with `event_store=KafkaEventStore(config)`. The package is `snodra-messaging-kafka`; the full
+Python settings are in [Python configuration](/docs/messaging/python/configuration/#kafka-kafkaconfigfrom_env).
 
 TypeScript, from the environment and `kafkaConfigFromEnv()`:
 
@@ -211,11 +215,11 @@ source made with another one.
 |---|---|---|
 | `ExternalSourceConfig.topic` | required | The partner's topic; create it before the source starts |
 | `ExternalSourceConfig.group_id` | `<service>.external.<name>` | The consumer group the source reads in |
-| `ExternalSourceConfig.bootstrap_servers` | the `kafka=` configuration's (`SNODRA_KAFKA_BOOTSTRAP`, `kafka:19092`) | The partner's cluster, `host:port` entries separated by commas |
+| `ExternalSourceConfig.bootstrap_servers` | the `kafka=` configuration's (`SNODRA_KAFKA_BOOTSTRAP_SERVERS`, `broker:19092`) | The partner's cluster, `host:port` entries separated by commas |
 | `ExternalSourceConfig.auto_offset_reset` | `earliest` | Where a new group starts: `earliest` reads everything the topic holds, `latest` only what is produced after the group joined. A group with a committed offset goes on from it |
 | `ExternalSourceConfig.metadata_max_age_ms` | 30 000 | How often the source's consumer refreshes the cluster's metadata: a topic created after the source started is read within about that long |
 | `ExternalSourceConfig.consumer_options` | none | Extra `aiokafka.AIOKafkaConsumer` options for the partner's cluster (TLS, SASL); the options the source sets itself (`snodra_kafka.FIXED_OPTIONS`: servers, group, offset reset, metadata refresh, auto-commit, timeouts, poll bounds, deserializers, topic matching) and unknown ones are refused, naming the option; the `repr` shows names, never values |
-| `kafka=` | `KafkaConfig.from_env()` | The client settings of the source's consumers (client id, timeouts, `max_poll_records`); `bootstrap_servers` above replaces its servers |
+| `kafka=` | `KafkaConfig.from_env()` | The client settings of the source's consumers (client id, timeouts, `max_poll_records`); `bootstrap_servers` above replaces its servers. Its security subset and `client_options` are the service's own cluster's and are not taken over: the partner's security is `consumer_options` |
 
 The source reads the topic as a processor's subscription reads the events topic: the partition in decimal is the
 segment, the offset in decimal the position, and an offset is committed (the next one to read) only after the record
