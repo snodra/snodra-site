@@ -63,8 +63,11 @@ snodra:
         client-key-file: /etc/snodra/tls/billing-service.key
 ```
 
-The key must be unencrypted **PKCS#8 PEM** (`BEGIN PRIVATE KEY`). Environment names:
-`SNODRA_MESSAGING_HUB_TLS_CLIENT_CERT_FILE`, `SNODRA_MESSAGING_HUB_TLS_CLIENT_KEY_FILE`.
+The key must be unencrypted **PKCS#8 PEM** (`BEGIN PRIVATE KEY`). The shared environment names are
+`SNODRA_SERVER_TLS_CLIENT_CERT_FILE` and `SNODRA_SERVER_TLS_CLIENT_KEY_FILE`. Kotlin also accepts them through its
+Spring properties `snodra.messaging.hub.tls.client-cert-file` and `snodra.messaging.hub.tls.client-key-file`, whose
+relaxed-bound environment forms are `SNODRA_MESSAGING_HUB_TLS_CLIENT_CERT_FILE` and
+`SNODRA_MESSAGING_HUB_TLS_CLIENT_KEY_FILE`.
 
 A client certificate implies TLS. Combining it with a static token or OAuth2 is a startup error: the
 client sends no credentials with a certificate.
