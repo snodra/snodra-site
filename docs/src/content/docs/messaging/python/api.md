@@ -1417,6 +1417,18 @@ The in-memory stores, `snodra.MemoryEventStore()` and `snodra.MemoryStore()`, ar
 local runs; `start` warns once for each. The [add-ons pages](/docs/add-ons/) list the artifacts, settings,
 guarantees and capabilities of each store.
 
+### Public helpers for add-ons
+
+- `snodra.duration_text(seconds)` and `snodra.duration_text_ms(millis)` return the shared duration text every error and
+  log message uses: the largest exact unit with no space (`300ms`, `5s`, `2m`, `90s`, `1h`, `1d`), with zero and
+  anything below 1 ms written `0ms`.
+- `snodra.StoreRetentions(external_calls, sagas_dispatch)` holds the two message-store retentions that guard a lease of
+  the core (seconds). The `snodra.RetentionReporter` protocol is its `retentions()` method: a store that purges by
+  retention implements it, and `App` then refuses a retention not longer than the lease it guards
+  (`SNODRA_EXTERNAL_CALLS_RETENTION_MS` against `SNODRA_EXTERNAL_CALLS_LEASE_MS`,
+  `SNODRA_SAGAS_DISPATCH_RETENTION_MS` against `SNODRA_SAGAS_RELAY_LEASE_MS`), naming both settings and their duration
+  values.
+
 ### Transactions and context binding
 
 A message store implements `async with store.transaction():`. `publish` and the consumer's marker use the transaction
