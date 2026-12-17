@@ -140,7 +140,8 @@ const order = OrderRecord({
   and its bytes on the wire and generated schema (`{"type":"integer"}`) are the same as every other library's.
 - A nullable field is also optional: it may be omitted as well as set to `null`. An optional field may be omitted;
   an optional field given `null` reads as absent and builds as absent (an omitted field), unless its inner type is
-  nullable, in which case `null` stays `null`. Absent optional fields are left out when written.
+  nullable, in which case `null` stays `null`. An optional field without a value is written as `null` (`"opt":null`),
+  never left out; TypeScript has no option that leaves it out.
 - A value built by a definition is linked to it internally, which is how a send finds the request's wire type and
   shape. A hand-built object has no such link and is refused by a send with a `TypeError`.
 
@@ -198,9 +199,10 @@ validates every field against the extended codec rules, so a JavaScript `number`
   collide; two equal objects collide), written in the set's iteration order; a repeat is refused.
 - **Bytes.** A `t.bytes()` field is standard base64 with its padding (`AQIDBA==`), with no white space and no URL-safe
   alphabet; a JSON array of numbers, missing padding or another spelling is refused.
-- **Optional fields.** An optional field that is absent or `null` reads as absent and is omitted when written, never
-  written as `null`, unless its inner type is nullable (`t.optional(t.nullable(…))` keeps `null`). A required field
-  given `null` is refused unless it is nullable. Unknown fields are ignored on read.
+- **Optional fields.** An optional field that is absent or `null` reads as absent; an optional field without a value
+  is written as `null` (`"opt":null`), never left out (`t.optional(t.nullable(…))` keeps an explicit `null` as `null`
+  on read, and writes `null` either way). TypeScript has no codec option that leaves optional fields out. A required
+  field given `null` is refused unless it is nullable. Unknown fields are ignored on read.
 - **The payload.** Malformed UTF-8, malformed JSON, a root that is not an object, and an encoding input that is not a
   plain object are refused. A leading UTF-8 byte order mark is stripped, and a repeated key keeps its last value, as
   `JSON.parse` does.
