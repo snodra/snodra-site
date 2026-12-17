@@ -44,7 +44,9 @@ from a service on the other in front of the hub and the event store. What legiti
 code) is listed on [Differences between the official libraries](/docs/messaging/differences/). The Go and Python libraries are pre-1.0 and
 implement level 4: commands and queries through the hub, events through the outbox and the event stores, named
 processors with their status, control, leased reset and replay and dead letters, and sagas, deadlines and idempotent
-external calls. They have no event browser yet. The TypeScript library is the fifth official library, claiming feature
+external calls. Only the Rust library has an in-process event browser interface; the Go, Python and TypeScript
+libraries do not have one (every official event-store add-on still declares `browse`, so the standalone
+`snodra-event-browser` reads their stores). The TypeScript library is the fifth official library, claiming feature
 level 4 as of 0.4.0: the hub client, commands and queries in every query mode, credentials, several hubs
 and the message contracts of every handled type, plus events through the outbox and the relay, the consumer, the
 event-store and message-store ports with their in-memory implementations, the processors' control and dead letters,

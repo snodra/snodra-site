@@ -36,8 +36,10 @@ no contracts. Every official library declares them: Kotlin from 0.8.0, Rust and 
 TypeScript from 0.1.1. Each also runs cleanly on a catalogue-on hub from Kotlin 0.10.0, Rust 0.12.0, Python 0.12.1,
 Go 0.12.1 and TypeScript 0.1.1 (earlier ones that declare contracts work, but a request for a version nobody serves
 loses the list of live versions in its error); the latest library releases are Kotlin 0.13.2, Rust 0.17.0,
-Python 0.22.1, Go v0.24.0 and TypeScript 0.4.0, the server is 0.8.1, and the event browser is 0.4.0. The
-event browser declares contracts from 0.3.4 and reads Kafka and RabbitMQ Streams from 0.4.0; the conformance runner
+Python 0.22.1, Go v0.24.0 and TypeScript 0.4.0, the server is 0.8.1, and the event browser is 0.5.0. The
+event browser declares contracts from 0.3.4 and reads Kafka and RabbitMQ Streams from 0.4.0; from 0.5.0 it builds on
+`snodra-messaging` 0.17 and reads the shared environment variable names (the hub token, TLS and OAuth2 variables and
+the add-ons' shared variables), refusing the old names at startup, naming their replacements; the conformance runner
 declares contracts from v0.5.0.
 
 To upgrade the hub to 0.7 or later:

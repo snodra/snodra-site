@@ -19,7 +19,7 @@ service (`SNODRA_SERVER_ADDRESS` takes a list).
 ```yaml
 services:
   snodra-event-browser:
-    image: snodra/snodra-event-browser:0.4.0
+    image: snodra/snodra-event-browser:0.5.0
     environment:
       SNODRA_SERVER_ADDRESS: static://snodra-server:7000
       SNODRA_KAFKA_BOOTSTRAP_SERVERS: kafka:19092
@@ -37,6 +37,13 @@ hub's `SNODRA_SERVER_CATALOG=off`.
 
 From 0.4.0 it also reads `rabbitmq-streams` beside `kafka` (the default), chosen by `SNODRA_EVENT_STORE`:
 a source is a Kafka topic or a RabbitMQ Streams super stream.
+
+From 0.5.0 it builds on `snodra-messaging` 0.17 and reads the shared environment variables: the hub connection,
+token (`SNODRA_SERVER_TOKEN`, `SNODRA_SERVER_TOKEN_FILE`), TLS (`SNODRA_SERVER_TLS_ENABLED`,
+`SNODRA_SERVER_TLS_CA_FILE`, `SNODRA_SERVER_TLS_CLIENT_CERT_FILE`, `SNODRA_SERVER_TLS_CLIENT_KEY_FILE`,
+`SNODRA_SERVER_TLS_SERVER_NAME`), OAuth2 (`SNODRA_SERVER_OAUTH2_*`), Kafka (`SNODRA_KAFKA_BOOTSTRAP_SERVERS`,
+default `broker:19092`, and the shared security subset) and the RabbitMQ Streams add-on's variables. The old
+variable names are refused at startup, naming their replacements ([Configuration](/docs/library-authors/configuration/)).
 
 ## What it shows
 
