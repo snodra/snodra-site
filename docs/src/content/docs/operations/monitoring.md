@@ -59,10 +59,12 @@ notes and the values it uses: Kotlin ([modules](/docs/messaging/kotlin/modules/#
 [Go API](/docs/messaging/go/api/#telemetry), [Python API](/docs/messaging/python/api/#telemetry) and
 [TypeScript API](/docs/messaging/typescript/api/#telemetry).
 
-The TypeScript add-on's series follow one rule worth knowing: `snodra.outbox.published` and the two outbox gauges exist
-from the relay's first count (both send outcomes at 0 then), and no series exists before it, so a service that never
-counted its outbox never reads as an empty one. Its `snodra.events.consumed` and `snodra.event.handler.duration` appear
-with the first consumed record.
+The TypeScript add-on's series follow two rules worth knowing: `snodra.outbox.published` and the two outbox gauges
+exist from the relay's first count (both send outcomes at 0 then), and no series exists before it, so a service that
+never counted its outbox never reads as an empty one; and `snodra.sagas.active` (one series per registered saga type)
+and `snodra.saga.dispatch.pending` exist at 0 from the start, before the first sample. Its `snodra.events.consumed`
+and `snodra.event.handler.duration` appear with the first consumed record, and its `snodra.external.calls` handler
+label is the handler function's name (`<anonymous>` when it has none).
 
 ## The four signals to alert on
 

@@ -138,7 +138,9 @@ const order = OrderRecord({
   than rounded. A field declared with `t.int64()` takes a `bigint` over the full signed 64-bit range
   (`-9223372036854775808n` to `9223372036854775807n`): every digit is kept exactly, a plain number is refused for it,
   and its bytes on the wire and generated schema (`{"type":"integer"}`) are the same as every other library's.
-- A nullable field is also optional: it may be omitted as well as set to `null`. An optional field may be omitted.
+- A nullable field is also optional: it may be omitted as well as set to `null`. An optional field may be omitted;
+  an optional field given `null` reads as absent and builds as absent (an omitted field), unless its inner type is
+  nullable, in which case `null` stays `null`. Absent optional fields are left out when written.
 - A value built by a definition is linked to it internally, which is how a send finds the request's wire type and
   shape. A hand-built object has no such link and is refused by a send with a `TypeError`.
 
@@ -154,7 +156,9 @@ PlaceOrder.schemaOverride;  // false when the document is generated
 ```
 
 A definition given a `responseSchema` carries it the same way, as `responseSchema`, `responseSchemaBytes` and
-`responseSchemaOverride`.
+`responseSchemaOverride`; it describes the whole response of a handler whose reply is not a message type of its own —
+a reply without content, a reply that carries no definition, or a subscription's initial-and-update pair titled
+`<request type>.Response`.
 
 The generated document follows the published rules: the `{"$schema":…,"title":…}` envelope merged with the body,
 `required` sorted by code point and omitted when empty, a nullable field also optional, a nested object without
@@ -164,29 +168,42 @@ shape without an override is refused.
 
 A checked-in `schema` (a string, a `Uint8Array` or a file `URL`) replaces generation and is kept byte for byte; the
 hub's local limits are checked without reformatting it: UTF-8 without a byte order mark, at most 64 KiB, a JSON
-object, at most 100 levels, and no repeated key in an object. `responseSchema` describes the whole response of a
-handler whose reply is not a message type of its own: a reply without content, a reply that carries no definition, or
-a subscription's initial-and-update pair. A reply type that carries its own checked-in schema cannot also have one.
+object, at most 100 levels, and no repeated key in an object. `responseSchema` takes the same forms and is kept byte
+for byte too. A reply type that carries its own checked-in schema, or a subscription whose initial or update type
+does, cannot also give a `responseSchema`: `InvalidContractError` names the conflict.
 
 ## Payload codec
 
-A payload on the wire is a plain UTF-8 JSON object. The library reads and writes it through an internal codec, so a
-JavaScript `number` never rounds an integer on the way:
+A payload on the wire is a plain UTF-8 JSON object. The library reads and writes it through an internal codec and
+validates every field against the extended codec rules, so a JavaScript `number` never rounds an integer on the way:
 
-- An integer field is read from its exact JSON number token, not from the rounded `number` that `JSON.parse` gives.
-  Any form whose value is an integer in the range `-(2^53 - 1)` to `2^53 - 1` is accepted, `1.20e1` and
-  `90071992547409910e-1` included; a value with a fractional part, a string, any other non-number and a value outside
-  that range are refused (`INVALID_REQUEST`), never rounded (`SPEC-GAPS.md`, SG-1 and SG-2).
-- Only a value that already is a safe integer is written for an integer field; anything else is refused.
-- An `int64` field is read from its exact token as a `bigint` (integer-valued forms included) and written as its exact
-  decimal digits; a plain number is never accepted for it, and a value outside the signed 64-bit range is refused.
-- A declared integer field that is absent, or `null`, is left to the shape: refused unless it is optional or
-  nullable.
-- The codec checks the top-level fields; the message layer validates every integer of the shape, nested ones included,
-  before it hands the top-level integer names to the codec.
-- Every other field is left to the JSON encoder and decoder.
-- Malformed UTF-8, malformed JSON, a root that is not an object, and an encoding input that is not a plain object are
-  refused. A leading UTF-8 byte order mark is stripped, and a repeated key keeps its last value, as `JSON.parse` does.
+- **Integers.** A field declared with `t.integer()` is read from its exact JSON number token, not from the rounded
+  `number` that `JSON.parse` gives. Any number token whose value is an integer in the range `-(2^53 - 1)` to
+  `2^53 - 1` is accepted, `1.20e1` and `90071992547409910e-1` included; a fractional value (`1.5`, `1.5e0`), a
+  string, boolean, other non-number or a value outside that range is refused (`INVALID_REQUEST`), never rounded. Only
+  a value that already is a safe integer is written (`100`, never `1e2` or `100.0`); `-0` reads and writes as `0`.
+- **64-bit integers.** A field declared with `t.int64()` is read from its exact token as a `bigint` (integer-valued
+  forms included) and written as its exact decimal digits. The program's value must be a `bigint` in the signed 64-bit
+  range; a plain number is refused, as is a token outside the range.
+- **Numbers.** A `t.number()` field is a finite JSON number on read and write; a value that is not finite is refused
+  when building and when encoding, and the bare tokens `NaN`/`Infinity` or the strings `"NaN"`, `"Infinity"` and
+  `"-Infinity"` are refused on read.
+- **Timestamps.** A `t.timestamp()` field is read as an RFC 3339 string with `Z` or a numeric offset (`+02:00`),
+  0 to 9 fraction digits after a dot, and a real calendar and clock value; a date-time without a zone or offset, a
+  comma fraction, more than 9 fraction digits, a numeric epoch or an invalid date is refused. Finer fraction digits
+  than milliseconds are truncated, never rounded. It is written as UTC with `Z`: no fraction when the second is whole,
+  else three fraction digits (`2026-10-28T14:03:22Z`, `2026-10-28T14:03:22.120Z`).
+- **Enums.** A `t.enum([...])` value is one of the declared strings exactly, case included; a number is refused.
+- **Sets.** A `t.set(item)` is a JSON array, unique after each item is converted to its native value (`1` and `1.0`
+  collide; two equal objects collide), written in the set's iteration order; a repeat is refused.
+- **Bytes.** A `t.bytes()` field is standard base64 with its padding (`AQIDBA==`), with no white space and no URL-safe
+  alphabet; a JSON array of numbers, missing padding or another spelling is refused.
+- **Optional fields.** An optional field that is absent or `null` reads as absent and is omitted when written, never
+  written as `null`, unless its inner type is nullable (`t.optional(t.nullable(…))` keeps `null`). A required field
+  given `null` is refused unless it is nullable. Unknown fields are ignored on read.
+- **The payload.** Malformed UTF-8, malformed JSON, a root that is not an object, and an encoding input that is not a
+  plain object are refused. A leading UTF-8 byte order mark is stripped, and a repeated key keeps its last value, as
+  `JSON.parse` does.
 
 ## Contracts and versions
 
@@ -217,8 +234,9 @@ contracts.events; // one contract per event type the app consumes
 
 The entries are sorted by type. A streaming query's response is its item type; a subscription's response is the pair
 document titled `<request type>.Response`, with the initial and update types nested under `$defs`, at the initial
-type's version. A checked-in schema on a subscription's initial or update type is refused, because the pair document
-is what the contract carries and neither type can override it (`SPEC-GAPS.md`, SG-11).
+type's version. A checked-in schema on the reply type, or on a subscription's initial or update type, is refused; the
+whole pair document is overridden on the request definition with `responseSchema`, kept byte for byte, and sets
+`schemaOverride`.
 
 Every request carries `snodra-schema-version` (the request type's version) and `snodra-response-schema-version` (the
 reply type's version), always explicit also for version 1. A handler sees both in `ctx.headers`, and a request
@@ -391,7 +409,7 @@ call before `start()` throws `RegistrationClosedError`.
 ### A service without a hub
 
 A type this instance does not serve fails `NO_HANDLER`; `gather`, `stream` and `subscribe` fail `NEVER_SENT`, because
-no hub can take them. `ready()` refuses to wait (`RegistrationClosedError`): nothing can acknowledge a registration.
+no hub can take them. `ready()` waits to its timeout and resolves `false`: nothing can acknowledge a registration.
 
 ### Retries
 
@@ -409,15 +427,20 @@ Only a failure where the handler never ran is retried for a command: the request
 stream broken after the request was written (`OUTCOME_UNKNOWN`). Anything else — a handler's own error, an auth
 refusal, an invalid request — is the answer, never retried.
 
-Every attempt is a new request with a fresh id, and all attempts share one budget, sent as the remaining
-`Request.timeout_ms` (never 0). The budget is the caller's timeout, else the library's configured default, else the
-hub's per-type override or its default request timeout, else 5 s. The wait before attempt *n* is
-`initialBackoffMs × multiplier^(n-2)`, jittered by ±20 %, at the cap downward only (80–100 %), and a retry starts
-only with at least `max(initialBackoffMs, 250 ms)` of the budget left after its wait; otherwise the last error is the
-answer. A gather, a stream and a subscription are bound to the hub they were written to and are never replayed, so
-the policy applies to `send` and `query` (`SPEC-GAPS.md`, SG-18); the Go, Python and Rust libraries also retry a
-gather, and a stream or subscription before its first part. The outcome the call reports is the one of its last
-attempt, with every attempt in its duration.
+Every attempt is a new request with a fresh id, and all attempts share one budget. The budget is the caller's
+timeout, else the library's configured default, else the hub's per-type override or its default request timeout,
+else 5 s. The wait before attempt *n* is `initialBackoffMs × multiplier^(n-2)`, jittered by ±20 %, at the cap
+downward only (80–100 %), and a retry starts only with at least `max(initialBackoffMs, 250 ms)` of the budget left
+after its wait; otherwise the last error is the answer. Unary calls and subscriptions send the remaining budget as
+`Request.timeout_ms` (never 0); a streaming query sends the caller's chosen idle timeout whole on every attempt,
+since that timeout is an idle bound rather than a deadline, while the budget bounds only the wait for a hub and the
+retries.
+
+The policy covers every call: commands, point queries, scatter-gather (retried whole, as a new gather with a fresh
+id, keeping no parts of the failed attempt), `scatterGatherStream` and `queries.stream` until the first part reaches
+the caller, and `queries.subscribe` until its initial result arrives. After a gather stream has emitted a part, or a
+stream or subscription has delivered its first part or initial result, nothing is retried and a failure ends it. The
+outcome the call reports is the one of its last attempt, with every attempt in its duration.
 
 ## The four query modes
 
@@ -486,11 +509,13 @@ for await (const line of lines) {
 
 `app.queries.stream` sends `RequestMode.STREAMING` on the first `next()`, numbers the parts from 1, and yields the decoded
 items under the credit it grants: `initialCredit` (64 when absent) before the first `Flow`, then half the window
-after that many parts were consumed. A `break`, `return()`, an abort or a lost reader sends the hub a `Cancel`. The
-local guard waits the hub's bound plus 1 s between parts, and twice the hub's bound plus that margin for the first,
-then answers `TIMEOUT` and cancels. A gap in the parts' numbers is `LOST_PARTS` and cancels the stream; a clean
-`ReplyEnd` that counts more parts than arrived is `LOST_PARTS` too, but it writes no `Cancel`, because the hub already
-ended the stream. A `ReplyEnd` with an error answers its code; a lost hub stream is `OUTCOME_UNKNOWN`.
+after that many parts were consumed. The retry policy applies until the first part arrives; each attempt sends the
+chosen idle timeout whole. A `break`, `return()`, an abort or a lost reader sends the hub a `Cancel`; a `return()`
+before the first part also aborts the pending opening attempt. The local guard waits the hub's bound plus 1 s
+between parts, and twice the hub's bound plus that margin for the first, then answers `TIMEOUT` and cancels. A gap
+in the parts' numbers is `InvalidRequestError` (`INVALID_REQUEST`); a clean `ReplyEnd` that counts more parts than
+arrived is `INVALID_REQUEST` too, but writes no `Cancel`, because the hub already ended the stream. A `ReplyEnd` with
+an error answers its code; a lost hub stream is `OUTCOME_UNKNOWN`.
 
 ### Subscription
 
@@ -505,8 +530,10 @@ for await (const update of subscription) {
 `app.queries.subscribe` sends `RequestMode.SUBSCRIPTION` and waits for the initial result (`ReplyPart.seq` 1) before it
 returns `{ initial, ... }`; the updates follow as an async iterator. A quiet subscription has no idle timeout. The
 initial part takes one credit, and the library refills half the window as the caller consumes, the initial part
-included. Breaking out, `sub.cancel()`, `return()` or an abort cancels the subscription at the hub. A gap in the parts
-is `LOST_PARTS`; a lost hub stream is `OUTCOME_UNKNOWN`.
+included. Breaking out, `sub.cancel()`, `return()` or an abort cancels the subscription at the hub. The retry policy
+applies until the initial result arrives, each attempt sending the remaining budget. A gap in the parts is
+`INVALID_REQUEST`, and an end before the initial result is `INVALID_REQUEST` too; a lost hub stream is
+`OUTCOME_UNKNOWN`.
 
 ### Serving a stream or a subscription
 
@@ -605,7 +632,7 @@ registration order. Registration is closed once `start()` is called: a later reg
 An event handler's contract is declared too: `app.contracts().events` holds one `EventContract` per event type the app
 consumes, sorted by type, and the `Register` carries the same entries in `Register.event_contracts`. One event type
 carries one contract whatever processors consume it: a handler whose version differs from another handler's of the same
-type is refused, naming both (`SPEC-GAPS.md`, SG-21).
+type is refused, naming both.
 
 ### Publishing
 
@@ -634,7 +661,7 @@ relay when an append commits (`MemoryStore` and the SQL and MongoDB add-ons do) 
 `SNODRA_OUTBOX_POLL_INTERVAL_MS`; the MongoDB wake is in-process, so an append another instance committed waits for
 the poll. One send may take at most 45 s; an entry the store rejects (`EventStoreRejectedError`, or
 `EventStoreInvalidError`) is given up at once, and any other failure is one attempt, retried at the next claim up to
-`SNODRA_OUTBOX_MAX_ATTEMPTS` (`SPEC-GAPS.md`, SG-19 and SG-20). The lease must be longer than one send, or `new App`
+`SNODRA_OUTBOX_MAX_ATTEMPTS`. The lease must be longer than one send, or `new App`
 refuses the settings.
 
 The relay publishes at least once: it publishes, then marks the entry sent, so a crash between the two leaves the entry
@@ -656,12 +683,12 @@ name when absent) unless `SNODRA_EVENTS_CONSUMER_ENABLED` is false. For every re
   coexist. An absent header reads as version 1.
 - **A failing handler is retried.** `SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` attempts in all (5), one fixed second apart, then
   the record is parked as a dead letter, or logged and counted `failed` in the `log` mode
-  ([Dead letters](#dead-letters); `SPEC-GAPS.md`, SG-23).
+  ([Dead letters](#dead-letters)).
 - **A record that cannot be read is not retried.** No `type` header, a malformed `snodra-schema-version` or a payload
   that is not a JSON object goes to the dead-letter sink as an `INVALID` letter (no attempts; it never blocks its
   key), and a JSON object whose value the handler's message cannot hold (a shape mismatch, an integer above
   `2^53 - 1`) as a `HANDLER_FAILED` letter with one attempt; either is acknowledged once the sink took it, and no retry
-  can change it (`SPEC-GAPS.md`, SG-1). In the `log` mode such a record is logged, counted `failed` and acknowledged.
+  can change it. In the `log` mode such a record is logged, counted `failed` and acknowledged.
   The decode attempt is timed once, so the handler-duration histogram sees it.
 - **A failing subscription is joined again.** A subscription whose read fails is closed and joined again on 1 s
   doubling to 30 s, starting over after a record or 30 s of life.
@@ -707,9 +734,14 @@ The instance answers the hub's `ControlRequest`s off the read loop, one per proc
 `ControlReply` on its arrival stream, and the leased reset follows prepare, execute and finish, with
 `CONTROL_REFUSAL_LOCKED`, `CONTROL_REFUSAL_NOT_PREPARED`, `CONTROL_REFUSAL_SUBSCRIBERS_ACTIVE` and
 `CONTROL_REFUSAL_UNSUPPORTED` (no `replay`) refusing as
-[Processor control](/docs/server/processor-control/) specifies. The processor status and the three processor
-instruments report each started processor's state, its assigned segments' lag and its sampled letters
-([Telemetry](#telemetry)).
+[Processor control](/docs/server/processor-control/) specifies. A reset prepare — and a renewal of the held
+operation — waits at most 8 s from its arrival, queue wait included, for the subscription to stop: a handler still
+running at the bound is left behind, the prepare answers `CONTROL_REFUSAL_FAILED` with
+`the subscription did not stop within 8s: ...` and keeps the lock, and it never answers ok while a handler may still
+read or acknowledge records. A control poll stopping a processor for another instance's lock uses the same 8 s
+bound, and a reader left behind is not joined by a new consumer until it has ended. The processor status and the
+three processor instruments report each started processor's state, its assigned segments' lag and its sampled
+letters ([Telemetry](#telemetry)).
 
 ## Sagas
 
@@ -746,9 +778,9 @@ It delivers permanent command failures as local `snodra.SagaCommandFailed` notic
 interested ordinary handlers — `app.eventHandler(SagaCommandFailed, handler)` in any processor — and the originating
 live saga's `.commandFailed(...)`. A notice is never published to the event store; when nobody takes it, or its
 delivery runs out of attempts, the relay logs and counts it. A notice retries independently of the failed command.
-Notice attempts use the first half of their reservation (15 ms at the 30 ms minimum lease), and a transaction checks
-that deadline again before it returns for commit; if an attempt times out while the reservation is still valid, it
-counts toward the retry limit. A delivery a stall carries past the reservation's end is left pending without counting an attempt, for a later poll
+Notice attempts use the first half of their reservation (the configured `sagasRelayLease`, which must be longer than
+the 10 ms heartbeat floor), and a transaction checks that deadline again before it returns for commit; an attempt
+that times out while the reservation is still valid counts toward the retry limit. A delivery a stall carries past the reservation's end is left pending without counting an attempt, for a later poll
 or another relay, so two deliveries may overlap. Committed markers deduplicate effects on redelivery; the store cannot
 fence a bookkeeping write already issued.
 
@@ -869,7 +901,7 @@ A partner that publishes to a stream of its own is read through a partner source
 `app.externalSource(name, provider, translate)`. `name` is the source's stable logical name: it prefixes the
 dedupe ids and names the default consumer group. A blank name, surrounding spaces, the reserved names `processor`,
 `saga`, `ingress` and `failed`, a name whose first `:`-separated part is one of them (`failed:x`, stricter than the
-other libraries; `SPEC-GAPS.md` SG-41), a name registered twice, and a provider whose own `name` differs are refused
+other libraries), a name registered twice, and a provider whose own `name` differs are refused
 with `ConfigurationError`. `acceptExternal` refuses such a source the same way, with `InvalidRequestError`.
 
 ```ts
@@ -932,8 +964,8 @@ seven standard headers and `snodra-schema-version`, and `segmentOrder` is the or
 `MemoryEventStore` runs the whole contract in one process: one log per source in a fixed number of segments (four by
 default, `new MemoryEventStore({ segments })`), a key placed on one segment so its events keep their order, positions
 as the decimal indexes of a segment, one subscription per name shared by every `subscribe` of that name in the process
-(competing instances), and both `lag` and `replay`. It is not durable — it warns once at construction — and is for
-tests and local runs.
+(competing instances), and the `browse`, `lag` and `replay` capabilities. It is not durable — it warns once at
+construction — and is for tests and local runs.
 
 ### The message store
 
@@ -951,7 +983,8 @@ claimed under a lease with the relay woken after every committed append. One mar
 processors' control state, the payload check, and `new MemoryStore({ clock })` for a clock of your own. It is not
 durable, and unlike `MemoryEventStore` it does not warn.
 
-`MemoryStore` also implements `external` and `sagas` and passes all 28 message-store conformance checks.
+`MemoryStore` also implements `external` and `sagas` and passes all 30 message-store conformance checks (nine
+level-2, nine level-3 and twelve level-4).
 External-call writes, relay operations such as claiming a lease, and scheduler claims commit independently of the
 caller’s transaction. Saga state, dispatch recording and `markDispatched`, deadline scheduling and completion,
 failure records, and saga markers can join it.
@@ -976,9 +1009,9 @@ clients. Their settings, guarantees and tested platforms are on the [add-ons pag
 `runEventStoreConformance(kit)` with `EVENT_STORE_CHECKS` (the nine event-store ids) and
 `runStoreConformance(open)` with `MESSAGE_STORE_CHECKS` (the nine message-store ids). Each also takes `{ level: 3 }`,
 which adds the event store's level-3 capability checks (`EVENT_STORE_L3_CHECKS`, the six possible ids of which a run
-picks the ones its declarations call for) and the message store's eight processor-control ones
-(`MESSAGE_STORE_L3_CHECKS`, seventeen ids in all); the message store's kit also takes `{ level: 4 }`, which adds the
-eleven external-call and saga checks (`MESSAGE_STORE_L4_CHECKS`, 28 ids in all). Each runs its checks in order and stops at the first failure,
+picks the ones its declarations call for) and the message store's nine level-3 ones (`MESSAGE_STORE_L3_CHECKS`, 18
+ids in all); the message store's kit also takes `{ level: 4 }`, which adds the twelve external-call and saga checks
+(`MESSAGE_STORE_L4_CHECKS`, 30 ids in all). Each runs its checks in order and stops at the first failure,
 naming the check and the store. A kit imports Node's standard library and the core only, so an add-on depends on the
 core and never the reverse. [Testing](/docs/messaging/typescript/testing/#proving-an-add-on) shows the two calls.
 
@@ -993,17 +1026,16 @@ Every error the library raises has a stable `code`; match the code, not the mess
 | `HandlerDisconnectedError` | `HANDLER_DISCONNECTED` | the instance handling it went away |
 | `RemoteHandlerError` | `HANDLER_ERROR` | a handler failed; `details` is its JSON when it gave any |
 | `UnauthenticatedError` | `UNAUTHENTICATED` | a verified caller was required and the request carried none |
-| `InvalidRequestError` | `INVALID_REQUEST` | a value or payload does not match its shape; `path` names the field |
+| `InvalidRequestError` | `INVALID_REQUEST` | a value or payload does not match its shape (`path` names the field), or a stream or subscription lost parts, or a subscription ended before its initial result |
 | `ReservedHeaderError` | `INVALID_REQUEST` | a caller set a header the library sets itself |
 | `PermissionDeniedError` | `PERMISSION_DENIED` | a guard refused the caller |
 | `HandlerBusyError` | `RESOURCE_EXHAUSTED` | the target instance cannot take the request now |
 | `CancelledError` | `CANCELLED` | the hub ended the request, or the caller aborted after the write |
-| `LostPartsError` | `LOST_PARTS` | a gap in a stream's or subscription's parts, or a short end |
-| `NeverSentError` | `NEVER_SENT` | the request was not written, so sending it again is safe |
+| `NeverSentError` | `NEVER_SENT` | the request was not written — including a call once shutdown began, with `'<type>' not sent: the app is shutting down` — so sending it again is safe |
 | `OutcomeUnknownError` | `OUTCOME_UNKNOWN` | it was written, but no answer came |
 | `Rejected` | `REJECTED` | a hub refused the `Register` |
 | `ContractRejected` | `CONTRACT_REJECTED` | the hub refused it because a contract is live with another schema |
-| `RegistrationClosedError` | `REGISTRATION_CLOSED` | a handler registered after `start()`, or a call made when the app cannot take it |
+| `RegistrationClosedError` | `REGISTRATION_CLOSED` | a handler registered after `start()`, a call before `start()`, or `start()` after `shutdown()` |
 | `InvalidContractError` | `INVALID_CONTRACT` | a contract cannot be declared |
 | `ConfigurationError` | `CONFIGURATION` | a bad setting, or a call option out of range |
 | `HandlerError` | `HANDLER_ERROR`, `UNAUTHENTICATED`, `PERMISSION_DENIED` or `INVALID_REQUEST` | a handler throws it, to answer that code |
@@ -1033,11 +1065,14 @@ handled carries the same header on when `forwardJwt` (`SNODRA_SECURITY_FORWARD_J
 the token in `ctx.headers.authorization`.
 
 With `jwksUrl` and `issuer` (`SNODRA_JWKS_URL`, `SNODRA_ISSUER`) every forwarded token is verified against the
-issuer's signing keys — RS256, the `iss` claim and the expiry, key selection by `kid`, a 60 s clock skew, a cached
-JWKS refetched for an unknown `kid` at most once a minute — and `ctx.caller` carries the token's `sub`, its
-roles (from `SNODRA_SECURITY_ROLES_CLAIM`, `roles` by default, a dotted path or `scope`) and its claims only after
-the signature held. A token that fails is `UNAUTHENTICATED` before the handler is looked up, also for an unserved
-type and also when the keys cannot be fetched.
+issuer's signing keys — RS256, the `iss` claim, the expiry and an optional not-before (60 s clock skew), key
+selection by `kid` — and `ctx.caller` carries the token's `sub`, its roles (from
+`SNODRA_SECURITY_ROLES_CLAIM`, `roles` by default, a dotted path or `scope`) and its claims only after the signature
+held. The keys are cached after the first load; an unknown `kid` refetches at most once per 30 s since the last
+fetch (a token arriving sooner is checked against the cached keys and fails). One fetch is bounded at 5 s and follows
+no redirect, and a failed first load is retried after 500 ms, doubling to 5 s. A token that fails is
+`UNAUTHENTICATED` before the handler is looked up, also for an unserved type and also when the keys cannot be
+fetched.
 
 Without a JWKS no token is an identity: `ctx.caller` stays `undefined`, while a header that is not `Bearer <token>`
 or a token that is not a signed JWS is still answered `UNAUTHENTICATED`. A guard in such a service fails `start()`.
@@ -1063,7 +1098,7 @@ Build the app with `new App(settingsFromEnv())`, register its handlers, then:
 
 ```ts
 await app.start();   // opens the streams and registers; returns at once
-await app.ready();   // resolves once a hub acknowledged the registration
+await app.ready();   // true once every kept hub acknowledged, false at the timeout
 // ...
 await app.shutdown();    // the empty Register and its ack, the handler drain, the half-close
 ```
@@ -1076,12 +1111,16 @@ then stops.
 acknowledgement (at most 1 s), then every served subscription ends with a `ReplyEnd` and the handlers in flight finish
 with their replies still going out (at most 5 s), then whatever is still running is aborted through its `signal`, then
 the heartbeat stops and the stream half-closes (at most 2 s more), and only then do calls still waiting for an answer
-fail with `OUTCOME_UNKNOWN`. A handler that finishes during `shutdown()` still gets its reply.
+fail with `OUTCOME_UNKNOWN`. A handler that finishes during `shutdown()` still gets its reply. A call made once
+shutdown began — or still waiting for a hub when it begins — fails `NeverSentError` with
+`'<type>' not sent: the app is shutting down` when made outside a handler still draining, so sending it again under a
+new app is safe.
 
-`ready(timeoutMs?)` resolves once a hub acknowledged the registration. It rejects at once on a refusal, as
-`Rejected` or `ContractRejected`, while the connection keeps retrying it; it rejects with `NeverSentError` after
-`timeoutMs` without an acknowledgement; and it refuses with `RegistrationClosedError` before `start()`, after
-`shutdown()`, and when the app has no hub. Call it after `start()`.
+`ready(timeoutMs?)` resolves `true` once every kept (active) hub acknowledged the registration, and `false` after
+`timeoutMs` (5 s by default) without that: before `start()`, after `shutdown()`, in a hubless app, or when a hub has
+not acknowledged yet. A parked duplicate and a draining address are not kept, so they do not hold it back. It rejects
+at once on a registration refusal, as `Rejected` or `ContractRejected`, while the connection keeps retrying it, and
+throws `ConfigurationError` for a timeout outside 1 to 2147483647 ms.
 
 Three reads describe the connection:
 
@@ -1092,8 +1131,8 @@ app.subscriptionsServed;   // the subscriptions this instance serves now
 ```
 
 `hubIds()` is in target order without repeats, an empty acknowledged id reading as the configured `host:port`; a hub
-still connecting, refused or parked is not listed. `rejection()` keeps the latest refusal even after a later
-acceptance, and `ready()` reports it while it waits.
+still connecting, refused, parked or rolling over to a renewed certificate is not listed. `rejection()` keeps the
+latest refusal even after a later acceptance, and `ready()` reports it while it waits.
 
 Each stream follows the protocol's [connection rules](/docs/library-authors/protocol/): the `Register` followed at
 once by the first `Heartbeat`, at most 10 s for the `RegisterAck`, a heartbeat on the acknowledged cadence, and a
@@ -1118,29 +1157,39 @@ id another target keeps is closed and parked, out of the routing, the permit spl
 again as soon as no kept target owns that id: the owner's address leaves a `dns:///` answer, or the owner acknowledges
 another id (even when that makes the owner a parked duplicate itself). A parked address that itself leaves the DNS
 answer is dropped instead. An address that leaves a `dns:///` answer leaves the routing at once, gets the empty
-`Register` and is closed after its acknowledgement; calls already written to it fail `OUTCOME_UNKNOWN` rather than
-being awaited (`SPEC-GAPS.md`, SG-15).
+`Register`, and its stream is closed once nothing of the instance is in flight on it — a request waiting for its
+answer, a gather, an outbound stream or subscription, a served stream or subscription, or a handler running — or
+after one DNS refresh interval (30 s), whichever comes first. Work already written to it finishes or fails on its own
+deadline, never because of the drain.
 
 Routing follows the protocol's "Several hubs": an unkeyed request goes round-robin over the acknowledged hubs, a
 reconnecting hub skipped, and a request with a `routingKey` goes to the live hub with the highest
 `fmix64(fnv1a64(utf8(hub_id) ++ 0x00 ++ utf8(key)))`, compared as an unsigned 64-bit number, equal scores to the
 smaller hub id as bytes. The function is part of the protocol and the same in every official library, so a key keeps
 one hub whichever instance, in whatever language, sends the request; the shared test vectors are pinned in the
-library's `packages/snodra-messaging/tests/hubs.test.mjs`.
+library's `packages/snodra-messaging/tests/hubs.test.mjs`. The round-robin counter is shared by every call and every
+hop: among the untried live hubs in target order, an unkeyed pick takes `untried[turn % length]` and advances the
+counter at each pick. A hub being rolled over to a renewed certificate is skipped while another steady live hub
+exists.
 
-Flow control is split: N counts the hubs that are live or still on their first connect attempt, and every stream
-offers `ceil(maxConcurrentHandlers / N)`. When N shrinks every live stream is topped up to the new share with one
-`Permits{count, grant}`; nothing is ever revoked, and the local bound stays `maxConcurrentHandlers`. Every live stream
-gets an `InstanceStatus` with the acknowledged hub ids and the handlers in flight every `statusInterval`, and at
-once whenever the set of live hubs changes.
+Flow control is split: N counts the hubs that are live or still on their first connect attempt, not a hub being
+rolled over; every stream offers `ceil(maxConcurrentHandlers / N)`. When N shrinks — and when a hub being rolled
+over leaves the routing, before its old stream has drained — every other live stream is topped up to the new share
+with one `Permits{count, grant}`; nothing is ever revoked, and the local bound stays `maxConcurrentHandlers`. The
+rolled hub's new stream counts itself again and offers `ceil(maxConcurrentHandlers / N)` like any new stream. Every
+live stream gets an `InstanceStatus` with the acknowledged hub ids and the handlers in flight every `statusInterval`,
+and at once whenever the set of live hubs changes.
 
-A unary request that was never written — the write threw because the stream had closed — moves to the next hub with
-the same id and its full timeout, at most 8 moves. A hub that answers `NO_HANDLER` was never delivered, so the other
-live hubs get the request in turn, each at most once, and when every live hub declined the last `NO_HANDLER` is the
-answer. The candidates are the hubs that were live when the call started; a hub that joins later is not added
-(`SPEC-GAPS.md`, SG-16). A request already written — a unary call, a gather, a stream or a subscription — stays on its
-hub: a lost stream fails it as `OUTCOME_UNKNOWN` (`LOST_PARTS` for a gap), and no new hop starts after the call's
-deadline (its timeout, else 5 s). A single-hub address keeps the one-stream routing: no split, no top-up and no move.
+Every hop reads the live hubs again, so a hub that joins, reconnects or leaves during a call is considered, and a hub
+is tried at most once in a walk. A unary request that was never written — the write threw because the stream had
+closed — moves to the next untried live hub with the same id and its full timeout, at most 8 such moves. A hub that
+answers `NO_HANDLER` was never delivered, so the request continues on the untried live hubs with the same id; when
+every live hub declined and none is left untried, the last `NO_HANDLER` is the answer, unless the set of live hubs
+changed meanwhile, in which case the walk starts over on the new hubs while the deadline allows. A call still waiting
+for a live hub when its deadline passes fails `NeverSentError`. A request already written — a unary call, a gather, a
+stream or a subscription — stays on its hub: a lost stream fails it as `OUTCOME_UNKNOWN` (`INVALID_REQUEST` for a
+lost part), and no new hop starts after the call's deadline (its timeout, else 5 s). A single-hub address keeps the
+one-stream routing: no split, no top-up and no move.
 
 ## Telemetry
 
@@ -1178,6 +1227,8 @@ set only a valid W3C `traceparent` and its `tracestate`, and the library takes b
 Level 4 adds optional hooks — `sagaStarted`, `sagaEnded`, `sagaEvent`, `sagaCommandFailure`, `deadlineFired` and
 `externalCall` — the `countsSagas` flag, and the saga fields of the gauges' read (`sagasSampled`, `sagasActive`,
 `sagaDispatchPending`, `deadlinesDue`); an implementation written before 0.4.0 may leave the hooks out.
+`externalCall(handler, outcome)` reports the handler's name — its function name trimmed, or `<anonymous>` when it has
+none — never the message type.
 
 `NoTelemetry` implements every method as a no-op; subclass it to override only the methods a service needs. The
 OpenTelemetry implementation is the separate package `snodra-messaging-observability`:
@@ -1231,11 +1282,11 @@ series, while a segment this instance stopped holding reports 0 once, then its s
 (0 outside the `collection` mode).
 Custom telemetry can opt in to saga counts with `countsSagas: true` before startup. With enabled saga registrations
 the core samples `sagasActive` and `sagaDispatchPending` at startup and then 15 seconds after each sample settles;
-every registered saga type is there from the first successful sample, even at zero. `deadlinesDue` reuses the
-scheduler's counts, refreshed each poll, and a name once counted stays at zero when nothing is overdue.
-`sagasSampled` indicates whether a live-and-pending sample has succeeded. Collecting the gauges does not query the
-store. Shutdown waits for a sample in progress, then drops the snapshots, so a stopped app reports
-`sagasSampled: false` and no saga or deadline counts.
+every registered saga type is there at zero from the start, and `sagaDispatchPending` is 0 before the first sample, so
+a failed first sample keeps the zeros. `deadlinesDue` reuses the scheduler's counts, refreshed each poll, and a name
+once counted stays at zero when nothing is overdue. `sagasSampled` is true while the app keeps saga gauges.
+Collecting the gauges does not query the store. Shutdown waits for a sample in progress, then drops the snapshots,
+so a stopped app reports `sagasSampled: false` and no saga or deadline counts.
 
 Since 0.4.0 the OpenTelemetry add-on exports the level-4 instruments, with the same names and attributes as the other
 libraries:
@@ -1246,48 +1297,45 @@ libraries:
 | `snodra.saga.events` | counter | `type`, `outcome` (`handled`, `no_match`, `conflict`, `parked`) |
 | `snodra.saga.command.failures` | counter | `type`, `reason` (`NO_HANDLER`, `DENIED`, `INVALID`, `FAILED`, `UNKNOWN_OUTCOME`, `EXHAUSTED`) |
 | `snodra.deadlines.fired` | counter | `name` |
-| `snodra.external.calls` | counter | `handler` (the handled message type), `outcome` (`succeeded`, `replayed`, `failed`, `retryable`, `unknown`) |
+| `snodra.external.calls` | counter | `handler` (the handler function's name, `<anonymous>` when none), `outcome` (`succeeded`, `replayed`, `failed`, `retryable`, `unknown`) |
 | `snodra.sagas.active` | gauge | `type` |
 | `snodra.saga.dispatch.pending` | gauge | none |
 | `snodra.deadlines.due` | gauge | `name` |
 
-The add-on sets `countsSagas`, so `snodra.sagas.active` and `snodra.saga.dispatch.pending` appear after the app's
-first successful saga sample, never before, and `snodra.deadlines.due` per name from the scheduler's first count. The
-six saga counters exist from their first count: `conflict` once per lost attempt, `parked` once per parked event,
+The add-on sets `countsSagas`, so `snodra.sagas.active` (one series per registered saga type) and
+`snodra.saga.dispatch.pending` exist at zero from the start, before the first sample, and `snodra.deadlines.due` per
+name from the scheduler's first count. The six saga counters exist from their first count: `conflict` once per lost attempt, `parked` once per parked event,
 nothing for a duplicate; `snodra.saga.command.failures` also counts an event a saga handler published that the outbox
 refused (`INVALID`, under the event's type). A saga hook that fails inside the meter is dropped, never thrown into
 the app, and the package starts no timer of its own.
 After shutdown the add-on observes no outbox or saga series; a cumulative metric reader may keep exporting the last
-observed value, so a dashboard should rely on the service's liveness, not on the gauge alone.
-The Kotlin and Python libraries name the `handler` of `snodra.external.calls` after the handler function, not the
-message type, so a dashboard that filters on it sees different values per language.
-
-The interface's method names, the outcome and result values and the instrument names are not in the library-author
-specification yet (`SPEC-GAPS.md`, SG-17).
+observed value, so a dashboard should rely on the service's liveness, not on the gauge alone. The `handler` attribute
+of `snodra.external.calls` is the handler function's name, never the message type.
 
 ## Limits
 
 - **Level 4 is claimed as of 0.4.0 through its kits and tests, not the runner.** The in-memory, SQL and MongoDB
-  message stores pass the 28 level-4 kit checks, the level-4 cross-language `stores` interop profile passes with Go,
-  Python and TypeScript (39 scenarios), and the ten level-4 rules the runner does not check yet rest on the library's
-  own tests. Since 0.4.0 a MongoDB transaction's body runs once: a transient error surfaces as
-  `MessageStoreConflictError` ([MongoDB message store](/docs/add-ons/mongodb-message-store/)).
+  message stores pass all 30 message-store kit checks (nine level-2, nine level-3 and twelve level-4); the level-4
+  cross-language `stores` interop profile passes with Go, Python and TypeScript (39 scenarios); and the ten level-4
+  rules the runner does not check yet rest on the library's own tests. Since 0.4.0 a MongoDB transaction's body runs
+  once: a transient error surfaces as `MessageStoreConflictError`, and an unknown commit is an ordinary failure, never
+  committed again ([MongoDB message store](/docs/add-ons/mongodb-message-store/)).
 - **Level 3 is claimed (since 0.3.1).** The add-ons' level-3 kit runs and the level-3
   cross-language `stores` interop profile prove it; the level-3 rules the runner does not check yet rest on the
   library's own tests.
 - **Level 2 is claimed through its kits and tests, not the runner.** The conformance runner checks level 1 only; the
   four level-2 rules it does not check yet (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`) rest on the
   library's own tests, and the two kit checks are proved by the add-ons.
-- **The add-ons declare no `browse`.** The library has no event browser; the RabbitMQ Streams add-on declares no
-  `replay` either, because its client cannot read what a reset needs (`SPEC-GAPS.md`, SG-32).
+- **No event browser interface.** The library ships none; its event-store add-ons declare `browse` because another
+  program can read their records. The RabbitMQ Streams add-on declares no `replay`: its client cannot obtain a
+  chunk's timestamp or a stream's first record, which a reset needs. On that add-on a delivery's time is the event's
+  `timestamp` header, not the chunk's, and the consumer's connection may be a replica.
 - **No public in-process hub helper.** The library's own tests use fixtures that are not exported
   ([Testing](/docs/messaging/typescript/testing/)).
-- **Retries cover unary calls only.** A gather, a stream and a subscription are bound to the hub they were written to
-  (`SPEC-GAPS.md`, SG-18); widening the policy is left to the next parity phase.
-- **The failover candidates are fixed when a call starts.** A hub that joins later is not added (`SPEC-GAPS.md`,
-  SG-16).
-- **A subscription's pair document cannot be overridden.** A checked-in schema on its initial or update type is
-  refused (`SPEC-GAPS.md`, SG-11).
+- **Retries cover a call up to its first part or initial result.** A gather is retried whole, a gather stream, stream
+  or subscription until its first part or initial result; after that a failure ends it.
+- **A subscription's response can only be overridden as a whole pair.** A checked-in schema on its initial or update
+  type is refused; the pair document is given on the request definition with `responseSchema`.
 - **Plain integers stay in the JavaScript safe range.** A field declared with `t.integer()` refuses a value beyond
   `±(2^53 - 1)` rather than rounding it; a field declared 64-bit with `t.int64()` holds the full signed 64-bit range as
   a `bigint` with the same bytes on the wire.
@@ -1297,8 +1345,6 @@ specification yet (`SPEC-GAPS.md`, SG-17).
 - **`app.queries.stream` returns `AsyncIterableIterator`, and `app.queries.subscribe` a `Subscription` that extends it**, so
   `await using` on either is refused by the compiler even though the objects implement `Symbol.asyncDispose`; use
   `break`, `return()`, `sub.cancel()` or an abort.
-- **A drained `dns:///` address is closed before its in-flight work ends** ([Several hubs](#several-hubs);
-  `SPEC-GAPS.md`, SG-15).
 - **No `SNODRA_*` variable configures the shutdown.** `shutdown()` uses the protocol's own bounds.
 - **Six packages are published, all at `0.4.0`.** `snodra-messaging`, `snodra-messaging-observability` and the four
   add-ons (`snodra-messaging-kafka`, `snodra-messaging-rabbitmq`, `snodra-messaging-sql`, `snodra-messaging-mongo`)

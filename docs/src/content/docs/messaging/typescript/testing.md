@@ -223,14 +223,14 @@ await runEventStoreConformance({
   markers: new MemoryStore().processed,
 }, { level: 3 });
 
-// The nine message-store checks, then the eight level-3 ones; `open()` returns the store once.
+// The nine message-store checks, then the nine level-3 ones; `open()` returns the store once.
 await runStoreConformance(() => new MemoryStore(), { level: 3 });
 ```
 
 `EVENT_STORE_CHECKS` and `MESSAGE_STORE_CHECKS` are the level-2 lists (`checks.txt` and `store-checks.txt` in the
 source hold the same ids, and a test compares them), and `EVENT_STORE_L3_CHECKS` (six possible ids) and
-`MESSAGE_STORE_L3_CHECKS` (eight) the level-3 ones (`checks-l3.txt`, `store-checks-l3.txt`); `MESSAGE_STORE_L4_CHECKS`
-(eleven) are the level-4 ones (`store-checks-l4.txt`). A kit runs the checks in order and stops at the first failure,
+`MESSAGE_STORE_L3_CHECKS` (nine) the level-3 ones (`checks-l3.txt`, `store-checks-l3.txt`); `MESSAGE_STORE_L4_CHECKS`
+(twelve) are the level-4 ones (`store-checks-l4.txt`). A kit runs the checks in order and stops at the first failure,
 naming the check and the store, with the check's own failure as the cause. The event-store kit accepts levels 2
 and 3, the message-store kit levels 2 to 4. The ids are the specification's; the two level-2 columns are independent lists, not pairs:
 
@@ -246,16 +246,19 @@ and 3, the message-store kit levels 2 to 4. The ids are the specification's; the
 | `redelivered_after_commit_is_skipped` | `expired_lease_is_reclaimed` |
 | `paused_subscription_receives_nothing_and_resumes_in_place` | `purge_removes_only_sent_before` |
 
-At level 3, Kafka and RabbitMQ Streams each pass nine base checks plus four capability checks: lag,
-native dead letters, no browser, and either replay (Kafka) or refusal of replay (RabbitMQ Streams).
-The kit omits the four positive browser checks. PostgreSQL, MySQL and MongoDB each pass the nine base
-checks plus eight for marker ranges, dead letters and processor control.
+At level 3, Kafka and RabbitMQ Streams each pass nine base checks plus three capability checks: lag,
+native dead letters, and either replay (Kafka) or refusal of replay (RabbitMQ Streams). Both add-ons
+declare `browse`, so the kit skips the positive browser checks and `no_browser_without_capability`;
+`MemoryEventStore` declares `replay`, `browse` and `lag` and passes nine checks plus two. PostgreSQL,
+MySQL and MongoDB each pass the nine base checks plus nine for marker ranges, dead letters and
+processor control.
 
 Since 0.4.0, the message-store kit also accepts `runStoreConformance(() => new MemoryStore(), { level: 4 })`.
-That adds the eleven `MESSAGE_STORE_L4_CHECKS` for sagas, deadlines and idempotent external calls. `MemoryStore`
-(`packages/snodra-messaging/tests/store-kit.test.mjs`), the SQL add-on on PostgreSQL 17.7 and MySQL 8.4.7
-(`packages/snodra-messaging-sql/tests/sql-kit.test.mjs`) and the MongoDB add-on on MongoDB 8.0.15
-(`packages/snodra-messaging-mongo/tests/mongo-kit.test.mjs`) pass all 28 checks; they are part of the level-4 claim.
+That adds the twelve `MESSAGE_STORE_L4_CHECKS` for sagas, deadlines and idempotent external calls, after the nine
+level-2 and nine level-3 checks: 30 in all. `MemoryStore` (`packages/snodra-messaging/tests/store-kit.test.mjs`), the
+SQL add-on on PostgreSQL 17.7 and MySQL 8.4.7 (`packages/snodra-messaging-sql/tests/sql-kit.test.mjs`) and the MongoDB
+add-on on MongoDB 8.0.15 (`packages/snodra-messaging-mongo/tests/mongo-kit.test.mjs`) pass all 30 checks; they are part
+of the level-4 claim.
 
 The ten level-4 rules the runner does not check yet rest on the library's own tests, under
 `packages/snodra-messaging/tests/`:
@@ -273,9 +276,9 @@ The ten level-4 rules the runner does not check yet rest on the library's own te
 | `L4-SOURCES` | `external-source.test.mjs`, and the Kafka add-on's `packages/snodra-messaging-kafka/tests/external-source.test.mjs` | local dispatch under `<name>:<dedupeKey>` or `<name>:<segment>:<position>`, handlers then sagas, an ignored record, retries then a skip with no dead letter; never republished (every event-store publish and outbox append during source deliveries is recorded, and there are none, and the outbox stays empty); `<name>:<partition>:<offset>` on Kafka |
 | `L4-SAGA-FIXTURE` | `saga-fixture.test.mjs` | events, a current time, a command failure, deadlines fired by moving time, and the expectations on instances, associations, dispatches, deadlines and the end |
 
-Where the library departs from the specification or the other libraries at level 4 is recorded in its `SPEC-GAPS.md`:
-SG-17 for the telemetry names, SG-39 to SG-42 for the saga leases, the external calls, the source names and the
-MongoDB commit; SG-24, the retention settings, is settled.
+The remaining limits on RabbitMQ Streams — a delivery's time is the event's `timestamp` header rather than the
+chunk's, its consumer's connection may be a replica, and the add-on declares no `replay` — are in
+[API limits](/docs/messaging/typescript/api/#limits).
 
 The conformance runner proves level 1: the CI `conformance` job runs it on every push (runner v0.6.0 against
 `snodra/snodra-server:0.8.1`) and fails on any failed or skipped check ([below](#the-conformance-service-as-the-reference)).

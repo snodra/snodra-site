@@ -196,7 +196,7 @@ and message-store ports with their in-memory implementations, the two conformanc
 run and the library's own tests for the four level-2 rules the runner does not check yet. Level 3 (since 0.3.1) adds the processors' control (pause, resume, reset with replay) and the dead letters in their
 three modes, proved by the add-ons' level-3 kit runs and the level-3 cross-language interop profile. Level 4 (since
 0.4.0) adds sagas, deadlines, idempotent external calls, webhook ingress and partner sources, proved by the
-message-store kit's 28 checks on `MemoryStore`, PostgreSQL, MySQL and MongoDB, the level-4 cross-language interop
+message-store kit's 30 checks on `MemoryStore`, PostgreSQL, MySQL and MongoDB, the level-4 cross-language interop
 profile (39 scenarios) and the library's own tests.
 
 Next: [the TypeScript overview](/docs/messaging/typescript/) and [quick start](/docs/messaging/typescript/quickstart/),

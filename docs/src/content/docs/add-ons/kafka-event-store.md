@@ -130,7 +130,7 @@ passed to `kafka(config)` wins over the default. The store connects on its first
 topic. The package is a native module: the client ships prebuilt binaries for Node 24 and Node 26 (Linux glibc and musl,
 macOS and Windows), so install it with scripts enabled. Its tests run against Apache Kafka 4.4.0, pin the group, the
 committed offset, a crash before the acknowledgement and the headers, and run the event-store kit at level 3 (the nine
-checks and the four its declarations pick, thirteen in all). The full TypeScript settings are in
+base checks and the three capability checks its declarations pick, twelve in all). The full TypeScript settings are in
 [TypeScript configuration](/docs/messaging/typescript/configuration/) and the add-on's own README.
 
 ## Guarantees
@@ -153,9 +153,9 @@ checks and the four its declarations pick, thirteen in all). The full TypeScript
 - **Native dead letters.** Mode `event-store` produces to `<source>.dlt`. The store declares the
   capability, and the Go (from 0.7.0), Python (from 0.8.0) and TypeScript (from 0.3.0) libraries use it in the
   `event-store` mode.
-- **Replay, lag and browse.** The Kotlin, Rust, Go and Python stores declare all four capabilities (the Go and Python
-  libraries have no event browser, but another program can read the topics). The TypeScript add-on declares `replay`,
-  `lag` and `native-dead-letter` and no `browse`, because its library has no event browser.
+- **Replay, lag and browse.** Every official store declares all four capabilities (the Kotlin, Go, Python and TypeScript
+  libraries ship no event browser interface, but another program can read the topics). The TypeScript add-on declares
+  `replay`, `browse`, `lag` and `native-dead-letter`.
 - **Group protocol.** The Go, Python and TypeScript add-ons join the classic group protocol with the `range` assignor, and
   a group's committed offset is the next one to read, so the members of every official library meet
   in one group.
@@ -297,13 +297,13 @@ kafkaExternalSource('partner', 'orders-service', {
 | `replay` | yes | yes | yes | yes | yes: the subscription's `EventStoreAdmin` |
 | `lag` | yes | yes | yes | yes | yes |
 | `native-dead-letter` | yes | yes | yes | yes | yes: the destination, used in the `event-store` mode |
-| `browse` | yes | yes | yes: an event browser (another program) can read it | yes: an event browser (another program) can read it | no: the TypeScript library has no event browser |
+| `browse` | yes | yes | yes: an event browser (another program) can read it | yes: an event browser (another program) can read it | yes: an event browser (another program) can read it |
 
-The TypeScript add-on declares `replay`, `lag` and the native dead-letter destination, and nothing it cannot honour.
-`admin(spec)` is the subscription's `EventStoreAdmin`: `members()` lists the group, `plan(target)` the ranges to
-apply, and `apply(ranges)` commits them through a short-lived member of the group and reads the offsets back — the
-client's admin has no way to set a committed offset, so that join-and-commit is the only wire path. It declares no
-`browse`: the library has no event browser.
+The TypeScript add-on declares `replay`, `browse`, `lag` and the native dead-letter destination, and nothing it
+cannot honour. `admin(spec)` is the subscription's `EventStoreAdmin`: `members()` lists the group, `plan(target)` the
+ranges to apply, and `apply(ranges)` commits them through a short-lived member of the group and reads the offsets
+back — the client's admin has no way to set a committed offset, so that join-and-commit is the only wire path. It
+declares `browse` because another program can read the topic, though the library ships no event browser interface.
 
 ## Read next
 

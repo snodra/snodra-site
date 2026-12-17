@@ -1759,7 +1759,9 @@ builds an `App` with `hubEnabled: false` and its command and query handlers answ
 table, decoding, guards and error mapping a forwarded request goes through, or gives it the in-memory stores to
 publish and consume an event ([TypeScript testing](/docs/messaging/typescript/testing/)). Its saga fixture,
 `sagaFixture` from `snodra-messaging/testing`, drives one saga of the
-[TypeScript saga runtime](/docs/messaging/typescript/api/#sagas) in memory.
+[TypeScript saga runtime](/docs/messaging/typescript/api/#sagas) in memory. The same subpath exports the
+event-store and message-store kits, which its add-ons run at level 3 (twelve checks on each event store) and level 4
+(30 checks on each message store).
 
 > `hub()` uses the image `snodra-server:dev` locally (override with
 > `SNODRA_SERVER_IMAGE`), not the registry name. The end-to-end test is skipped when the image is

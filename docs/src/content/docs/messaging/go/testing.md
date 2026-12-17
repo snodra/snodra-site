@@ -321,7 +321,7 @@ func TestReplayRanges(t *testing.T) {
 }
 ```
 
-The event-store kit always runs its processor checks and the message-store kit all 28; an entry point for the event
+The event-store kit always runs its processor checks and the message-store kit all 30; an entry point for the event
 checks alone is a follow-up.
 
 `snodratest` has no Docker and no store client. The add-on's own test provides the store and the infrastructure; the

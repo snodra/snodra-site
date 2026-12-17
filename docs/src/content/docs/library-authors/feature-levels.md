@@ -23,10 +23,10 @@ store add-ons and the two kits. Its level 1 is proved by the conformance runner;
 nine event-store ids on Kafka and RabbitMQ Streams and the nine message-store ids on PostgreSQL, MySQL and MongoDB —
 and by the cross-language `stores` interop run, while the four level-2 rules the runner does not check yet
 (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`) are proved by its own tests. TypeScript claims level 4 as of 0.4.0 (level 2 since 0.2.1, level 3 since 0.3.1), with proof from its
-[tests, add-on kits and interop runs](/docs/messaging/typescript/testing/). `L3-EVENT-STORE-KIT` passes 13 checks per broker (9+4); `L3-STORE-KIT` passes 17 per database (9+8).
+[tests, add-on kits and interop runs](/docs/messaging/typescript/testing/). `L3-EVENT-STORE-KIT` passes 12 checks per broker (9+3); `L3-STORE-KIT` passes 18 per database (9+9).
 `control.test.mjs`, `consumer.test.mjs` and `app.test.mjs` cover the seven level-3 rules beyond the runner:
 `L3-PROCESSORS`, `L3-STATUS`, `L3-CONTROL`, `L3-PAUSE`, `L3-RESET`, `L3-REPLAY` and `L3-DEAD-LETTERS`.
-`L4-STORE-KIT` passes 28 checks (9+8+11) on the in-memory message store, PostgreSQL 17.7, MySQL 8.4.7 and MongoDB 8.0.15. The strict
+`L4-STORE-KIT` passes 30 checks (9+9+12) on the in-memory message store, PostgreSQL 17.7, MySQL 8.4.7 and MongoDB 8.0.15. The strict
 Go, Python and TypeScript stores run passes 21 scenarios at level 3 and 39 at level 4, where the TypeScript probe takes
 every cross-language saga role; CI runs the level-4 profile on every push. The library's own tests cover the ten
 level-4 rules beyond the runner: `L4-SAGA-DISPATCH` and `L4-COMMAND-FAILED` (`saga-dispatch.test.mjs`),
@@ -76,8 +76,8 @@ check that proves them. The **Proved by** column says what runs a check today:
   the kit skips the four positive `browse` checks, as the Kotlin kit does). Go's `snodratest.CheckIDs()` and `StoreCheckIDs()` list them; Python's
   `EVENT_STORE_CHECKS`/`EVENT_STORE_L3_CHECKS` and `MESSAGE_STORE_CHECKS`/`MESSAGE_STORE_L3_CHECKS`/
   `MESSAGE_STORE_L4_CHECKS` hold them. The TypeScript event-store kit selects level-2 and level-3 checks by capability
-  as in Go and Python. Its message-store kit runs all 28 checks through level 4 (the eleven level-4 ones are in
-  `MESSAGE_STORE_L4_CHECKS`), and the in-memory message store, PostgreSQL, MySQL and MongoDB pass all 28.
+  as in Go and Python. Its message-store kit runs all 30 checks through level 4 (the twelve level-4 ones are in
+  `MESSAGE_STORE_L4_CHECKS`), and the in-memory message store, PostgreSQL, MySQL and MongoDB pass all 30.
 - **library's own tests**: no language-neutral check runs it yet; each official library's test suite asserts it.
 
 ## Level 1: Core

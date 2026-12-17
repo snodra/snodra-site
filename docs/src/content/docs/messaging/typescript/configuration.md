@@ -30,7 +30,7 @@ startup, naming the replacement, alone or beside its new name; none is read as a
 
 A variable that is unset, or blank after trimming, changes nothing. Booleans accept `true`/`false`, `on`/`off`,
 `yes`/`no` and `1`/`0`, in any letter case; anything else is a `ConfigurationError` naming the variable and its value.
-An integer is digits only, within its range; a number is finite decimal digits (`2` or `2.0`) and at least its minimum. A duration is either
+An integer is a base-10 integer within its range (an optional leading minus sign for a field whose minimum is negative); a number is a finite decimal number (`2`, `2.0`, `1e3`) and at least its minimum, never a hexadecimal, binary or octal literal, `Infinity` or `NaN`. A duration is either
 `<NAME>_MS=<integer>` (a whole number of milliseconds) or its unit form `<NAME>` with an integer and `ms`, `s`, `m`,
 `h` or `d` (a bare integer is milliseconds); both forms set fails naming both, even when they agree, and ISO 8601 is
 refused on the shared names. A map is one `key=value,key=value` string with keys keeping their case. A value that does
@@ -64,10 +64,10 @@ naming both variables, even when the values agree (`SNODRA_OUTBOX_LEASE_MS=12000
 | `SNODRA_SERVER_RECONNECT_BACKOFF_MIN_MS` | `reconnectBackoffMin` | `500` | the first wait between two attempts to reach a hub, at least 1 ms; unit form `SNODRA_SERVER_RECONNECT_BACKOFF_MIN` |
 | `SNODRA_SERVER_RECONNECT_BACKOFF_MAX_MS` | `reconnectBackoffMax` | `5000` | the longest wait, at least the minimum; each wait is jittered by ±20 %, and a refused `Register` waits 80–100 % of it; unit form `SNODRA_SERVER_RECONNECT_BACKOFF_MAX` |
 | `SNODRA_SERVER_REQUEST_TIMEOUT_MS` | `requestTimeout` | none (`0`) | the timeout of every `commands.send` / `queries.send` that sets none, sent as `Request.timeout_ms`; `0` or absent leaves the hub's own default. A per-call `timeoutMs` wins; unit form `SNODRA_SERVER_REQUEST_TIMEOUT` |
-| `SNODRA_SERVER_RETRY_ENABLED` | `retry` | none | `true` builds the default retry policy from the four variables below; `false` leaves no retry unless a call sets one |
+| `SNODRA_SERVER_RETRY_ENABLED` | `retry` | `false` | `true` builds the default retry policy from the four variables below; `false` leaves no retry unless a call sets one |
 | `SNODRA_SERVER_RETRY_MAX_ATTEMPTS` | `RetryPolicy.maxAttempts` | `3` | attempts in all, the first included; at least 1, and 1 is no retry |
 | `SNODRA_SERVER_RETRY_INITIAL_BACKOFF_MS` | `RetryPolicy.initialBackoffMs` | `100` | the wait before the second attempt, a finite number of milliseconds, not negative; unit form `_INITIAL_BACKOFF` |
-| `SNODRA_SERVER_RETRY_MULTIPLIER` | `RetryPolicy.multiplier` | `2` | how much each further wait grows, a finite number of at least 1 |
+| `SNODRA_SERVER_RETRY_MULTIPLIER` | `RetryPolicy.multiplier` | `2` | how much each further wait grows: a finite decimal number at least 1 (`2` or `2.0`; `+2`, `2.`, `.5` and `1e3` are decimal forms; hex, binary, `Infinity` and `NaN` are refused) |
 | `SNODRA_SERVER_RETRY_MAX_BACKOFF_MS` | `RetryPolicy.maxBackoffMs` | `2000` | the cap of one wait, a finite number of milliseconds, not negative; unit form `_MAX_BACKOFF` |
 | `SNODRA_SERVER_STATUS_INTERVAL_MS` | `statusInterval` | `5000` | how often every hub stream gets an `InstanceStatus`, which also goes out at once whenever the acknowledged hubs change; at least 1 ms; unit form `SNODRA_SERVER_STATUS_INTERVAL` |
 | `SNODRA_SERVER_STREAM_CREDIT_TIMEOUT_MS` | `streamCreditTimeout` | `600000` | how long a streaming handler waits for the caller's credit before the stream ends with `TIMEOUT`; at least 1 ms; unit form `SNODRA_SERVER_STREAM_CREDIT_TIMEOUT` |
@@ -140,11 +140,15 @@ set the record's expiry and bound their waits for acquisition and settlement.
 | `SNODRA_EXTERNAL_CALLS_LEASE_MS` (unit form `_LEASE`) | `externalCallsLease` | `300000` ms |
 
 Attempt counts are integers from `1` to `4294967295`. Poll intervals and the send timeout are integers from `1` to
-`2147483647` ms. Leases are positive safe integers, and either backoff can independently be zero.
+`2147483647` ms. Leases are positive safe integers, and either backoff can independently be zero; `sagasRelayLease`
+must be longer than the 10 ms heartbeat floor (`1` to `10 ms` is refused naming the setting and its value, because
+the heartbeat renews it every `max(lease / 3, 10 ms)`).
 
-The dispatch relay uses an effective lease of at least `30` ms, even if configured lower, so its first renewal
-is due before expiry. The same effective duration sets the notice reservation. The relay limits notice handling
-to the first half of that reservation and checks the deadline before returning a transaction for commit.
+The dispatch relay uses the configured `sagasRelayLease` as it is; the same lease sets the notice reservation, the
+relay limits notice handling to the first half of that reservation, and it checks the deadline before returning a
+transaction for commit. A store whose `externalCallsRetention` is not longer than `externalCallsLease`, or whose
+`sagasDispatchRetention` is not longer than `sagasRelayLease`, is refused when the app is built naming both settings
+(the SQL and MongoDB stores supply those retentions, defaulting to 30 days and 7 days).
 
 ## Events and the outbox
 
@@ -249,11 +253,25 @@ name the certificate must carry, also sent as SNI.
 The two go together, the certificate implies TLS, and its `snodra://service/<name>` URI SAN must name the service. The
 certificate is the credential: it cannot be combined with a token or an OAuth2 grant.
 
-The CA and the pair are read at every connection. The heartbeat notices when the pair's files changed: a changed
-fingerprint counts one rotation (`app.authStatus()` and `telemetry.certificateRotated()`), the live streams are
-closed, and the reconnect presents the renewed pair before the old certificate's `notAfter`, without a restart. A
-file caught half written keeps the last good pair. The hub's close of a certificate session at its `notAfter` is an
-ordinary reconnect at the backoff floor, not a refusal.
+The CA and the pair are read at startup and checked every 3 s. A pair that cannot be used at startup (unreadable or
+empty files, a key that does not match the leaf, a certificate without exactly one `snodra://service/<name>` URI SAN
+or naming another service, or an expired certificate) fails startup naming the setting. A changed pair is adopted
+only when valid — the same checks, already valid (its `notBefore` passed) and not expired; an invalid candidate is
+kept out, the last good pair stays, and it is logged at error once per distinct problem. An adopted pair counts one
+rotation (`app.authStatus().certificateRotations` and `telemetry.certificateRotated()`). A warning (`process.emitWarning`,
+code `SNODRA_TLS`) is emitted once per certificate when less than a tenth of its lifetime (at most 24 hours) is left
+and no renewed pair has appeared. A connection due with a pair known to have expired is refused locally as
+`UNAUTHENTICATED` and retried at the backoff, never dialled.
+
+After adopting a new pair, the app waits once a random delay in `[0, min(30 s, a tenth of the time the current
+certificate has left)]`, so replicas do not all leave at once, then rolls its hubs over one at a time: the hub
+leaves the routing (the other live hubs are topped up in the permit split), gets the empty `Register`, drains its
+in-flight calls and handlers for at most 10 s, closes the stream and reconnects at once with the renewed pair,
+waiting at most 30 s for the ack; then the next hub rolls. A single hub stays in routing until it has drained. A roll
+that does not complete within 30 s logs the failure and abandons that pair until the files change again, while the
+other hubs keep the old pair. The hub's close of a certificate session at its `notAfter` is an ordinary reconnect at
+the backoff floor, not a refusal. The CA is read again at every connection; a file caught half written keeps the last
+good one.
 
 A setting that needs TLS (`tlsCa`, `tlsServerName`) together with `tls` false is a `ConfigurationError`, and so is one
 of `clientCert` and `clientKey` without the other. The older variable names (`SNODRA_SERVER_TLS`, `SNODRA_SERVER_TLS_CA`,
@@ -269,9 +287,14 @@ One credential kind per app:
 - **An OAuth2 client-credentials grant.** `SNODRA_SERVER_OAUTH2_TOKEN_URI` and a client secret turn it on: the
   library fetches an access token before the first stream opens, sends it in `Register.credentials.jwt`, and renews it
   when a fifth of its lifetime is left (at least 5 s, at most half of it). A renewed token reaches the live stream as
-  `ClientMessage.credentials`. The exchange is bounded at 10 s, trusts the system's roots plus
-  `SNODRA_SERVER_OAUTH2_CA_FILE`, and a failure to get a token is kept as the connection's last `UNAUTHENTICATED`
-  rejection while it is retried at the ordinary backoff.
+  `ClientMessage.credentials`. A failed renewal keeps the current token and retries after 1 s, doubling to 30 s. One
+  exchange is bounded at 10 s, follows no redirect, trusts the system's roots plus `SNODRA_SERVER_OAUTH2_CA_FILE`, and
+  refuses an answer over 1 MiB. Only HTTP 200 is a success; another status fails carrying the endpoint's `error` and
+  `error_description` when given, else the status. The answer must be a JSON object with a non-blank string
+  `access_token`; a `token_type` other than Bearer (any case) is refused. `expires_in` must be a positive JSON number
+  when present (a numeric string is refused): absent or `null`, the token lives 60 s and the library emits one
+  `process.emitWarning` with code `SNODRA_CREDENTIALS`; a lifetime is capped at 10 years. A failure to get a token is
+  kept as the connection's last `UNAUTHENTICATED` rejection while it is retried at the ordinary backoff.
 - **A client certificate.** The pair of the [TLS section](#tls-and-mutual-tls) is the credential.
 
 A token and an OAuth2 grant together, or either of them with a client certificate, is a `ConfigurationError`: the app
@@ -285,9 +308,13 @@ token, a secret or a key ([Identity](/docs/messaging/typescript/api/#identity)).
 ## Forwarded identity
 
 The hub forwards the caller's `authorization` header untouched. With `SNODRA_JWKS_URL` and `SNODRA_ISSUER` every
-forwarded token is verified — RS256, the `iss` claim and the expiry, key selection by `kid` — before a handler runs,
-and `ctx.caller` carries its subject, roles and claims. The issuer is required with the URL, and a URL that is not
-`http://` or `https://`, or that carries userinfo, is refused.
+forwarded token is verified — RS256, the `iss` claim, the expiry and an optional not-before (with a 60 s clock skew),
+key selection by `kid` — before a handler runs, and `ctx.caller` carries its subject, roles and claims. The issuer is
+required with the URL, and a URL that is not `http://` or `https://`, or that carries userinfo, is refused. The keys
+are cached after the first load; a token whose `kid` the cache does not hold fetches again, at most once per 30 s
+since the last fetch (a token arriving sooner is checked against the cached keys and fails). One fetch is bounded at
+5 s and follows no redirect. A failed first load is tried again on the reconnect backoff, 500 ms doubling to 5 s;
+until a load succeeds every token fails `UNAUTHENTICATED`.
 
 `SNODRA_SECURITY_ROLES_CLAIM` says where the roles are: a dotted path to a list of strings, or `scope` for
 space-separated scopes. `SNODRA_SECURITY_FORWARD_JWT` (true by default) decides whether a request sent while another

@@ -119,11 +119,12 @@ public key, which it fetches only with `?allowPublicKeyRetrieval=true` in the UR
 implements the outbox, the processed-event markers, the dead letters, the processors' control state and, since 0.4.0,
 the external calls and the sagas, in the same tables.
 `App.start` applies the schema (`SNODRA_STORE_INIT_SCHEMA`) or checks it; the tests run against PostgreSQL 17.7 and
-MySQL 8.4.7, on Node 24 and 26, and they run the message-store kit at level 4 (the nine checks, the eight level-3 ones
-and the eleven level-4 ones, 28 in all) on both ([TypeScript events](/docs/messaging/typescript/api/#events)).
+MySQL 8.4.7, on Node 24 and 26, and they run the message-store kit at level 4 (the nine level-2 checks, the nine
+level-3 ones and the twelve level-4 ones, 30 in all) on both ([TypeScript events](/docs/messaging/typescript/api/#events)).
 
-The external-call records and the saga records are on the same V1 tables, and the store passes all 28 kit checks
-through level 4 on both engines. Its background loop
+The external-call records and the saga records are on the same V1 tables, their writes conditional on the record's
+key, status, owner and lease only (not attempts or update time), and the store passes all 30 kit checks through level
+4 on both engines. Its background loop
 purges what the retentions above let go, every `purgeInterval`, with the Go and Python stores' predicates, in batches
 of 1000: a row still in use (an unsent outbox entry, a live saga, a pending dispatch entry, a scheduled deadline) is
 never deleted, nor is a row another transaction makes current again while the purge waits for its lock. Each batch

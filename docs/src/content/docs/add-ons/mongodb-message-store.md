@@ -132,21 +132,23 @@ naming the variable and its value) and each TTL index takes its retention in who
 Python; a retention above 2^31−1 seconds is refused naming its variable.
 `initSchema()` leaves an existing index as it is, and `checkSchema()` refuses one whose TTL differs, naming the index
 and the variable: every instance sharing a database needs the same retentions. Its tests run against MongoDB 8.0.15 as a
-single-node replica set, on Node 24 and 26, and they run the message-store kit at level 4 (the nine checks, the eight
-level-3 ones and the eleven level-4 ones, 28 in all) ([TypeScript events](/docs/messaging/typescript/api/#events)).
+single-node replica set, on Node 24 and 26, and they run the message-store kit at level 4 (the nine level-2 checks,
+the nine level-3 ones and the twelve level-4 ones, 30 in all) ([TypeScript events](/docs/messaging/typescript/api/#events)).
 
 **Changed in 0.4.0: a transaction's body runs once.** Earlier releases ran `store.transaction()` through the
 driver's `withTransaction`, which quietly runs the whole body again on a transient error, in the body or at commit, so
 an event handler inside it could run more times than the consumer's attempts. Since 0.4.0 a transient error rolls the
-transaction back and surfaces as `MessageStoreConflictError`; only a commit whose outcome is unknown is tried again,
-the commit alone, for up to about 160 s. A service calling `store.transaction` directly must retry the conflict
-itself. `acceptExternal` rejects with it, and a dead-letter retry fails and keeps the letter. The consumer counts it
-as one of its attempts, so under heavy contention on the same documents an event can be dead-lettered. The saga
-stage retries it with its conflict backoff. This matches the Kotlin, Python and Go MongoDB add-ons.
+transaction back and surfaces as `MessageStoreConflictError`. A commit whose outcome is unknown is an ordinary
+failure (`MessageStoreFailedError`), never committed again, and a service calling `store.transaction` directly must
+retry a conflict itself. `acceptExternal` rejects with the conflict, and a dead-letter retry fails and keeps the
+letter. The consumer counts a conflict as one of its attempts, so under heavy contention on the same documents an
+event can be dead-lettered. The saga stage retries a conflict with its conflict backoff. This matches the Kotlin,
+Python and Go MongoDB add-ons.
 
 Since 0.4.0 the TypeScript store also implements the external-call records and the
-saga records, with the layout's indexes and TTLs, and passes all 28 kit checks through level 4; their TTLs come from
-the retentions above. A `sagaFailures.discard` called from inside the retry handler of the
+saga records, with the layout's indexes and TTLs, and passes all 30 kit checks through level 4; their TTLs come from
+the retentions above. An outbox entry's `key`, `sentAt` and `failedAt` are left out when they have no value, never
+written as `null`, and an external call's writes are conditional on its key, status, owner and lease only. A `sagaFailures.discard` called from inside the retry handler of the
 same parked event blocks until the server's transaction lifetime limit (60 s by default) aborts that retry.
 
 ## Guarantees
@@ -158,10 +160,10 @@ same parked event blocks until the server's transaction lifetime limit (60 s by 
   (another MongoDB store's, another database's, a JDBC or JPA manager's) with an error, as the SQL store refuses one
   that does not hold its connection: the write would otherwise run outside it.
 - **The outbox is the `outbox` collection.** One document per appended event: `_id` is the event id
-  (a string), with `type`, `key` (`null` when the event has none), `headers`, `payload` (the event's
-  JSON object as a BSON document), `createdAt`, `seq`, `sentAt` (`null` until sent), `attempts` and
-  `failedAt`; `owner` and `leaseUntil` are there while a relay holds the entry. The
-  `sentAt_1_createdAt_1_seq_1` index orders claims and `sentAt_ttl` removes sent entries after the
+  (a string), with `type`, `key` (absent when the event has none), `headers`, `payload` (the event's
+  JSON object as a BSON document), `createdAt`, `seq`, `sentAt` (absent until sent), `attempts` and
+  `failedAt` (absent until given up); `owner` and `leaseUntil` are there while a relay holds the entry.
+  The `sentAt_1_createdAt_1_seq_1` index orders claims and `sentAt_ttl` removes sent entries after the
   outbox retention.
 - **Markers are in `processed_events`.** `_id` is `processor:<processor>:<eventId>` (the stage-1
   marker of a handler), with `type`, `processedAt`, and `processor`, `topic` (the source), `partition` (the segment)

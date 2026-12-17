@@ -12,7 +12,7 @@ since 0.3.1): its level 1 is proved by the conformance runner; its level 2 by th
 event-store ids on Kafka and RabbitMQ Streams; the nine message-store ids on PostgreSQL, MySQL and MongoDB), the
 cross-language `stores` interop run and the library's own tests for the four level-2 rules the runner does not check
 yet (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`); its level 3 by the add-ons' level-3 kit runs and
-the level-3 `stores` interop profile; and its level 4 by the message-store kit's 28 checks on `MemoryStore`, PostgreSQL
+the level-3 `stores` interop profile; and its level 4 by the message-store kit's 30 checks on `MemoryStore`, PostgreSQL
 17.7, MySQL 8.4.7 and MongoDB 8.0.15 and the level-4 `stores` interop profile (39 scenarios with Go, Python and TypeScript), with
 the level-3 and level-4 rules the runner does not check yet resting on the library's own tests. It is published on npm
 as `snodra-messaging@0.4.0`, `snodra-messaging-observability@0.4.0` and the four add-ons, all at `0.4.0`; it is pre-1.0, so its API is not fixed.
@@ -116,11 +116,11 @@ Proved by the add-on kits, cross-language interop and library tests. It adds:
 - **The status and the three instruments:** the processor status on the wire, and `snodra.processor.state`,
   `snodra.processor.lag` and `snodra.dead.letters` beside level 2's five.
 - **The kits at level 3:** `runEventStoreConformance(kit, { level: 3 })` and `runStoreConformance(open, { level: 3 })`
-  add the capability checks the event store's declarations pick and the eight processor-control ones.
+  add the capability checks the event store's declarations pick and the nine level-3 store checks.
 - **The stores' level-3 side:** the in-memory stores, the Kafka event store's reset (`admin(spec)` is the
   subscription's `EventStoreAdmin`: `members()`, `plan(target)` and `apply(ranges)`), and the dead letters and
   processors' control state of the SQL and MongoDB message stores. The RabbitMQ Streams add-on declares no `replay`:
-  its client cannot read what a reset needs (`SPEC-GAPS.md`, SG-32).
+  its client cannot obtain a chunk's timestamp or a stream's first record, which a reset needs.
 
 ## What level 4 gives you
 
@@ -134,7 +134,8 @@ Claimed as of 0.4.0, and proved by the message-store kit, the cross-language int
   [partner sources](/docs/messaging/typescript/api/#partner-sources).
 - **The saga fixture and the nine saga instruments:** `sagaFixture` from `snodra-messaging/testing`, and the saga,
   deadline and idempotent-call instruments of the OpenTelemetry add-on.
-- **The stores' level-4 side:** the in-memory, SQL and MongoDB message stores pass all 28 kit checks, with the SQL
+- **The stores' level-4 side:** the in-memory, SQL and MongoDB message stores pass all 30 kit checks (nine level-2,
+  nine level-3 and twelve level-4), with the SQL
   purge and the MongoDB TTLs driven by the seven retention settings; the Kafka add-on's `options` carry TLS and SASL.
 - **The interop run:** the probe passes the level-4 `stores` profile with Go, Python and TypeScript, 39 scenarios, in CI.
 
@@ -285,12 +286,11 @@ tracer providers, or the ones passed to it. See [Telemetry](/docs/messaging/type
   [MongoDB message store](/docs/add-ons/mongodb-message-store/) and
   [SQL message store](/docs/add-ons/sql-message-store/): the four add-ons.
 
-The library's source, its `SPEC-GAPS.md` (the specification questions the library had to decide) and its CI are in the
-[repository](https://github.com/snodra/snodra-messaging-ts).
+The library's source, its add-on READMEs and its CI are in the [repository](https://github.com/snodra/snodra-messaging-ts).
 
 ## Limitations
 
-- Level 4 is claimed as of 0.4.0: the message-store kit's 28 checks and the level-4 cross-language `stores` interop
+- Level 4 is claimed as of 0.4.0: the message-store kit's 30 checks and the level-4 cross-language `stores` interop
   profile prove it, while the ten level-4 rules the runner does not check yet rest on the library's own tests.
 - Level 3 is claimed (since 0.3.1): the add-ons' level-3 kit runs and the level-3 cross-language
   `stores` interop profile prove it, while the level-3 rules the runner does not check yet rest on the library's own
@@ -298,8 +298,11 @@ The library's source, its `SPEC-GAPS.md` (the specification questions the librar
 - Level 2 is claimed through the add-on kits, the cross-language stores interop run and the library's own tests; the
   conformance runner checks level 1 only, so the four level-2 rules it does not check yet (`L2-HEADERS`, `L2-OUTBOX`,
   `L2-CONSUME`, `L2-NO-ADD-ON`) rest on the library's own tests.
-- The add-ons declare no `browse`: the library has no event browser. The RabbitMQ Streams add-on declares no `replay`
-  either, because its client cannot read what a reset needs (`SPEC-GAPS.md`, SG-32).
+- The library has no event browser interface; its event-store add-ons declare `browse`, as the Kotlin capability set
+  does, because another program can read their records. The RabbitMQ Streams add-on declares no `replay`: its client
+  cannot obtain a chunk's timestamp or a stream's first record, which a reset needs.
+- On RabbitMQ Streams a delivery's time is the event's `timestamp` header, not the chunk's, and the consumer's
+  connection may be a replica.
 - There is no public in-process hub helper for tests ([Testing](/docs/messaging/typescript/testing/)).
 - A gather, a stream and a subscription need a hub; without one they fail `NEVER_SENT`.
 - Integers are held as JavaScript numbers in the safe range; a wider integer is refused rather than rounded.
