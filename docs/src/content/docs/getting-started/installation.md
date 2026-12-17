@@ -174,18 +174,18 @@ Next: [the Python quick start](/docs/messaging/python/quickstart/), then
 The TypeScript library claims feature level 4 as of 0.4.0; it is pre-1.0 and comes from npm:
 
 ```sh
-npm install snodra-messaging@0.4.0
-npm install snodra-messaging-observability@0.4.0   # optional: OpenTelemetry metrics and traces
+npm install snodra-messaging@0.5.0
+npm install snodra-messaging-observability@0.5.0   # optional: OpenTelemetry metrics and traces
 
 # one event store and one message store, chosen from:
-npm install snodra-messaging-kafka@0.4.0      # Kafka event store
-npm install snodra-messaging-rabbitmq@0.4.0   # RabbitMQ Streams event store
-npm install snodra-messaging-sql@0.4.0        # PostgreSQL and MySQL message store
-npm install snodra-messaging-mongo@0.4.0      # MongoDB message store
+npm install snodra-messaging-kafka@0.5.0      # Kafka event store
+npm install snodra-messaging-rabbitmq@0.5.0   # RabbitMQ Streams event store
+npm install snodra-messaging-sql@0.5.0        # PostgreSQL and MySQL message store
+npm install snodra-messaging-mongo@0.5.0      # MongoDB message store
 ```
 
-It needs Node 24 or later. `snodra-messaging-observability@0.4.0` and each add-on at `0.4.0` depend on
-`snodra-messaging@0.4.0`, and all six ship JavaScript and declarations under `dist/`. The library's own repository is a
+It needs Node 24 or later. `snodra-messaging-observability@0.5.0` and each add-on at `0.5.0` depend on
+`snodra-messaging@0.5.0`, and all six ship JavaScript and declarations under `dist/`. The library's own repository is a
 workspace, and building it from source is only for working on it
 ([overview](/docs/messaging/typescript/#from-source)).
 

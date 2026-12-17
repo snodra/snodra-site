@@ -52,7 +52,7 @@ and the message contracts of every handled type, plus events through the outbox 
 event-store and message-store ports with their in-memory implementations, the processors' control and dead letters,
 sagas, deadlines, idempotent external calls, webhook ingress and partner sources, four
 store add-ons and the two kits. All six packages are published on
-npm at `0.4.0`: `snodra-messaging`, `snodra-messaging-observability` and the four add-ons
+npm at `0.5.0`: `snodra-messaging`, `snodra-messaging-observability` and the four add-ons
 (`snodra-messaging-kafka`, `snodra-messaging-rabbitmq`, `snodra-messaging-sql`, `snodra-messaging-mongo`). The
 [conformance runner](/docs/library-authors/conformance/) ([releases](https://github.com/snodra/snodra-conformance/releases)) proves level 1
 for all five (contract version 2, runner v0.6.0 or later); levels 2 to 4 are proved by the add-on kits and, for the rules the runner does not check yet, each

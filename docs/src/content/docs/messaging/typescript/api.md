@@ -1005,7 +1005,7 @@ The four add-ons implement the ports against real infrastructure, and each ships
 | SQL (PostgreSQL, MySQL) | `snodra-messaging-sql` | message store | `pg` and `mysql2` |
 | MongoDB | `snodra-messaging-mongo` | message store | `mongodb` |
 
-All four are packages of this library's workspace, and all four are on npm at `0.4.0`; the core never loads their
+All four are packages of this library's workspace, and all four are on npm at `0.5.0`; the core never loads their
 clients. Their settings, guarantees and tested platforms are on the [add-ons pages](/docs/add-ons/).
 
 ### The conformance kits
@@ -1354,6 +1354,6 @@ of `snodra.external.calls` is the handler function's name, never the message typ
   `await using` on either is refused by the compiler even though the objects implement `Symbol.asyncDispose`; use
   `break`, `return()`, `sub.cancel()` or an abort.
 - **No `SNODRA_*` variable configures the shutdown.** `shutdown()` uses the protocol's own bounds.
-- **Six packages are published, all at `0.4.0`.** `snodra-messaging`, `snodra-messaging-observability` and the four
+- **Six packages are published, all at `0.5.0`.** `snodra-messaging`, `snodra-messaging-observability` and the four
   add-ons (`snodra-messaging-kafka`, `snodra-messaging-rabbitmq`, `snodra-messaging-sql`, `snodra-messaging-mongo`)
   are on npm.
