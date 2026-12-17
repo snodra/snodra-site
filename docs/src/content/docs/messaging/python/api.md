@@ -2,7 +2,7 @@
 title: "API"
 ---
 
-The package is `snodra`, installed via `pip install snodra-messaging~=0.22.1`. This page is the tour of the API.
+The package is `snodra`, installed via `pip install snodra-messaging~=0.22.2`. This page is the tour of the API.
 
 ## Messages
 
@@ -363,7 +363,7 @@ app = snodra.App(
 ```
 
 ```sh
-pip install snodra-messaging-observability~=0.22.1
+pip install snodra-messaging-observability~=0.22.2
 ```
 
 One `Observability` serves one `App`. The library exports the hub client's, the outbox's, the event processors', the

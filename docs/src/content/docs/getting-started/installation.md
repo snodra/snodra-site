@@ -132,14 +132,14 @@ Next: [the Rust quick start](/docs/messaging/rust/quickstart/), then
 The Go library is pre-1.0. It needs Go 1.26 or later; the [releases page](https://github.com/snodra/snodra-messaging-go/releases) has the current version:
 
 ```sh
-go get github.com/snodra/snodra-messaging-go@v0.24.0
-go get github.com/snodra/snodra-messaging-go/observability@v0.24.0   # optional: OpenTelemetry metrics and traces
+go get github.com/snodra/snodra-messaging-go@v0.24.1
+go get github.com/snodra/snodra-messaging-go/observability@v0.24.1   # optional: OpenTelemetry metrics and traces
 
 # One event store and one message store, when the service publishes or handles events:
-go get github.com/snodra/snodra-messaging-go/kafka@v0.24.0           # Kafka event store
-go get github.com/snodra/snodra-messaging-go/rabbitmq@v0.24.0        # RabbitMQ Streams event store
-go get github.com/snodra/snodra-messaging-go/mongo@v0.24.0           # MongoDB message store
-go get github.com/snodra/snodra-messaging-go/sql@v0.24.0             # SQL message store (PostgreSQL, MySQL)
+go get github.com/snodra/snodra-messaging-go/kafka@v0.24.1           # Kafka event store
+go get github.com/snodra/snodra-messaging-go/rabbitmq@v0.24.1        # RabbitMQ Streams event store
+go get github.com/snodra/snodra-messaging-go/mongo@v0.24.1           # MongoDB message store
+go get github.com/snodra/snodra-messaging-go/sql@v0.24.1             # SQL message store (PostgreSQL, MySQL)
 ```
 
 The package is named `snodra`; import it as `snodra "github.com/snodra/snodra-messaging-go"`. The core module depends
@@ -153,14 +153,14 @@ Next: [the Go quick start](/docs/messaging/go/quickstart/), then
 The Python library is pre-1.0. It needs Python 3.12 or later; the [releases page](https://github.com/snodra/snodra-messaging-python/releases) has the current version:
 
 ```sh
-pip install snodra-messaging~=0.22.1
-pip install snodra-messaging-observability~=0.22.1   # optional: OpenTelemetry metrics and traces
+pip install snodra-messaging~=0.22.2
+pip install snodra-messaging-observability~=0.22.2   # optional: OpenTelemetry metrics and traces
 
 # One event store and one message store, when the service publishes or handles events:
-pip install snodra-messaging-kafka~=0.22.1           # Kafka event store
-pip install snodra-messaging-rabbitmq~=0.22.1        # RabbitMQ Streams event store
-pip install snodra-messaging-mongo~=0.22.1           # MongoDB message store
-pip install snodra-messaging-sql~=0.22.1             # SQL message store (PostgreSQL, MySQL)
+pip install snodra-messaging-kafka~=0.22.2           # Kafka event store
+pip install snodra-messaging-rabbitmq~=0.22.2        # RabbitMQ Streams event store
+pip install snodra-messaging-mongo~=0.22.2           # MongoDB message store
+pip install snodra-messaging-sql~=0.22.2             # SQL message store (PostgreSQL, MySQL)
 ```
 
 The package is named `snodra`. The core package depends only on `grpcio`, `protobuf` and `cryptography`. Each add-on is a

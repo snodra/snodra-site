@@ -32,13 +32,23 @@ export const releases: Release[] = [
   },
   {
     project: "Snodra Messaging for Python",
-    version: "0.22.1",
+    version: "0.22.2",
     date: "17 Dec 2026",
     iso: "2026-12-17",
     summary:
-      "The Python client and its packages at 0.22.1: one configuration, one vocabulary and one behaviour with the other official libraries, the specification gaps retired and the strict codec and store rules aligned.",
-    href: "https://github.com/snodra/snodra-messaging-python/releases/tag/v0.22.1",
+      "The Python client and its packages at 0.22.2: a patch on the aligned release, with strict hub address validation at startup, decimal-only number forms and the event-store add-ons' browse documentation.",
+    href: "https://github.com/snodra/snodra-messaging-python/releases/tag/v0.22.2",
     accent: "amber",
+  },
+  {
+    project: "Snodra Messaging for Go",
+    version: "0.24.1",
+    date: "17 Dec 2026",
+    iso: "2026-12-17",
+    summary:
+      "The Go modules at v0.24.1: a patch on the aligned release, with strict hub address validation at startup, decimal-only number forms and HubAddress documentation.",
+    href: "https://github.com/snodra/snodra-messaging-go/releases/tag/v0.24.1",
+    accent: "sky",
   },
   {
     project: "Snodra Messaging",
@@ -59,16 +69,6 @@ export const releases: Release[] = [
       "The Rust crates at 0.17.0: one shared configuration and vocabulary with the other libraries, the strict codec and aligned processor, store and RabbitMQ rules.",
     href: "https://github.com/snodra/snodra-messaging-rs/releases/tag/v0.17.0",
     accent: "teal",
-  },
-  {
-    project: "Snodra Messaging for Go",
-    version: "0.24.0",
-    date: "16 Dec 2026",
-    iso: "2026-12-16",
-    summary:
-      "The Go modules at v0.24.0: one shared configuration and vocabulary with the other libraries, the strict codec and aligned processor, store and RabbitMQ rules.",
-    href: "https://github.com/snodra/snodra-messaging-go/releases/tag/v0.24.0",
-    accent: "sky",
   },
   {
     project: "Snodra Messaging for TypeScript",

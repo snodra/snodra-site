@@ -8,7 +8,7 @@ Snodra hub: the library keeps the hub streams, permits, retries, timeouts, the o
 and the saga runtime, and you write functions.
 
 ```sh
-go get github.com/snodra/snodra-messaging-go@v0.24.0
+go get github.com/snodra/snodra-messaging-go@v0.24.1
 ```
 
 The library is pre-1.0, so the API may still change between minor versions. The six modules (the core, the four
