@@ -488,9 +488,8 @@ with one message store, share the same records. The records themselves are the m
 - An **event** entry the outbox refuses (its payload can never become an outbox entry: not a JSON object, or one the
   store cannot hold) is given up at once, never retried: the entry records that it failed, the reason `INVALID` and
   the message, and the relay logs it at error level. No failure notice follows (the notice is about commands), and the
-  saga's later entries are sent as after a failed command. The Kotlin and Rust libraries already refuse such an entry when
-  the official libraries already refuse such an entry when the saga records it; this rule is the backstop for one
-  recorded anyway.
+  saga's later entries are sent as after a failed command. Every official library already refuses such an entry when the
+  saga records it; this rule is the backstop for one recorded anyway.
 - A **command** entry is sent by its wire type name with its stored JSON payload and its routing key, and with:
     - the headers `idempotency-key` = the entry's id `<sagaId>:<seq>` and `saga-id` = the saga's id;
     - as correlation id, the correlation id of the message whose handling recorded the entry (for a deadline's

@@ -57,7 +57,13 @@ in later pages.
 
 The browser's own settings; the server's side of the event browser is two settings,
 `SNODRA_SERVER_EVENT_BROWSER_PAYLOADS` and `SNODRA_SERVER_EVENT_MAX_TAILS` (see
-[the server's event browser page](/docs/server/event-browser/)):
+[the server's event browser page](/docs/server/event-browser/)). The hub connection, its credentials and its TLS
+are the core library's shared variables ([Configuration](/docs/library-authors/configuration/#core)):
+`SNODRA_SERVER_ADDRESS`, `SNODRA_SERVER_TOKEN` / `SNODRA_SERVER_TOKEN_FILE`, `SNODRA_SERVER_TLS_ENABLED` with
+`SNODRA_SERVER_TLS_CA_FILE`, `SNODRA_SERVER_TLS_SERVER_NAME`, `SNODRA_SERVER_TLS_CLIENT_CERT_FILE` and
+`SNODRA_SERVER_TLS_CLIENT_KEY_FILE`, and `SNODRA_SERVER_OAUTH2_*` (`_TOKEN_URI`, `_CLIENT_ID`, `_CLIENT_SECRET`,
+`_CLIENT_SECRET_FILE`, `_SCOPE`, `_CA_FILE`). The old hub names (`SNODRA_SERVER_TLS`, `SNODRA_SERVER_TLS_CA`,
+`SNODRA_MAX_CONCURRENT_HANDLERS`, ...) are refused at startup, naming their replacements.
 
 | Variable | Default | Meaning |
 |---|---|---|
