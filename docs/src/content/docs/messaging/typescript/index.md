@@ -109,7 +109,7 @@ Proved by the add-on kits, cross-language interop and library tests. It adds:
   sequenced per `(processor, key)`.
 - **Processor control:** `app.processorControl.pause(processor, { signal, timeoutMs })` and `app.processorControl.resume(processor)`
   write the pause to the message store, bounded at 5 s and refused before `start()`, after `shutdown()` and for a
-  processor the instance does not run; `app.resetHandler(handler, { processor })` runs before any marker or position
+  processor the instance does not run; `app.resetHandler(handler, { processingGroup })` runs before any marker or position
   moves; `EventHandlerOptions.replay: false` marks a handler whose effects a replay must not repeat. The instance
   answers the hub's control requests — the leased reset, the pause and resume, the dead-letter actions — off the read
   loop, and converges from the message store within 5 s.

@@ -30,7 +30,7 @@ startup, naming the replacement, alone or beside its new name; none is read as a
 
 A variable that is unset, or blank after trimming, changes nothing. Booleans accept `true`/`false`, `on`/`off`,
 `yes`/`no` and `1`/`0`, in any letter case; anything else is a `ConfigurationError` naming the variable and its value.
-An integer is digits only, within its range; a number is finite and at least its minimum. A duration is either
+An integer is digits only, within its range; a number is finite decimal digits (`2` or `2.0`) and at least its minimum. A duration is either
 `<NAME>_MS=<integer>` (a whole number of milliseconds) or its unit form `<NAME>` with an integer and `ms`, `s`, `m`,
 `h` or `d` (a bare integer is milliseconds); both forms set fails naming both, even when they agree, and ISO 8601 is
 refused on the shared names. A map is one `key=value,key=value` string with keys keeping their case. A value that does
@@ -203,6 +203,10 @@ and every instance sharing a database needs the same values.
 | `SNODRA_SAGAS_FAILED_RETENTION_MS` | `sagasFailedRetention` | 30 days |
 | `SNODRA_DEADLINES_RETENTION_MS` | `deadlinesRetention` | 7 days |
 | `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` (SQL only) | `purgeInterval` | 60000 ms |
+
+On the SQL store, `purgeInterval` in code is milliseconds: absent or `0` keeps the 60 000 ms default, and a negative
+value turns the purge off. The variable follows the shared duration rule: `SNODRA_STORE_SQL_PURGE_INTERVAL_MS=0` (or
+its unit form `SNODRA_STORE_SQL_PURGE_INTERVAL=0ms`) turns the purge off, and a negative variable is refused.
 
 An unset variable leaves its default, and a required one that is absent is refused when the store is built; a value the
 add-on cannot read is refused with `ConfigurationError` (or `EventStoreInvalidError` for an event store) naming the

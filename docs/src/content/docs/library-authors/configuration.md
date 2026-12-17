@@ -74,7 +74,10 @@ secret: a password, a token, a client secret or a connection string).
 - **Both forms set → the startup fails naming both variables**, even when they agree
   (`SNODRA_OUTBOX_LEASE_MS=120000` with `SNODRA_OUTBOX_LEASE=2m`).
 - In code, each library keeps its own duration type: Kotlin `java.time.Duration`, Rust `std::time::Duration`, Go
-  `time.Duration`, Python float seconds, TypeScript `…Ms` numbers.
+  `time.Duration`, Python float seconds, TypeScript millisecond numbers (`number`). TypeScript settings fields follow
+  the names in the tables of this page — no Ms suffix (`requestTimeout`, `outboxLease`, `outboxRetention`); a
+  code-only option keeps the suffix where it is the library's own API (a retry policy's `initialBackoffMs`/`maxBackoffMs`,
+  a send's `timeoutMs`, Kafka's `requestTimeoutMs`/`sessionTimeoutMs`).
 
 ### Booleans
 

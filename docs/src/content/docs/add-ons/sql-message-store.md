@@ -102,7 +102,7 @@ TypeScript, through `sqlConfigFromEnv()` and `sql()`:
 | `dialect` | the URL's scheme (`SNODRA_STORE_SQL_DIALECT`) | `postgresql` or `mysql`; set it only when the scheme does not say; `postgres` and the old `SNODRA_STORE_SQL_DRIVER` are refused, the old name naming `SNODRA_STORE_SQL_DIALECT` |
 | `notify` | `true` (`SNODRA_STORE_SQL_NOTIFY`; shared boolean rules, blank is unset) | PostgreSQL: an append's transaction sends `NOTIFY snodra_outbox` and the store listens, so the relay claims at once; turn it off behind PgBouncer in transaction mode. MySQL always polls |
 | `maxConnections` | `10`, at least 2 | The pool: a write that commits on its own inside the service's transaction takes a second connection |
-| `purgeInterval` (`SNODRA_STORE_SQL_PURGE_INTERVAL_MS`, unit form `_PURGE_INTERVAL`), since 0.4.0 | 60000 | How often retention runs; `0` turns the purge off, in the variable and in code, and a negative field in code does too; a negative variable is refused |
+| `purgeInterval` (`SNODRA_STORE_SQL_PURGE_INTERVAL_MS`, unit form `_PURGE_INTERVAL`), since 0.4.0 | 60000 | How often retention runs in code (milliseconds): absent or `0` keeps the 60000 default, and a negative field turns the purge off. In the variable, `0` turns the purge off and a negative value is refused |
 | `outboxRetention` (`SNODRA_OUTBOX_RETENTION_MS`, unit form `_RETENTION`), since 0.4.0 | 7d | Sent outbox rows |
 | `idempotencyRetention` (`SNODRA_IDEMPOTENCY_RETENTION_MS`, unit form `_RETENTION`), since 0.4.0 | 30d | Processed-event markers |
 | `externalCallsRetention`, `sagasEndedRetention`, `sagasFailedRetention` (`SNODRA_EXTERNAL_CALLS_RETENTION_MS`, `SNODRA_SAGAS_ENDED_RETENTION_MS`, `SNODRA_SAGAS_FAILED_RETENTION_MS`; each with its unit form), since 0.4.0 | 30d | External calls after their last update, ended sagas, what failed for good |
@@ -124,7 +124,7 @@ and the eleven level-4 ones, 28 in all) on both ([TypeScript events](/docs/messa
 
 The external-call records and the saga records are on the same V1 tables, and the store passes all 28 kit checks
 through level 4 on both engines. Its background loop
-purges what the retentions above let go, every `purgeIntervalMs`, with the Go and Python stores' predicates, in batches
+purges what the retentions above let go, every `purgeInterval`, with the Go and Python stores' predicates, in batches
 of 1000: a row still in use (an unsent outbox entry, a live saga, a pending dispatch entry, a scheduled deadline) is
 never deleted, nor is a row another transaction makes current again while the purge waits for its lock. Each batch
 waits at most 5 s for a row lock (`lock_timeout` on PostgreSQL, `innodb_lock_wait_timeout` on MySQL); a step that

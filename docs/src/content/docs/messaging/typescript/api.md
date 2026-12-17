@@ -696,7 +696,7 @@ clears the stored pause and delivers again from where it stopped. Both are idemp
 default), and refused with `InvalidRequestError` before `start()`, after `shutdown()` and for a processor this instance
 does not run.
 
-`app.resetHandler(handler, { processor })` registers what a reset of one processor clears before its replay rebuilds
+`app.resetHandler(handler, { processingGroup })` registers what a reset of one processor clears before its replay rebuilds
 the rest. The handler receives a `ResetContext`, runs before any marker or position moves, in registration order with
 the processor's other reset handlers, and if it fails the reset stops with nothing moved. Its processor needs an event
 handler (`ConfigurationError` otherwise), and registration closes at `start()` as every registration does. A handler
