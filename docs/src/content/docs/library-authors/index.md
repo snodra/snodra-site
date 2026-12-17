@@ -39,7 +39,9 @@ declare the same checked-in schema for it ([Services in different languages](/do
 | [snodra-messaging](/docs/messaging/typescript/) ([npm](https://www.npmjs.com/package/snodra-messaging)) | TypeScript | Apache-2.0 | 4 claimed (since 0.4.0); level 1 proved by the runner, levels 2 to 4 by the add-on kits, the stores interop run and the library's own tests | level 1 passes every check of the runner through `examples/conformance-service`; the level-2 kit checks pass on every add-on, the level-3 event-store kit passes at 9+3 on Kafka and 9+3 on RabbitMQ Streams, and the level-4 message-store kit passes all 30 checks (9+9+12) on the in-memory message store, PostgreSQL 17.7, MySQL 8.4.7 and MongoDB 8.0.15; the TypeScript probe of the cross-language stores run reads and is read by the other languages (21 scenarios at level 3, 39 at level 4, 3 languages, the level-4 profile in CI); and the four level-2 and ten level-4 rules the runner does not check yet pass in the library's own tests |
 
 The Kotlin and Rust libraries are reference implementations of the same contract: a service on one is indistinguishable
-from a service on the other in front of the hub and the event store. The Go and Python libraries are pre-1.0 and
+from a service on the other in front of the hub and the event store. What legitimately differs by language (TypeScript
+64-bit integers and RabbitMQ Streams until its client release, Kafka pass-through, code-wired stores, duration units in
+code) is listed on [Differences between the official libraries](/docs/messaging/differences/). The Go and Python libraries are pre-1.0 and
 implement level 4: commands and queries through the hub, events through the outbox and the event stores, named
 processors with their status, control, leased reset and replay and dead letters, and sagas, deadlines and idempotent
 external calls. They have no event browser yet. The TypeScript library is the fifth official library, claiming feature

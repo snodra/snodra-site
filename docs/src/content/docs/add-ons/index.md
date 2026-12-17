@@ -52,8 +52,9 @@ topic in a group of the service's, a translator turns each record into one of th
 applies it to the event handlers and sagas once. The settings and the call are on
 [Kafka event store](/docs/add-ons/kafka-event-store/#partner-topics) for
 [Kotlin](/docs/messaging/kotlin/api/#hearing-from-the-partner-a-topic-of-its-own),
-[Rust](/docs/messaging/rust/sagas/), [Go](/docs/messaging/go/api/#partner-topics) and
-[Python](/docs/messaging/python/api/#partner-topics).
+[Rust](/docs/messaging/rust/sagas/), [Go](/docs/messaging/go/api/#partner-topics),
+[Python](/docs/messaging/python/api/#partner-topics) and
+[TypeScript](/docs/messaging/typescript/api/#partner-sources).
 
 ## What the stores do not do
 

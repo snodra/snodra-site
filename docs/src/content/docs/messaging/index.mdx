@@ -9,7 +9,8 @@ protocol, as the libraries implement them ([Kotlin](/docs/messaging/kotlin/), [R
 [Go](/docs/messaging/go/), [Python](/docs/messaging/python/) and
 [TypeScript](/docs/messaging/typescript/), all at level 4, TypeScript since 0.4.0). The five libraries
 cover commands, queries, events and processors, sagas, deadlines and idempotent external calls, and run the same saga
-model on the same store records.
+model on the same store records. The remaining language-specific differences are on
+[Differences between the official libraries](/docs/messaging/differences/).
 
 ## The model in one paragraph
 
@@ -966,7 +967,7 @@ deletes and recreates the topic, the new records start again at offset 0 and car
 of the old ones already hold (they live 30 days by default; Kotlin `idempotency.retention`), so for up to 30 days the new records are skipped as duplicates,
 silently. A partner that can recreate its topic needs a `dedupeKey` (its own id of the event), or the service needs a
 different source name for the new topic. Delivery is at least once: a translator or handler exception redelivers the record
-up to the consumer's attempts in all (`SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` in Rust, Go and Python;
+up to the consumer's attempts in all (`SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` in Rust, Go, Python and TypeScript;
 Kotlin's `events.consumer.max-attempts`: 5), 1 s apart, then logs it (never the payload) and skips it, offset committed. A `null` / `None` translation is acknowledged and applies nothing. The translator reads the key and headers
 as text (the add-on's UTF-8 decoding) and the value as the partner's raw bytes. The source does not create a missing topic; Python's known
 exception, a broker with auto-creation on recreating a topic after a leader loss on an assigned partition, is in
@@ -1048,7 +1049,8 @@ def translate(record: snodra.ExternalRecord) -> snodra.TranslatedEvent | None:
 The settings, the defaults and the fixed consumer options differ per add-on: see the
 [Kafka event store](/docs/add-ons/kafka-event-store/#partner-topics) tables and each language's page
 ([Rust sagas](/docs/messaging/rust/sagas/), [Go API](/docs/messaging/go/api/#partner-topics),
-[Python API](/docs/messaging/python/api/#partner-topics)).
+[Python API](/docs/messaging/python/api/#partner-topics),
+[TypeScript API](/docs/messaging/typescript/api/#partner-sources)).
 
 #### Inbound 2: webhooks
 
@@ -1145,10 +1147,11 @@ await app.accept_external("printer", n["deliveryId"], PostcardPrinted(n["jobId"]
 </Tabs>
 
 Kotlin's and Go's ingress block: call them from a request thread or goroutine, not from a coroutine that switches threads.
-Rust and Python await. A ready controller is not provided; each page shows one
+Rust, Python and TypeScript await. A ready controller is not provided; each page shows one
 ([Kotlin](/docs/messaging/kotlin/api/#hearing-from-the-partner-a-webhook),
 [Rust](/docs/messaging/rust/sagas/), [Go](/docs/messaging/go/api/#events-from-outside),
-[Python](/docs/messaging/python/api/#events-from-outside)).
+[Python](/docs/messaging/python/api/#events-from-outside),
+[TypeScript](/docs/messaging/typescript/api/#webhook-ingress)).
 
 #### Inbound 3: long polling
 
@@ -1186,15 +1189,16 @@ else the startup fails naming the key, also in a service with no saga):
 | `external.kafka.sources.<name>.properties.*` | none | Extra consumer properties (for example `security.protocol`); bootstrap servers, group id, deserializers and auto-commit are fixed by the library (an entry for one fails the startup). `auto.offset.reset` is `earliest` unless set here |
 
 The table is Kotlin's properties: its Spring keys are the platform aliases of the settings, whose primary names are
-the `SNODRA_*` variables. Rust, Go and Python read the saga, deadline, relay, retention and external-call
+the `SNODRA_*` variables. Rust, Go, Python and TypeScript read the saga, deadline, relay, retention and external-call
 timings as `SNODRA_*` variables; each page lists its own names and defaults
 ([Rust sagas](/docs/messaging/rust/sagas/), [Go](/docs/messaging/go/configuration/#sagas-deadlines-and-external-calls),
-[Python](/docs/messaging/python/configuration/#sagas-deadlines-and-external-calls)). They do not read the table's
+[Python](/docs/messaging/python/configuration/#sagas-deadlines-and-external-calls),
+[TypeScript](/docs/messaging/typescript/configuration/#level-4-settings)). They do not read the table's
 interceptor-discovery entry (`external.calls.enabled`) or its named partner-source entries: they register the adapter
 and the source in code, as the calls above show.
 
-A source's record retries use the consumer's attempt limit (`SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` in Rust, Go and
-Python, Kotlin's `events.consumer.max-attempts`: 5) with a fixed 1 s wait. Not every knob is a property: the relay's
+A source's record retries use the consumer's attempt limit (`SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` in Rust, Go, Python
+and TypeScript, Kotlin's `events.consumer.max-attempts`: 5) with a fixed 1 s wait. Not every knob is a property: the relay's
 backoff multiplier (2), parallelism (4 sagas at a time) and batch size (100 sagas per poll), the deadline scheduler's batch
 size (100 per poll), the saga retry's backoff, and the gauge sampler's interval (15 s) are constants of the library; every
 saga bean is `@ConditionalOnMissingBean`, so a service that needs them different supplies its own.
@@ -1286,6 +1290,16 @@ deleted = await app.saga_failures.discard(f"orders:{event_id}")
 ```
 
 </TabItem>
+<TabItem label="TypeScript">
+
+```ts
+const parked = await app.sagaFailures.list('orders');       // no argument: every saga type
+const applied = await app.sagaFailures.retry(`orders:${eventId}`);
+const count = await app.sagaFailures.retryAll('orders');
+const discarded = await app.sagaFailures.discard(`orders:${eventId}`);
+```
+
+</TabItem>
 </Tabs>
 
 Failing parking itself (the store is down) is the one case where the saga stage throws to the consumer, which redelivers the
@@ -1374,9 +1388,10 @@ Built in every official library and on the hub; the hub side:
   (log the failure and skip the record). A record whose handlers failed every attempt is parked (`HANDLER_FAILED`) before its offset is
   acknowledged; the later records of its key are parked behind it (`SEQUENCED`; sagas still see them); a malformed
   record is parked as `INVALID` and blocks nothing.
-- **Admin API** on every instance: Kotlin bean `DeadLetters`, Rust `SnodraMessaging::dead_letters()`, with `list`,
-  `get`, `count`, `retry` (the processor's handlers in the marker transaction, together with the letter's deletion),
-  `retryAll` (per key in offset order) and `discard` (which unblocks the key's next letter).
+- **Admin API** on every instance: Kotlin bean `DeadLetters`, Rust `SnodraMessaging::dead_letters()`, Go
+  `app.DeadLetters()`, Python `app.dead_letters`, TypeScript `app.deadLetters`, with `list`, `get`, `count`, `retry`
+  (the processor's handlers in the marker transaction, together with the letter's deletion), `retryAll` (per key in
+  offset order) and `discard` (which unblocks the key's next letter).
 - **Status.** Every 5 s each instance reports its processors to every live hub:
   state, partitions with position, committed offset, high watermark and lag, totals, dead letters and the last error.
   The hub dashboard's Processors page and `GET /api/v1/processors` show them; pausing, resuming and resetting a

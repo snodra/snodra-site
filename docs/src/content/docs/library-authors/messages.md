@@ -85,6 +85,7 @@ Never a truncated value.
 | integer (64-bit) | `9223372036854775808` (above 2^63−1) | decoding failure |
 | integer (64-bit) | `-9223372036854775809` (below −2^63) | decoding failure |
 | integer (64-bit) | `1e20` (whole, but above 2^63−1) | decoding failure |
+| integer (64-bit) | `9007199254740993.0` (a whole float beyond 2^53−1) | 9007199254740993 (exact, never rounded; TypeScript reads this in a field declared `t.int64()`, and refuses it in a field declared `t.integer()`) |
 | integer (32-bit, where the language has one) | `2147483648` (above 2^31−1) | decoding failure |
 | integer, required | the field is missing | decoding failure |
 | integer, optional | the field is missing | absent (the field's empty value or declared default) |
@@ -105,6 +106,8 @@ moves to the rule.
 |---|---|---|
 | timestamp ([contracts.md, Timestamps](/docs/library-authors/contracts/#timestamps-and-other-time-types)) | RFC 3339 in UTC with `Z`, the fraction in groups of three digits: none for a whole second, else 3, 6 or 9 digits (`2026-10-28T14:03:22Z`, `2026-10-28T14:03:22.120Z`, `2026-10-28T14:03:22.000001Z`), as Kotlin writes a `java.time.Instant` | a string with `Z` or a numeric offset (`+02:00`), with 0 to 9 fraction digits; more than 9 digits is a decoding failure |
 | timestamp | — | a date-time without a zone or offset (`2026-10-28T14:03:22`): decoding failure, never read as UTC or local time |
+| timestamp | — | a space in place of the `T` (`2026-10-28 14:03:22Z`): decoding failure |
+| timestamp | — | a comma before the fraction (`2026-10-28T14:03:22,120Z`): decoding failure |
 | timestamp | — | a JSON number (epoch seconds or milliseconds): decoding failure (**Kotlin changes**: Jackson reads a number as epoch seconds) |
 | enum | the constant's name, as the codec writes it (`"RED"`; a constant given another wire name writes that) | that string exactly, letter case included; another string is a decoding failure |
 | enum | — | a JSON number (the constant's index): decoding failure (**Kotlin changes**: Jackson reads `0` as the first constant) |
@@ -116,12 +119,19 @@ moves to the rule.
 | bytes | — | a JSON array of numbers: decoding failure, the schema is a base64 string (**Kotlin changes**: Jackson reads the array) |
 | optional field without a value | `null`, the field written (`"opt":null`), unless the type asks its codec to leave such fields out | `null` and a missing field alike: absent |
 
+**Fields without a per-field `required` marker.** A language that does not mark each field required maps the
+rows by its field declarations. In Go, a pointer, `omitempty` or `omitzero` field is optional and any other field is
+required, as the generated schema says; a slice or map field's `null` reads as empty. In TypeScript, a field is
+required unless it is wrapped: `t.optional(X)` is the leave-out shape of the optional rows (absent or `null` reads as
+absent, and a field without a value is left out when written), while `t.nullable(X)` is a nullable optional field (it
+may be absent, and absent or `null` is written as `null`; `t.optional(t.nullable(X))` leaves an absent field out and
+writes a present `null`). A required field given `null` is refused unless it is nullable.
 
 **64-bit integers in TypeScript.** A JavaScript `number` holds integers exactly only up to 2^53−1. The TypeScript library
 reads and writes the full signed 64-bit range of a field declared 64-bit (an opt-in field type held as a `bigint`), with
-the same bytes on the wire as every other library; a field declared as a plain number refuses an integer beyond
-±(2^53−1) as a decoding failure rather than rounding it. This is a language-specific difference, not a different
-behaviour on the wire.
+the same bytes on the wire as every other library; a field declared with `t.integer()` (a plain JavaScript number)
+refuses an integer beyond ±(2^53−1) as a decoding failure rather than rounding it. This is a language-specific
+difference, not a different behaviour on the wire, and is listed on the [differences page](/docs/messaging/differences/).
 
 ## Request headers
 

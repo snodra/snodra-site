@@ -293,8 +293,8 @@ service that runs on two libraries during a migration, must declare the same che
 builds from or copies byte for byte, and let each library send it as written; a service in a single language needs no
 override.
 
-The conformance suite is the worked example: its services in Rust, Kotlin, Go and Python serve the same `conformance.*`
-types on one hub, each declaring the
+The conformance suite is the worked example: its services in Rust, Kotlin, Go, Python and TypeScript serve the same
+`conformance.*` types on one hub, each declaring the
 [shared schemas](https://github.com/snodra/snodra-conformance/blob/main/docs/contract.md#shared-schemas) from the
 runner's `contract/overrides/` as its overrides.
 

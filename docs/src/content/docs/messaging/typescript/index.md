@@ -307,4 +307,6 @@ The library's source, its add-on READMEs and its CI are in the [repository](http
 - A gather, a stream and a subscription need a hub; without one they fail `NEVER_SENT`.
 - Integers are held as JavaScript numbers in the safe range; a wider integer is refused rather than rounded.
 
-The full list is in [API](/docs/messaging/typescript/api/#limits).
+The full list is in [API](/docs/messaging/typescript/api/#limits). The accepted differences from the other official
+libraries — 64-bit integers as `bigint`, RabbitMQ Streams without `replay` until its client release, duration units in
+code — are on [Differences between the official libraries](/docs/messaging/differences/).

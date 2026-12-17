@@ -7,7 +7,7 @@ runs idempotent handlers, publishes through an outbox, and runs sagas with deadl
 
 ```toml
 [dependencies]
-snodra-messaging = "0.16"
+snodra-messaging = "0.17"
 ```
 
 It needs **Snodra Server 0.8 or later**: the library speaks that release's `hub.proto`, and a 0.7 hub reports a

@@ -8,7 +8,7 @@ Snodra hub: the library keeps the hub streams, permits, retries, timeouts, the o
 and the saga runtime, and you write functions.
 
 ```sh
-go get github.com/snodra/snodra-messaging-go@v0.22
+go get github.com/snodra/snodra-messaging-go@v0.24.0
 ```
 
 The library is pre-1.0, so the API may still change between minor versions. The six modules (the core, the four
@@ -110,4 +110,6 @@ follows the shared [specification](/docs/library-authors/).
   read the store).
 - A panic in an adapter is settled as an unknown outcome.
 
-The full list is in [API](/docs/messaging/go/api/#limits).
+The full list is in [API](/docs/messaging/go/api/#limits). What legitimately differs by language — Kafka client
+pass-through, client-tuning code options, duration units in code and the rest — is on
+[Differences between the official libraries](/docs/messaging/differences/).

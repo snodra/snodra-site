@@ -11,6 +11,46 @@ export type Release = {
 // Newest first: the changelog renders the array in order and the teaser takes the first four.
 export const releases: Release[] = [
   {
+    project: "Snodra Messaging for Python",
+    version: "0.22.1",
+    date: "17 Dec 2026",
+    iso: "2026-12-17",
+    summary:
+      "The Python client and its packages at 0.22.1: one configuration, one vocabulary and one behaviour with the other official libraries, the specification gaps retired and the strict codec and store rules aligned.",
+    href: "https://github.com/snodra/snodra-messaging-python/releases/tag/v0.22.1",
+    accent: "amber",
+  },
+  {
+    project: "Snodra Messaging",
+    version: "0.13.2",
+    date: "16 Dec 2026",
+    iso: "2026-12-16",
+    summary:
+      "The Kotlin starter and its add-ons at 0.13.2: the shared configuration, names and behaviour, strict codec and bounded processor stops, ending with another instance's reset stopping the consumer within 8 s.",
+    href: "https://github.com/snodra/snodra-messaging/releases/tag/v0.13.2",
+    accent: "pink",
+  },
+  {
+    project: "Snodra Messaging for Rust",
+    version: "0.17.0",
+    date: "16 Dec 2026",
+    iso: "2026-12-16",
+    summary:
+      "The Rust crates at 0.17.0: one shared configuration and vocabulary with the other libraries, the strict codec and aligned processor, store and RabbitMQ rules.",
+    href: "https://github.com/snodra/snodra-messaging-rs/releases/tag/v0.17.0",
+    accent: "teal",
+  },
+  {
+    project: "Snodra Messaging for Go",
+    version: "0.24.0",
+    date: "16 Dec 2026",
+    iso: "2026-12-16",
+    summary:
+      "The Go modules at v0.24.0: one shared configuration and vocabulary with the other libraries, the strict codec and aligned processor, store and RabbitMQ rules.",
+    href: "https://github.com/snodra/snodra-messaging-go/releases/tag/v0.24.0",
+    accent: "sky",
+  },
+  {
     project: "Snodra Messaging for TypeScript",
     version: "0.4.0",
     date: "13 Dec 2026",
@@ -50,26 +90,6 @@ export const releases: Release[] = [
     accent: "sky",
   },
   {
-    project: "Snodra Messaging for Go",
-    version: "0.22.1",
-    date: "5 Dec 2026",
-    iso: "2026-12-05",
-    summary:
-      "The Go modules at v0.22.1: a service without a hub answers NO_HANDLER at once, and the hub modes are refused at once instead of waiting on a stream that will never open.",
-    href: "https://github.com/snodra/snodra-messaging-go/releases/tag/v0.22.1",
-    accent: "sky",
-  },
-  {
-    project: "Snodra Messaging for Python",
-    version: "0.21.0",
-    date: "4 Dec 2026",
-    iso: "2026-12-04",
-    summary:
-      "The Python client and its packages at 0.21.0: an in-process hub for tests, which ends a replaced stream and names the kind an instance owns.",
-    href: "https://github.com/snodra/snodra-messaging-python/releases/tag/v0.21.0",
-    accent: "amber",
-  },
-  {
     project: "Snodra Event Browser",
     version: "0.4.0",
     date: "4 Dec 2026",
@@ -78,26 +98,6 @@ export const releases: Release[] = [
       "The read-only browser now reads RabbitMQ Streams as well as Kafka: sources, records, lag and live tails on either event store.",
     href: "https://github.com/snodra/snodra-event-browser/releases/tag/v0.4.0",
     accent: "slate",
-  },
-  {
-    project: "Snodra Messaging for Rust",
-    version: "0.16.0",
-    date: "3 Dec 2026",
-    iso: "2026-12-03",
-    summary:
-      "The Rust crate at 0.16.0: an in-process hub for tests, and routing that validates a request's kind and ownership against one snapshot.",
-    href: "https://github.com/snodra/snodra-messaging-rs/releases/tag/v0.16.0",
-    accent: "teal",
-  },
-  {
-    project: "Snodra Messaging",
-    version: "0.11.1",
-    date: "2 Dec 2026",
-    iso: "2026-12-02",
-    summary:
-      "The Kotlin starter and its add-ons at 0.11.1: live saga instances run oldest first in every message store.",
-    href: "https://github.com/snodra/snodra-messaging/releases/tag/v0.11.1",
-    accent: "pink",
   },
   {
     project: "Snodra Server",

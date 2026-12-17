@@ -22,7 +22,7 @@ services:
     image: snodra/snodra-event-browser:0.4.0
     environment:
       SNODRA_SERVER_ADDRESS: static://snodra-server:7000
-      SNODRA_KAFKA_BOOTSTRAP: kafka:19092
+      SNODRA_KAFKA_BOOTSTRAP_SERVERS: kafka:19092
       SNODRA_EVENT_BROWSER_SOURCES: snodra.events
       SNODRA_OTLP_ENDPOINT: http://otel-lgtm:4317
     stop_grace_period: 30s
@@ -74,7 +74,7 @@ The browser's own settings; the server's side of the event browser is two settin
 | `SNODRA_EVENT_BROWSER_LAG_INTERVAL_MS` | `30000` | Period of the lag metric (exported only with `SNODRA_OTLP_ENDPOINT`); `0` turns it off, otherwise at least 1000 |
 | `SNODRA_EVENT_BROWSER_HEALTH_LISTEN` | `0.0.0.0:7010` | Where the gRPC health service listens (`snodra-event-browser --health-check` probes it); `off` turns it off |
 | `SNODRA_SERVICE_NAME` | `snodra-event-browser` | The service name it registers as |
-| `SNODRA_KAFKA_BOOTSTRAP` | `kafka:19092` | The brokers |
+| `SNODRA_KAFKA_BOOTSTRAP_SERVERS` | `broker:19092` | The brokers; the old `SNODRA_KAFKA_BOOTSTRAP` is refused, naming this variable |
 | `SNODRA_KAFKA_PROPERTY_<NAME>` | none | One librdkafka property for every client, the name in capitals with `_` for `.` and `__` for `_` (`SNODRA_KAFKA_PROPERTY_SECURITY_PROTOCOL=SASL_PLAINTEXT` with `SNODRA_KAFKA_PROPERTY_SASL_MECHANISM=PLAIN`, the only SASL provider this build has; the default GSSAPI fails); the properties the add-on fixes itself (`group.id`, ...) are refused, and this browser's build has no Kafka TLS (`SSL` and `SASL_SSL` are refused) |
 | `SNODRA_RABBITMQ_*` | the add-on's defaults | The RabbitMQ Streams add-on's settings, read with `SNODRA_EVENT_STORE=rabbitmq-streams`: `_HOSTS` (`rabbitmq`), `_PORT` (`5552`; `5551` with TLS), `_VIRTUAL_HOST` (`/`), `_USERNAME`/`_PASSWORD` (`_PASSWORD_FILE`; `guest`/`guest`), `_TLS` with the required `_TLS_CA_FILE`, `_LOAD_BALANCER`, `_MANAGEMENT_URL` with its credentials (needed to list live readers), and `_KNOWN_SUBSCRIPTIONS`. The lag view lists the subscriptions the management API shows reading and those named in `_KNOWN_SUBSCRIPTIONS`; without either it lists none. See [the add-on's settings](/docs/add-ons/rabbitmq-streams-event-store/#configuration). |
 

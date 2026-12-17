@@ -278,7 +278,8 @@ The ten level-4 rules the runner does not check yet rest on the library's own te
 
 The remaining limits on RabbitMQ Streams — a delivery's time is the event's `timestamp` header rather than the
 chunk's, its consumer's connection may be a replica, and the add-on declares no `replay` — are in
-[API limits](/docs/messaging/typescript/api/#limits).
+[API limits](/docs/messaging/typescript/api/#limits) and on the
+[differences page](/docs/messaging/differences/).
 
 The conformance runner proves level 1: the CI `conformance` job runs it on every push (runner v0.6.0 against
 `snodra/snodra-server:0.8.1`) and fails on any failed or skipped check ([below](#the-conformance-service-as-the-reference)).

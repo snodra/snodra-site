@@ -483,7 +483,7 @@ test). With it on, every command and query, the saga relay's commands included, 
 of another service: a routing key keeps its instance affinity across the instances of the service, and the request
 gets the hub's flow control, priorities, deadline and metrics. The setting needs a hub: a library refuses to start
 with the hub turned off and this setting on, with an error that names both settings. The Kotlin library names it
-`snodra.messaging.hub.always-route-through-hub`; the Rust, Go and Python libraries read `SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB`.
+`snodra.messaging.hub.always-route-through-hub`; the Rust, Go, Python and TypeScript libraries read `SNODRA_SERVER_ALWAYS_ROUTE_THROUGH_HUB`.
 
 ## Message contracts
 

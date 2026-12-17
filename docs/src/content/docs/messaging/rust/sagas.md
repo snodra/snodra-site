@@ -162,7 +162,7 @@ crate's own runtime (no Kafka, MongoDB or hub):
 
 ```toml
 [dev-dependencies]
-snodra-messaging = { version = "0.16", features = ["testing"] }
+snodra-messaging = { version = "0.17", features = ["testing"] }
 ```
 
 ```rust

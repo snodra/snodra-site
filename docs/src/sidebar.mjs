@@ -171,6 +171,10 @@ export const sidebar = [
         "slug": "messaging"
       },
       {
+        "label": "Differences between the libraries",
+        "slug": "messaging/differences"
+      },
+      {
         "label": "Kotlin library",
         "items": [
           {

@@ -58,7 +58,9 @@ the contract.
 - **compare(a, b)**: the order of two positions of one segment. The core orders positions only through it. A position
   the add-on cannot read (on Kafka, RabbitMQ Streams and in memory: anything but a decimal number) is *invalid*, never
   ordered by a fallback; the core takes an *invalid* answer as "order unknown" (a replay range it cannot place is not
-  treated as passed).
+  treated as passed). In Go, a store's `EventStore.Compare(segment, a, b)` returns `(int, error)`, the error being
+  *invalid* (`snodra.ErrInvalid`); a third-party Go store implements that signature. Kotlin's `compare` returns a
+  `kotlin.Int` and throws, and Rust's `compare` returns `Result<Ordering, EventStoreError>`.
 - **browser()**: its event browser, present exactly when it declares `browse`. Only the Rust interface has this
   operation today; see [Capabilities](#capabilities) for what `browse` means in a library without it.
 
@@ -136,7 +138,7 @@ add-ons always declare `browse`, with or without a management API, whether or no
 |---|---|
 | `memory` | `replay`, `browse`, `lag` |
 | `kafka` | `replay`, `browse`, `lag`, `native-dead-letter` |
-| `rabbitmq-streams` with its management API, metrics collection on | `replay`, `browse`, `lag`, `native-dead-letter` (TypeScript: without `replay` until the client release that carries coders51 #329; listed on the differences page) |
+| `rabbitmq-streams` with its management API, metrics collection on | `replay`, `browse`, `lag`, `native-dead-letter` (TypeScript: without `replay` until the client release that carries [coders51 PR #329](https://github.com/coders51/rabbitmq-stream-js-client/pull/329); listed on the [differences page](/docs/messaging/differences/)) |
 | `rabbitmq-streams` without a management API, or with its metrics off | `browse`, `lag`, `native-dead-letter` |
 
 The RabbitMQ Streams store is opened once at startup (an asynchronous `open` where the language has one): it asks the

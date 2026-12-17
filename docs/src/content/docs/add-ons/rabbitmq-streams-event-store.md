@@ -9,10 +9,10 @@ the broker you operate and you want events in partitioned streams without adding
 
 | Library | Coordinate |
 |---|---|
-| Kotlin | `com.damoreira.snodra:snodra-messaging-rabbitmq:0.11.+` |
-| Rust | `snodra-messaging-rabbitmq = "0.16"` |
-| Go | `github.com/snodra/snodra-messaging-go/rabbitmq` (`go get github.com/snodra/snodra-messaging-go/rabbitmq@v0.22`) |
-| Python | `snodra-messaging-rabbitmq` (`pip install snodra-messaging-rabbitmq~=0.21.0`) |
+| Kotlin | `com.damoreira.snodra:snodra-messaging-rabbitmq:0.13.+` |
+| Rust | `snodra-messaging-rabbitmq = "0.17"` |
+| Go | `github.com/snodra/snodra-messaging-go/rabbitmq` (`go get github.com/snodra/snodra-messaging-go/rabbitmq@v0.24.0`) |
+| Python | `snodra-messaging-rabbitmq` (`pip install snodra-messaging-rabbitmq~=0.22.1`) |
 | TypeScript | `snodra-messaging-rabbitmq@0.4.0` (`npm install snodra-messaging-rabbitmq@0.4.0`) |
 
 The Kotlin module pins the RabbitMQ Stream Java client version; a Spring Boot service that manages
@@ -185,7 +185,8 @@ full TypeScript settings are in [TypeScript configuration](/docs/messaging/types
   `UNSUPPORTED`. The Go and Python add-ons declare `replay` only when the management API is configured and its
   metrics collection is on. The TypeScript add-on declares no `replay` at any level: its pinned client cannot obtain a
   chunk's timestamp or a stream's first record, which a reset needs, so `admin()` throws
-  `EventStoreUnsupportedError('replay')` and the management URL is accepted but never read.
+  `EventStoreUnsupportedError('replay')` and the management URL is accepted but never read (listed on the
+  [differences page](/docs/messaging/differences/)).
 - **No producer deduplication.** A republished event is a duplicate, which markers suppress.
 
 Limits worth knowing: an event over the 1 MiB frame is refused; publishing is one confirm round trip

@@ -1341,6 +1341,9 @@ of `snodra.external.calls` is the handler function's name, never the message typ
   or subscription until its first part or initial result; after that a failure ends it.
 - **A subscription's response can only be overridden as a whole pair.** A checked-in schema on its initial or update
   type is refused; the pair document is given on the request definition with `responseSchema`.
+- **Differences from the other libraries.** The accepted language-specific differences (64-bit integers as `bigint`,
+  RabbitMQ Streams without `replay` until its client release, duration units in code and client-tuning options) are on
+  the [differences page](/docs/messaging/differences/).
 - **Plain integers stay in the JavaScript safe range.** A field declared with `t.integer()` refuses a value beyond
   `±(2^53 - 1)` rather than rounding it; a field declared 64-bit with `t.int64()` holds the full signed 64-bit range as
   a `bigint` with the same bytes on the wire.

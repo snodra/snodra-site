@@ -230,12 +230,18 @@ of the processing rules ([writing-a-library.md, Leases and retentions](/docs/lib
 | `SNODRA_KAFKA_TLS_CLIENT_KEY_FILE` | — | path | none (the client's default) | `kafka.tls.client-key-file` | — | PEM private key of the client certificate. |
 | `SNODRA_KAFKA_ADMIN_TIMEOUT_MS` | `SNODRA_KAFKA_ADMIN_TIMEOUT` | duration | `10000` (10s) | `kafka.admin-timeout` | — | The most one call to the brokers waits (an admin call, a commit, a status refresh's offsets). |
 | `SNODRA_KAFKA_STATUS_REFRESH_MS` | `SNODRA_KAFKA_STATUS_REFRESH` | duration | `1000` (1s) | `kafka.status-refresh` | — | How often a subscription refreshes the end offsets its lag is counted against. |
-| `SNODRA_KAFKA_MAX_POLL_RECORDS` | — | integer | `100` | `kafka.max-poll-records` | — | The most records one poll takes. |
+| `SNODRA_KAFKA_MAX_POLL_RECORDS` | — | integer | `100` | `kafka.max-poll-records` | — | The most records one poll takes; see how each client maps it below. |
 
 The security rows from `SNODRA_KAFKA_SECURITY_PROTOCOL` to `SNODRA_KAFKA_TLS_CLIENT_KEY_FILE` are the **shared
 subset**: every library maps them onto its own Kafka client (the Java client's `security.protocol`, `sasl.mechanism`,
 `sasl.jaas.config` and `ssl.*` settings, librdkafka's, franz-go's options, aiokafka's arguments). Every other client
 setting is each language's own pass-through ([Language-specific settings](#language-specific-settings)).
+
+`SNODRA_KAFKA_MAX_POLL_RECORDS` maps to each client's own bound: Kotlin sets the Java client's `max.poll.records`;
+Go hands it to franz-go's `kgo.PollRecords`; Python sets aiokafka's `max_poll_records` (and the `max_records` of each
+`getmany` call); Rust sets librdkafka's `queued.min.messages`, the records prefetched per partition (librdkafka has no
+max-poll-records; a pass-through value for `queued.min.messages` is kept instead); and TypeScript bounds the records
+the add-on itself holds for a subscription (its client fetches in bytes). Every library rejects a value below 1.
 
 The subset has **no defaults of its own**: a subset variable that is unset sets nothing, and the client's own
 default applies, or what the library's pass-through sets for that setting.
@@ -258,7 +264,7 @@ The client keys each subset setting covers count as the same setting, whichever 
 | Subset setting | Java client keys (Kotlin) | librdkafka keys (Rust, TypeScript) |
 |---|---|---|
 | `SNODRA_KAFKA_SECURITY_PROTOCOL` | `security.protocol` | `security.protocol` |
-| `SNODRA_KAFKA_SASL_MECHANISM` | `sasl.mechanism` | `sasl.mechanism` (alias `sasl.mechanisms`) |
+| `SNODRA_KAFKA_SASL_MECHANISM` | `sasl.mechanism` | `sasl.mechanisms` (alias `sasl.mechanism`) |
 | `SNODRA_KAFKA_SASL_USERNAME`, `_PASSWORD`, `_PASSWORD_FILE` | `sasl.jaas.config` | `sasl.username`, `sasl.password` |
 | `SNODRA_KAFKA_TLS_CA_FILE` | `ssl.truststore.location`, `ssl.truststore.certificates`, `ssl.truststore.type` | `ssl.ca.location`, `ssl.ca.pem` |
 | `SNODRA_KAFKA_TLS_CLIENT_CERT_FILE`, `_KEY_FILE` | `ssl.keystore.location`, `ssl.keystore.certificate.chain`, `ssl.keystore.key`, `ssl.keystore.type` | `ssl.certificate.location`, `ssl.certificate.pem`, `ssl.key.location`, `ssl.key.pem` |
@@ -306,9 +312,18 @@ the startup naming the variable.
 | `SNODRA_STORE_SQL_URL` | — | string, secret | required | `spring.datasource.url` | — | Exception to the naming rule. |
 | `SNODRA_STORE_SQL_DIALECT` | — | enum: `postgresql`, `mysql` | detected from the database | `store.jdbc.dialect` | `SNODRA_STORE_SQL_DRIVER` | `postgres` is refused. |
 | `SNODRA_STORE_SQL_NOTIFY` | — | boolean | `true` | `store.jdbc.notify` | — | PostgreSQL `LISTEN`/`NOTIFY` wakes the relays; off, they poll. |
-| `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` | `SNODRA_STORE_SQL_PURGE_INTERVAL` | duration | `60000` (1m) | `store.jdbc.purge-interval` | — | `0` turns the purge off. |
+| `SNODRA_STORE_SQL_PURGE_INTERVAL_MS` | `SNODRA_STORE_SQL_PURGE_INTERVAL` | duration | `60000` (1m) | `store.jdbc.purge-interval` | — | `0` turns the purge off; see the note below for the code-side values. |
 | `SNODRA_STORE_MONGO_URI` | — | string, secret | required | `spring.mongodb.uri` | — | Exception to the naming rule. |
 | `SNODRA_STORE_MONGO_DATABASE` | — | string | the database `SNODRA_STORE_MONGO_URI` names | `spring.mongodb.database` | — | Exception to the naming rule. Optional when the URI names a database (set, it wins over the URI's); required when the URI names none. |
+
+**The SQL purge interval in code.** In the environment, `SNODRA_STORE_SQL_PURGE_INTERVAL_MS=0` (or the unit form's
+`0`) turns the background purge off in every library, and a negative value is refused. In code the libraries differ:
+Kotlin's `purgeInterval` is a `java.time.Duration` (zero or negative turns the purge off), Rust's
+`SqlxSettings::purge_interval` is a `std::time::Duration` (`Duration::ZERO` turns it off, the default is one minute),
+and Python's `purge_interval` is seconds where a zero or negative interval turns it off (zero is stored as `-1.0`); in
+Go's `sql.Config.PurgeInterval` and TypeScript's `purgeInterval` (milliseconds), a value of `0` means the default of one
+minute and a negative value turns the purge off. In code, the zero-means-default and negative-means-off split is the Go
+and TypeScript idiom; the environment variable has the same meaning in all five.
 
 ## Old names
 
