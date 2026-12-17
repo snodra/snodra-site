@@ -99,21 +99,21 @@ TypeScript, through `sqlConfigFromEnv()` and `sql()`:
 | Setting | Default | Meaning |
 |---|---|---|
 | `url` | `SNODRA_STORE_SQL_URL`, required | `postgres://...`, `postgresql://...` or `mysql://...` |
-| `driver` | the URL's scheme (`SNODRA_STORE_SQL_DRIVER`) | `postgres` or `mysql`; set it only when the scheme does not say |
-| `notify` | `true` (`SNODRA_STORE_SQL_NOTIFY`) | PostgreSQL: an append's transaction sends `NOTIFY snodra_outbox` and the store listens, so the relay claims at once; turn it off behind PgBouncer in transaction mode. MySQL always polls |
+| `dialect` | the URL's scheme (`SNODRA_STORE_SQL_DIALECT`) | `postgresql` or `mysql`; set it only when the scheme does not say; `postgres` and the old `SNODRA_STORE_SQL_DRIVER` are refused, the old name naming `SNODRA_STORE_SQL_DIALECT` |
+| `notify` | `true` (`SNODRA_STORE_SQL_NOTIFY`; shared boolean rules, blank is unset) | PostgreSQL: an append's transaction sends `NOTIFY snodra_outbox` and the store listens, so the relay claims at once; turn it off behind PgBouncer in transaction mode. MySQL always polls |
 | `maxConnections` | `10`, at least 2 | The pool: a write that commits on its own inside the service's transaction takes a second connection |
-| `purgeIntervalMs` (`SNODRA_STORE_SQL_PURGE_INTERVAL_MS`), since 0.4.0 | 60000 | How often retention runs; the variable at `0` or negative, or a negative field, turns the purge off (a field of `0` is the default) |
-| `outboxRetentionMs` (`SNODRA_OUTBOX_RETENTION_MS`), since 0.4.0 | 7d | Sent outbox rows |
-| `idempotencyRetentionMs` (`SNODRA_IDEMPOTENCY_RETENTION_MS`), since 0.4.0 | 30d | Processed-event markers |
-| `externalCallsRetentionMs`, `sagasEndedRetentionMs`, `sagasFailedRetentionMs` (`SNODRA_EXTERNAL_CALLS_RETENTION_MS`, `SNODRA_SAGAS_ENDED_RETENTION_MS`, `SNODRA_SAGAS_FAILED_RETENTION_MS`), since 0.4.0 | 30d | External calls after their last update, ended sagas, what failed for good |
-| `sagasDispatchRetentionMs`, `deadlinesRetentionMs` (`SNODRA_SAGAS_DISPATCH_RETENTION_MS`, `SNODRA_DEADLINES_RETENTION_MS`), since 0.4.0 | 7d | Dispatched saga entries, fired or cancelled deadlines |
+| `purgeInterval` (`SNODRA_STORE_SQL_PURGE_INTERVAL_MS`, unit form `_PURGE_INTERVAL`), since 0.4.0 | 60000 | How often retention runs; `0` turns the purge off, in the variable and in code, and a negative field in code does too; a negative variable is refused |
+| `outboxRetention` (`SNODRA_OUTBOX_RETENTION_MS`, unit form `_RETENTION`), since 0.4.0 | 7d | Sent outbox rows |
+| `idempotencyRetention` (`SNODRA_IDEMPOTENCY_RETENTION_MS`, unit form `_RETENTION`), since 0.4.0 | 30d | Processed-event markers |
+| `externalCallsRetention`, `sagasEndedRetention`, `sagasFailedRetention` (`SNODRA_EXTERNAL_CALLS_RETENTION_MS`, `SNODRA_SAGAS_ENDED_RETENTION_MS`, `SNODRA_SAGAS_FAILED_RETENTION_MS`; each with its unit form), since 0.4.0 | 30d | External calls after their last update, ended sagas, what failed for good |
+| `sagasDispatchRetention`, `deadlinesRetention` (`SNODRA_SAGAS_DISPATCH_RETENTION_MS`, `SNODRA_DEADLINES_RETENTION_MS`; each with its unit form), since 0.4.0 | 7d | Dispatched saga entries, fired or cancelled deadlines |
 
-Since 0.4.0 `sqlConfigFromEnv()` reads the purge interval and
-the retentions (each a positive whole number of milliseconds; a blank variable keeps the default, and a value it
-cannot read is a `ConfigurationError` naming the variable), and the store's one background loop purges by them, as
-the Go and Python stores do. `sql()` refuses a blank URL, a driver that is neither `postgres` nor `mysql`, a URL whose
-scheme names neither, and a pool below two, with `ConfigurationError` naming the field — never a part of the URL,
-which can hold a password. A
+Since 0.4.0 `sqlConfigFromEnv()` reads the dialect, notify, the purge interval and the retentions (each a positive
+duration with its unit form, never both; a blank variable keeps the default, and a value it cannot read or a duration
+set in both forms is a `ConfigurationError` naming the variable and its value), and the store's one background loop
+purges by them, as the Go and Python stores do. `sql()` refuses a blank URL, a dialect that is neither `postgresql`
+nor `mysql`, a URL whose scheme names neither, and a pool below two, with `ConfigurationError` naming the field — never
+a part of the URL, which can hold a password. A
 MySQL 8.4 server authenticates with `caching_sha2_password`; over a plaintext connection `mysql2` needs the server's
 public key, which it fetches only with `?allowPublicKeyRetrieval=true` in the URL (or with TLS). The store
 implements the outbox, the processed-event markers, the dead letters, the processors' control state and, since 0.4.0,

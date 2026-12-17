@@ -141,17 +141,18 @@ TypeScript, through `rabbitmqConfigFromEnv()` and `rabbitmq()`:
 | `tls` | `false` (`SNODRA_RABBITMQ_TLS`) | TLS to every node, verified against the CA file |
 | `tlsCaFile` | none (`SNODRA_RABBITMQ_TLS_CA_FILE`) | PEM CA certificates; required with TLS, read and checked when the store is built |
 | `loadBalancer` | `false` (`SNODRA_RABBITMQ_LOAD_BALANCER`) | The hosts are a load balancer |
-| `offsetStoreMessages` / `offsetStoreIntervalMs` | 10 000 / 5 000 (`SNODRA_RABBITMQ_OFFSET_STORE_MESSAGES`, `_INTERVAL_MS`) | Store a position after so many acknowledgements, or this often |
-| `confirmTimeoutMs` | 30 000 (`SNODRA_RABBITMQ_CONFIRM_TIMEOUT_MS`) | The longest a publish waits for the broker's confirm |
+| `offsetStoreMessages` / `offsetStoreInterval` | 10 000 / 5 000 (`SNODRA_RABBITMQ_OFFSET_STORE_MESSAGES`, `SNODRA_RABBITMQ_OFFSET_STORE_INTERVAL_MS`, unit form `_OFFSET_STORE_INTERVAL`) | Store a position after so many acknowledgements, or this often |
+| `confirmTimeout` | 30 000 (`SNODRA_RABBITMQ_CONFIRM_TIMEOUT_MS`, unit form `_CONFIRM_TIMEOUT`) | The longest a publish waits for the broker's confirm |
 | `managementUrl` | none (`SNODRA_RABBITMQ_MANAGEMENT_URL`) | The management API's root without credentials; accepted but unread (no `replay`, `SPEC-GAPS.md` SG-32) |
 | `managementUsername` / `managementPassword` / `managementPasswordFile` / `managementCaFile` | the stream user's (`SNODRA_RABBITMQ_MANAGEMENT_USERNAME`, `SNODRA_RABBITMQ_MANAGEMENT_PASSWORD`, `SNODRA_RABBITMQ_MANAGEMENT_PASSWORD_FILE`, `SNODRA_RABBITMQ_MANAGEMENT_CA_FILE`) | The management API's own login and CA |
-| `managementTimeoutMs`, `requestTimeoutMs`, `statusRefreshMs` | 5 000, 10 000, 2 000 | The bounds of one management call, one node request, one offset refresh |
+| `managementTimeout`, `requestTimeout`, `statusRefresh` | 5 000, 10 000, 5 000 (`SNODRA_RABBITMQ_MANAGEMENT_TIMEOUT_MS`, `SNODRA_RABBITMQ_REQUEST_TIMEOUT_MS`, `SNODRA_RABBITMQ_STATUS_REFRESH_MS`; each with its unit form) | The bounds of one management call, one node request, one offset refresh |
 | `frameMax`, `heartbeat` | 1 048 576, 30 | The client's frame limit and heartbeat |
 
 `rabbitmq()` refuses an empty host list, a port outside 1 to 65535, TLS without a CA file, a CA file or a password
 file that cannot be read, a non-positive bound, a negative heartbeat and a management URL with credentials, all when
-the store is built. `rabbitmqConfigFromEnv()` refuses a boolean variable that is not a boolean, naming it. The store
-connects on its first call and never creates a stream; its client is pure JavaScript on Node 24 and 26, and its tests
+the store is built. `rabbitmqConfigFromEnv()` reads the shared rules: a blank variable is unset, a boolean accepts
+`on`/`off`/`yes`/`no`/`1`/`0` in any case, and a duration takes its `_MS` form or its unit form, never both; a bad
+value is refused naming the variable and its value. The store connects on its first call and never creates a stream; its client is pure JavaScript on Node 24 and 26, and its tests
 run against RabbitMQ 4.4.0 with the stream, stream-management and management plugins, over a six-partition super
 stream, and run the event-store kit at level 2 (all nine checks) and at level 3 (the four its declarations pick). The
 full TypeScript settings are in [TypeScript configuration](/docs/messaging/typescript/configuration/).

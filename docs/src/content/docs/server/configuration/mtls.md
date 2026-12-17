@@ -96,6 +96,21 @@ turns TLS on and cannot be combined with a token or a JWT
 are refused, naming their replacement; a client certificate turns TLS on and cannot be combined with a token or a JWT
 ([Python configuration](/docs/messaging/python/configuration/#authenticating-with-a-client-certificate-mtls)).
 
+## TypeScript client
+
+```sh
+SNODRA_SERVICE_NAME=billing-service
+SNODRA_SERVER_TLS_CLIENT_CERT_FILE=/etc/snodra/tls/billing-service.pem
+SNODRA_SERVER_TLS_CLIENT_KEY_FILE=/etc/snodra/tls/billing-service.key
+SNODRA_SERVER_TLS_CA_FILE=/etc/snodra/hub-ca.pem
+```
+
+`SNODRA_SERVER_TLS_CLIENT_CERT_FILE`, `SNODRA_SERVER_TLS_CLIENT_KEY_FILE` and `SNODRA_SERVER_TLS_CA_FILE`, read by
+`settingsFromEnv()` (or the `clientCert`, `clientKey` and `tlsCa` settings in code); the older names
+(`SNODRA_SERVER_TLS_CLIENT_CERT`, `SNODRA_SERVER_TLS_CLIENT_KEY`, `SNODRA_SERVER_TLS_CA`) are refused at startup,
+naming their replacement; a client certificate turns TLS on and cannot be combined with a token or a JWT
+([TypeScript configuration](/docs/messaging/typescript/configuration/#tls-and-mutual-tls)).
+
 ## Rotation and expiry
 
 Every official library re-reads the files every few seconds. A valid new pair triggers a rollover one hub at

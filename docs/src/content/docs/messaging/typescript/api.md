@@ -3,7 +3,7 @@ title: "API"
 ---
 
 The package is `snodra-messaging`, imported by its npm name. Its entry point exports `message`, `t`, `App`,
-`settingsFromEnv`, `RetryPolicy`, the guards (`authenticated`, `role`, `callerMatches`, `messageMatches`), the
+`settingsFromEnv`, `RetryPolicy`, the buses (`CommandBus`, `QueryBus`, `EventBus`) and `DeadLetterAdmin`, the guards (`authenticated`, `role`, `callerMatches`, `messageMatches`), the
 event-store and message-store ports with their errors, `MemoryEventStore` and `MemoryStore`, the `Telemetry` interface
 with `NoTelemetry`, the stable errors and the types their signatures need; the `snodra-messaging/testing` subpath
 exports the two conformance kits and the saga fixture `sagaFixture`. Everything else is internal. This
@@ -71,6 +71,7 @@ export const OrderRecord = message('orders.OrderRecord', {
   shape: t.object({
     orderId: t.string(),
     quantity: t.integer(),
+    ledgerId: t.int64(),
     note: t.nullable(t.string()),
     lines: t.array(t.object({ sku: t.string(), count: t.integer() })),
     tags: t.set(t.string()),
@@ -94,7 +95,8 @@ marked optional.
 | Builder | TypeScript value | Written on the wire |
 |---|---|---|
 | `t.string()` | `string` | a JSON string |
-| `t.integer()` | `number` | a JSON integer in the safe range |
+| `t.integer()` | `number` | a JSON integer in the safe range (`±(2^53 - 1)`) |
+| `t.int64()` | `bigint` | a signed 64-bit JSON integer, every digit exact |
 | `t.number()` | `number` | a finite JSON number |
 | `t.boolean()` | `boolean` | a JSON boolean |
 | `t.timestamp()` | `Date` | an ISO 8601 string in UTC |
@@ -115,6 +117,7 @@ A value is validated when the definition builds it:
 const order = OrderRecord({
   orderId: 'o-1',
   quantity: 2,
+  ledgerId: 9007199254740993n,
   note: null,
   lines: [{ sku: 'sku-1', count: 2 }],
   tags: new Set(['gift']),
@@ -132,7 +135,9 @@ const order = OrderRecord({
   the field: a missing required field, a field the shape does not declare, a fractional integer, a string where an
   integer is declared, a `bigint`, an invalid `Date` or a `Uint8Array` where something else is declared.
 - An integer is a safe integer (`-(2^53 - 1)` to `2^53 - 1`); `-0` reads as `0`. A wider integer is refused rather
-  than rounded.
+  than rounded. A field declared with `t.int64()` takes a `bigint` over the full signed 64-bit range
+  (`-9223372036854775808n` to `9223372036854775807n`): every digit is kept exactly, a plain number is refused for it,
+  and its bytes on the wire and generated schema (`{"type":"integer"}`) are the same as every other library's.
 - A nullable field is also optional: it may be omitted as well as set to `null`. An optional field may be omitted.
 - A value built by a definition is linked to it internally, which is how a send finds the request's wire type and
   shape. A hand-built object has no such link and is refused by a send with a `TypeError`.
@@ -173,6 +178,8 @@ JavaScript `number` never rounds an integer on the way:
   `90071992547409910e-1` included; a value with a fractional part, a string, any other non-number and a value outside
   that range are refused (`INVALID_REQUEST`), never rounded (`SPEC-GAPS.md`, SG-1 and SG-2).
 - Only a value that already is a safe integer is written for an integer field; anything else is refused.
+- An `int64` field is read from its exact token as a `bigint` (integer-valued forms included) and written as its exact
+  decimal digits; a plain number is never accepted for it, and a value outside the signed 64-bit range is refused.
 - A declared integer field that is absent, or `null`, is left to the shape: refused unless it is optional or
   nullable.
 - The codec checks the top-level fields; the message layer validates every integer of the shape, nested ones included,
@@ -228,7 +235,7 @@ and a call made while it is retried waits for a hub and fails `NEVER_SENT` rathe
 
 ## Handlers
 
-`commandHandler`, `queryHandler`, `streamHandler` and `subscriptionHandler` register one type each. Registration is
+`commandHandler`, `queryHandler`, `streamingQueryHandler` and `subscriptionQueryHandler` register one type each. Registration is
 closed once `start()` is called: a later registration throws `RegistrationClosedError`, and a second handler for the
 same type throws a `TypeError`.
 
@@ -324,11 +331,11 @@ function getOrder(query: GetOrder): Order {
 
 ## Sending
 
-`app.send(...)` sends a command and `app.query(...)` a point query; both resolve with the decoded reply. The request's
+`app.commands.send(...)` sends a command and `app.queries.send(...)` a point query; both resolve with the decoded reply. The request's
 wire type and shape are the definition that built the value, so pass `PlaceOrder({...})`, not a hand-built object.
 
 ```ts
-const receipt = await app.send(PlaceOrder({ orderId: 'o-1', quantity: 2, placedAt: new Date() }), OrderReceipt, {
+const receipt = await app.commands.send(PlaceOrder({ orderId: 'o-1', quantity: 2, placedAt: new Date() }), OrderReceipt, {
   routingKey: 'o-1',
   timeoutMs: 3000,
   headers: { 'tenant-id': 'acme' },
@@ -339,6 +346,7 @@ const receipt = await app.send(PlaceOrder({ orderId: 'o-1', quantity: 2, placedA
 | Option | Meaning |
 |---|---|
 | `routingKey` | requests of one type with the same key reach the same instance |
+| `priority` | `Request.priority` (a 32-bit integer): higher first when the hub queues requests for a busy handler; absent uses `AppSettings.priorities` for the type, else 0 |
 | `timeoutMs` | this call's timeout, an integer from 0 to 4294967295; `0` or absent uses the app's setting, and with none the hub applies its per-type override or its default |
 | `signal` | an `AbortSignal`; after the request was written, aborting sends the hub a `Cancel` |
 | `headers` | extra headers the handler sees; a name the library sets itself is refused with `ReservedHeaderError` before anything is sent |
@@ -356,7 +364,7 @@ the caller aborted before the write — fails `NEVER_SENT`, so sending it again 
 whose answer never arrived fails `OUTCOME_UNKNOWN`.
 
 A request sent inside a handler carries the handled request's correlation id, its valid `traceparent` and
-`tracestate`, and, with `SNODRA_FORWARD_JWT` on, its `authorization` header. A valid `traceparent` is a W3C one of
+`tracestate`, and, with `SNODRA_SECURITY_FORWARD_JWT` on, its `authorization` header. A valid `traceparent` is a W3C one of
 version `00` in lower-case hex whose trace id and parent id are not all zeros; an invalid one is dropped, never passed
 on. A request sent outside any handling carries neither.
 
@@ -415,10 +423,10 @@ attempt, with every attempt in its duration.
 
 | Mode | Asking | Serving | Answer |
 |---|---|---|---|
-| point | `query` | `queryHandler` | one result from one instance |
-| scatter-gather | `gather` | `queryHandler` with `{ shared: true }` | the answers of every instance of every owner |
-| streaming | `stream` | `streamHandler` | many items, under the caller's credit |
-| subscription | `subscribe` | `subscriptionHandler` | an initial result, then updates until it is closed |
+| point | `queries.send` | `queryHandler` | one result from one instance |
+| scatter-gather | `queries.scatterGather`, `queries.scatterGatherStream` | `queryHandler` with `{ shared: true }` | the answers of every instance of every owner |
+| streaming | `queries.stream` | `streamingQueryHandler` | many items, under the caller's credit |
+| subscription | `queries.subscribe` | `subscriptionQueryHandler` | an initial result, then updates until it is closed |
 
 The query types the rest of this section uses:
 
@@ -440,7 +448,7 @@ export const OrderStatus = message('orders.OrderStatus', {
 ### Scatter-gather
 
 ```ts
-const gathered = await app.gather(Inventory({ item: 'sku-1' }), InventoryLevel, { timeoutMs: 2000 });
+const gathered = await app.queries.scatterGather(Inventory({ item: 'sku-1' }), InventoryLevel, { timeoutMs: 2000 });
 for (const part of gathered.parts) {
   if (part.error !== undefined) {
     console.error(part.service, part.instance, part.error.message);
@@ -457,16 +465,26 @@ part carries the target's `service` and `instance` and either its decoded `value
 independently, so narrow both. The hub's own error (no live target, a command type, a subscription type) rejects the
 call. The local guard is the hub's bound plus 1 s; a timeout or an abort after the write sends the hub a `Cancel`.
 
+`app.queries.scatterGatherStream(...)` reads the same gather as the parts arrive: an async iterable of each target's
+answer, nothing sent until the first `next()`, a failure of the whole gather raised after the parts that came before
+it, and leaving the loop early drops the later parts without sending a `Cancel`.
+
+```ts
+for await (const part of app.queries.scatterGatherStream(Inventory({ item: 'sku-1' }), InventoryLevel)) {
+  console.log(part.service, part.value?.level, part.error?.message);
+}
+```
+
 ### Streaming
 
 ```ts
-const lines = app.stream(ListOrders({ customerId: 'c-1' }), OrderLine, { initialCredit: 16, maxResults: 100 });
+const lines = app.queries.stream(ListOrders({ customerId: 'c-1' }), OrderLine, { initialCredit: 16, maxResults: 100 });
 for await (const line of lines) {
   console.log(line.orderId, line.total);
 }
 ```
 
-`app.stream` sends `RequestMode.STREAMING` on the first `next()`, numbers the parts from 1, and yields the decoded
+`app.queries.stream` sends `RequestMode.STREAMING` on the first `next()`, numbers the parts from 1, and yields the decoded
 items under the credit it grants: `initialCredit` (64 when absent) before the first `Flow`, then half the window
 after that many parts were consumed. A `break`, `return()`, an abort or a lost reader sends the hub a `Cancel`. The
 local guard waits the hub's bound plus 1 s between parts, and twice the hub's bound plus that margin for the first,
@@ -477,14 +495,14 @@ ended the stream. A `ReplyEnd` with an error answers its code; a lost hub stream
 ### Subscription
 
 ```ts
-const subscription = await app.subscribe(WatchOrder({ orderId: 'o-1' }), OrderStatus, OrderStatus);
+const subscription = await app.queries.subscribe(WatchOrder({ orderId: 'o-1' }), OrderStatus, OrderStatus);
 console.log('initial:', subscription.initial.status);
 for await (const update of subscription) {
   console.log('update:', update.status);
 }
 ```
 
-`app.subscribe` sends `RequestMode.SUBSCRIPTION` and waits for the initial result (`ReplyPart.seq` 1) before it
+`app.queries.subscribe` sends `RequestMode.SUBSCRIPTION` and waits for the initial result (`ReplyPart.seq` 1) before it
 returns `{ initial, ... }`; the updates follow as an async iterator. A quiet subscription has no idle timeout. The
 initial part takes one credit, and the library refills half the window as the caller consumes, the initial part
 included. Breaking out, `sub.cancel()`, `return()` or an abort cancels the subscription at the hub. A gap in the parts
@@ -492,13 +510,13 @@ is `LOST_PARTS`; a lost hub stream is `OUTCOME_UNKNOWN`.
 
 ### Serving a stream or a subscription
 
-`streamHandler(request, item, handler)` runs an async generator: each yielded item is one `ReplyPart` numbered 1, 2,
+`streamingQueryHandler(request, item, handler)` runs an async generator: each yielded item is one `ReplyPart` numbered 1, 2,
 3, …, written only under the caller's credit, and one `ReplyEnd` follows.
 
 ```ts
 const orders = new Map<string, number>(); // order id to total, for the example
 
-app.streamHandler(ListOrders, OrderLine, async function* (query, ctx) {
+app.streamingQueryHandler(ListOrders, OrderLine, async function* (query, ctx) {
   for (const [orderId, total] of orders) {
     if (ctx.signal.aborted) {
       return;
@@ -512,11 +530,11 @@ A streaming handler's items are `unknown` to the compiler, so build each with it
 re-encodes it. A handler that waits for credit past `SNODRA_SERVER_STREAM_CREDIT_TIMEOUT_MS` (10 minutes) ends the
 stream with `TIMEOUT`; a hub `Cancel` stops it with nothing more written.
 
-`subscriptionHandler(request, { initial, update }, handler)` answers the initial request `<id>#0` like a query and
+`subscriptionQueryHandler(request, { initial, update }, handler)` answers the initial request `<id>#0` like a query and
 returns an `Updates` handle:
 
 ```ts
-const watches = app.subscriptionHandler(
+const watches = app.subscriptionQueryHandler(
   WatchOrder,
   { initial: OrderStatus, update: OrderStatus },
   (query) => OrderStatus({ orderId: query.orderId, status: 'placed' }),
@@ -532,7 +550,7 @@ watches.fail((query) => query.orderId === 'o-2', new HandlerError('watch failed'
 left out or `undefined` selects every served subscription of the type. A target is registered when its request is
 read, before its admission; an update emitted meanwhile is held and written first, or dropped when the admission is
 refused or the hub cancels it. `SNODRA_SERVER_MAX_SUBSCRIPTIONS` (1024) bounds them, and one more is
-`RESOURCE_EXHAUSTED`. `stop()` ends every served subscription with a `ReplyEnd` before it half-closes.
+`RESOURCE_EXHAUSTED`. `shutdown()` ends every served subscription with a `ReplyEnd` before it half-closes.
 
 The subscription type is declared in `Register.subscription_query_types` on every `Register`, so the hub serves it in
 mode `SUBSCRIPTION` only. A unary request of a streaming or subscription type answers `INVALID_REQUEST` naming the
@@ -564,15 +582,15 @@ export type OrderPlaced = t.Infer<typeof OrderPlaced>;
 app.eventHandler(OrderPlaced, async (event, ctx) => {
   // ctx is a HandlerContext: the event's correlationId and headers, no caller, a signal aborted at shutdown.
   await projections.apply(event);
-}, { processor: 'projections' });
+}, { processingGroup: 'projections' });
 
 // Appends the event to the outbox in the transaction bound to the current context.
-await app.publish(OrderPlaced({ orderId: 'o-1', total: 2500 }), { key: 'o-1' });
+await app.events.publish(OrderPlaced({ orderId: 'o-1', total: 2500 }), { key: 'o-1' });
 ```
 
 ### Registering an event handler
 
-`app.eventHandler(definition, handler, options?)` registers the handler of one event type. `options.processor` names
+`app.eventHandler(definition, handler, options?)` registers the handler of one event type. `options.processingGroup` names
 the processor (`[a-z0-9][a-z0-9-]{0,47}`; `default` when absent): a processor has its own subscription
 `<prefix>.<processor>` and its own processed-event markers, so one event type handled in two processors reaches both,
 and a failure in one does not affect the other. Several handlers of one type in one processor all run, in
@@ -591,7 +609,7 @@ type is refused, naming both (`SPEC-GAPS.md`, SG-21).
 
 ### Publishing
 
-`app.publish(value, { key, signal })` builds the event from the definition that built `value` and appends it to the
+`app.events.publish(value, { key, signal })` builds the event from the definition that built `value` and appends it to the
 service's outbox. A hand-built object is refused (`ConfigurationError`), because the event type cannot be recovered
 from it, and so is a publish without a store or an event store (the message names the missing add-on). `key` is the
 event's order key, typically the aggregate id: events of one key reach a processor in publish order, and an absent key
@@ -605,8 +623,8 @@ fresh UUID), `correlationId` (the handled message's, a fresh UUID outside any ha
 `timestamp` (its creation time), `source` (`SNODRA_EVENTS_SOURCE`, `snodra.events`), `userId` (the verified caller's
 subject, empty when anonymous) and `traceparent` when the work that publishes carries one, plus
 `snodra-schema-version`. The payload is checked when it is appended: a JSON object of at most 100 levels, and an
-integer outside `±(2^53 - 1)` is refused with `MessageStoreInvalidMessageError` (`checkOutboxPayload` is the same
-check, exported).
+integer outside the signed 64-bit range is refused with `MessageStoreInvalidMessageError` (`checkOutboxPayload` is the
+same check, exported). A 64-bit field's `bigint` is written as the exact integer digits.
 
 ### The outbox relay
 
@@ -626,7 +644,7 @@ One relay never sends one entry twice while it runs.
 ### The consumer
 
 Every processor reads its own subscription `<prefix>.<processor>` (`SNODRA_EVENTS_SUBSCRIPTION_PREFIX`, the service
-name when absent) unless `SNODRA_CONSUMER_ENABLED` is false. For every record it delivers:
+name when absent) unless `SNODRA_EVENTS_CONSUMER_ENABLED` is false. For every record it delivers:
 
 - **Stage 1 in one transaction.** The consumer records the processed-event marker
   `processor:<processor>:<eventId>` and runs the processor's handlers in one transaction, so the marker and the
@@ -636,7 +654,7 @@ name when absent) unless `SNODRA_CONSUMER_ENABLED` is false. For every record it
 - **Another version is skipped.** A record whose `snodra-schema-version` is not the version this processor consumes is
   counted `skipped`, logged once per type and version, and acknowledged: a newer publisher and an older consumer
   coexist. An absent header reads as version 1.
-- **A failing handler is retried.** `SNODRA_CONSUMER_MAX_ATTEMPTS` attempts in all (5), one fixed second apart, then
+- **A failing handler is retried.** `SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` attempts in all (5), one fixed second apart, then
   the record is parked as a dead letter, or logged and counted `failed` in the `log` mode
   ([Dead letters](#dead-letters); `SPEC-GAPS.md`, SG-23).
 - **A record that cannot be read is not retried.** No `type` header, a malformed `snodra-schema-version` or a payload
@@ -649,7 +667,7 @@ name when absent) unless `SNODRA_CONSUMER_ENABLED` is false. For every record it
   doubling to 30 s, starting over after a record or 30 s of life.
 
 A processor handles one record at a time. Its handlers receive the decoded event and a `HandlerContext` filled from
-the record. `stop()` drains the record in hand (at most 5 s) before it closes the subscriptions, so a record is never
+the record. `shutdown()` drains the record in hand (at most 5 s) before it closes the subscriptions, so a record is never
 abandoned mid-handling; one that is left unacknowledged comes again to the next subscription of the name.
 
 ### Dead letters
@@ -662,13 +680,20 @@ sequenced per `(processor, key)`, so one key's records stay in order, and a lett
 duplicate and is acknowledged; the hub's dead-letter controls — list, retry, retry all and discard — are served by the
 processor control plane ([Processor control](#processor-control)).
 
+From the service's own code, `app.deadLetters` administers the same letters once the app is started:
+`list(processor?, limit?)`, `get(id)`, `count(processor?)`, `retry(id)`, `retryAll(processor)` and `discard(id)`.
+`retry` returns `{ result, detail }` with `result` one of `Retried`, `Duplicate`, `Failed`, `Blocked`, `Skipped`,
+`NotRetriable` or `NotFound`; `retryAll` counts `retried`, `failed`, `blocked` and `skipped`. A retry runs the
+processor's handlers in the transaction that deletes the letter; `discard` deletes it. Every call needs the
+`collection` mode and a message store, and refuses otherwise.
+
 ### Processor control
 
-`app.pauseProcessor(processor, { signal, timeoutMs })` pauses a processor on every instance of the service: the pause
+`app.processorControl.pause(processor, { signal, timeoutMs })` pauses a processor on every instance of the service: the pause
 is written to the message store as `local`, this instance stops delivering at once without leaving the processor's
-subscription, and the other instances follow within the 5 s control poll. `app.resumeProcessor(processor, options?)`
+subscription, and the other instances follow within the 5 s control poll. `app.processorControl.resume(processor, options?)`
 clears the stored pause and delivers again from where it stopped. Both are idempotent, bounded at `timeoutMs` (5 s by
-default), and refused with `InvalidRequestError` before `start()`, after `stop()` and for a processor this instance
+default), and refused with `InvalidRequestError` before `start()`, after `shutdown()` and for a processor this instance
 does not run.
 
 `app.resetHandler(handler, { processor })` registers what a reset of one processor clears before its replay rebuilds
@@ -696,9 +721,13 @@ start creates its own instance independently. A new instance runs the handlers m
 registration order. Use `.commandFailed()` for the reserved `snodra.SagaCommandFailed` notice; that type cannot be
 used in `.start()` or `.on()`.
 
-A handler mutates the state and uses its `SagaContext` to add and remove associations, end the instance, and record
-commands, events and deadlines. The `App`'s own `send`, `query`, `publish`, `gather`, `stream` and `subscribe` are
-refused in a saga handler with `SagaError`: an effect is recorded through the context.
+A handler mutates the state and uses its `SagaContext`: `associateWith(key, value)` and
+`removeAssociationWith(key, value)` add and remove associations, `end()` ends the instance, `send(command, options?)`
+and `publish(event, options?)` record commands and events, and `deadlines` (a `SagaDeadlines`) schedules and cancels
+deadlines with `deadlines.schedule(name, { afterMs } | { at }, payload?)`, `deadlines.cancel(id)` and
+`deadlines.cancelAll(name)`. The `App`'s own `commands.send`, `queries.send`, `queries.scatterGather`,
+`queries.stream`, `queries.subscribe` and `events.publish` are refused in a saga handler with `SagaError`: an effect
+is recorded through the context.
 
 The default consumer runs the saga event stage in a separate transaction for each saga type. The marker, state and
 recorded effects commit together, even when ordinary handlers fail or wait behind a dead letter. Replays and
@@ -738,7 +767,7 @@ in progress. Handler invocation is at least once; any effects outside the transa
 Shutdown aborts the handler's signal and waits for an in-flight firing, an issued claim and outstanding store
 operations before it stops the consumers; a claim that returns during shutdown is left to expire. A handler that
 ignores its signal gets five seconds, then is abandoned: its firing rolls back and the deadline fires again once its
-claim expires. A deadline handler cannot stop its own app: `stop()` rejects with `SagaError`.
+claim expires. A deadline handler cannot stop its own app: `shutdown()` rejects with `SagaError`.
 
 While the app is started, `app.sagaFailures.list(sagaType?)` lists parked events oldest last failure first.
 `retry(id)` attempts one event and `retryAll(sagaType)` returns the number applied, each to the event's original saga
@@ -762,7 +791,7 @@ rejects and the attempt may remain unrecorded.
 
 Register an adapter with `app.idempotentCommandHandler(request, reply, handler, options?)` or
 `app.idempotentEventHandler(event, handler, options?)`. Both require a message store with an external-call port
-(`MemoryStore` for local runs). Command guards (which run before the record is looked up) and event `processor` and
+(`MemoryStore` for local runs). Command guards (which run before the record is looked up) and event `processingGroup` and
 `replay` options work as they do for ordinary handlers.
 
 The default key comes from the `idempotency-key` header (`IDEMPOTENCY_KEY_HEADER`); a saga's command carries it as
@@ -784,7 +813,7 @@ already issued can still finish after a timeout, and a settlement is checked aga
 effect cannot be recorded, the adapter reports an unknown outcome with a separate five-second best-effort write, or
 reports a retryable failure if the partner deduplicates.
 
-The caller's cancellation does not cut short the settlement of a completed effect. On shutdown, `stop()` keeps the
+The caller's cancellation does not cut short the settlement of a completed effect. On shutdown, `shutdown()` keeps the
 store available for settlement already admitted, that follow-up write included, and waits only within those bounds;
 the ordinary handler drain still applies, so an abandoned handler cannot start bookkeeping after the adapters'
 drain closed. Shutdown does not wait past those bounds for a store operation that cannot be cancelled, and leaves no
@@ -817,7 +846,7 @@ Concurrent deliveries of one key on one app are ordered; across instances the st
 effects, and a store conflict can still need a redelivery.
 
 An ingress handler cannot start another delivery of the same key, directly or through another delivery, or stop its
-own app: call `app.stop()` outside the active ingress chain. On cancellation, ingress stops waiting for the handler
+own app: call `app.shutdown()` outside the active ingress chain. On cancellation, ingress stops waiting for the handler
 and refuses new tracked store work. Tracked operations on the handler's transaction settle before that transaction
 rolls back, and transactions the handler began itself start rolling back at once. Work on other sessions is
 awaited after the delivery's transactions end, before `acceptExternal` settles and before shutdown closes the
@@ -861,8 +890,8 @@ events, optionally with the partner's own id as `dedupeKey`, or `undefined` to i
 The event carries no caller and no user. A source needs a message store (`ConfigurationError` otherwise), and the
 record is acknowledged once it was applied, ignored or given up.
 
-One reader per source runs from `start()` to `stop()`, whatever `SNODRA_CONSUMER_ENABLED` says. A translator or
-handler error retries the record up to `SNODRA_CONSUMER_MAX_ATTEMPTS` times, one second apart, then logs it and skips
+One reader per source runs from `start()` to `shutdown()`, whatever `SNODRA_EVENTS_CONSUMER_ENABLED` says. A translator or
+handler error retries the record up to `SNODRA_EVENTS_CONSUMER_MAX_ATTEMPTS` times, one second apart, then logs it and skips
 it. The warning names the source and the position and carries the error's message, never the record's payload as
 such, though an error's own message (a JSON `SyntaxError`, say) can quote part of it, as in the Go and Python
 libraries, which log the error without the payload too. An `InvalidRequestError` or
@@ -985,7 +1014,7 @@ also names `CONNECTION_FAILED`; no call reports it today.
 
 ```ts
 try {
-  await app.send(PlaceOrder({ orderId: 'o-1', quantity: 2, placedAt: new Date() }), OrderReceipt);
+  await app.commands.send(PlaceOrder({ orderId: 'o-1', quantity: 2, placedAt: new Date() }), OrderReceipt);
 } catch (error) {
   if (error instanceof NoHandlerError) {
     console.error('no instance serves', error.type);
@@ -1000,7 +1029,7 @@ try {
 ## Identity
 
 The hub forwards the caller's `authorization` header (`Bearer <JWT>`) untouched. A request sent while a request is
-handled carries the same header on when `forwardJwt` (`SNODRA_FORWARD_JWT`, true by default) is on; the handler sees
+handled carries the same header on when `forwardJwt` (`SNODRA_SECURITY_FORWARD_JWT`, true by default) is on; the handler sees
 the token in `ctx.headers.authorization`.
 
 With `jwksUrl` and `issuer` (`SNODRA_JWKS_URL`, `SNODRA_ISSUER`) every forwarded token is verified against the
@@ -1036,23 +1065,23 @@ Build the app with `new App(settingsFromEnv())`, register its handlers, then:
 await app.start();   // opens the streams and registers; returns at once
 await app.ready();   // resolves once a hub acknowledged the registration
 // ...
-await app.stop();    // the empty Register and its ack, the handler drain, the half-close
+await app.shutdown();    // the empty Register and its ack, the handler drain, the half-close
 ```
 
-Inside another program's lifecycle, `await app.run()` starts, serves until `SIGTERM`/`SIGINT` or another `stop()`,
+Inside another program's lifecycle, `await app.run()` starts, serves until `SIGTERM`/`SIGINT` or another `shutdown()`,
 then stops.
 
-`start()` and `stop()` are idempotent: a second call returns the same promise. `start()` after `stop()` rejects with
-`RegistrationClosedError`. `stop()` follows the protocol's shutdown order: the empty `Register` and its
+`start()` and `shutdown()` are idempotent: a second call returns the same promise. `start()` after `shutdown()` rejects with
+`RegistrationClosedError`. `shutdown()` follows the protocol's shutdown order: the empty `Register` and its
 acknowledgement (at most 1 s), then every served subscription ends with a `ReplyEnd` and the handlers in flight finish
 with their replies still going out (at most 5 s), then whatever is still running is aborted through its `signal`, then
 the heartbeat stops and the stream half-closes (at most 2 s more), and only then do calls still waiting for an answer
-fail with `OUTCOME_UNKNOWN`. A handler that finishes during `stop()` still gets its reply.
+fail with `OUTCOME_UNKNOWN`. A handler that finishes during `shutdown()` still gets its reply.
 
 `ready(timeoutMs?)` resolves once a hub acknowledged the registration. It rejects at once on a refusal, as
 `Rejected` or `ContractRejected`, while the connection keeps retrying it; it rejects with `NeverSentError` after
 `timeoutMs` without an acknowledgement; and it refuses with `RegistrationClosedError` before `start()`, after
-`stop()`, and when the app has no hub. Call it after `start()`.
+`shutdown()`, and when the app has no hub. Call it after `start()`.
 
 Three reads describe the connection:
 
@@ -1102,7 +1131,7 @@ library's `packages/snodra-messaging/tests/hubs.test.mjs`.
 Flow control is split: N counts the hubs that are live or still on their first connect attempt, and every stream
 offers `ceil(maxConcurrentHandlers / N)`. When N shrinks every live stream is topped up to the new share with one
 `Permits{count, grant}`; nothing is ever revoked, and the local bound stays `maxConcurrentHandlers`. Every live stream
-gets an `InstanceStatus` with the acknowledged hub ids and the handlers in flight every `statusIntervalMs`, and at
+gets an `InstanceStatus` with the acknowledged hub ids and the handlers in flight every `statusInterval`, and at
 once whenever the set of live hubs changes.
 
 A unary request that was never written — the write threw because the stream had closed — moves to the next hub with
@@ -1257,21 +1286,20 @@ specification yet (`SPEC-GAPS.md`, SG-17).
   (`SPEC-GAPS.md`, SG-18); widening the policy is left to the next parity phase.
 - **The failover candidates are fixed when a call starts.** A hub that joins later is not added (`SPEC-GAPS.md`,
   SG-16).
-- **Some `SNODRA_*` names are deferred.** `SNODRA_SERVER_LOAD_FACTOR`, `SNODRA_SERVER_TAGS` and
-  `SNODRA_SERVER_PRIORITIES` are not read yet ([Configuration](/docs/messaging/typescript/configuration/#settings)).
 - **A subscription's pair document cannot be overridden.** A checked-in schema on its initial or update type is
   refused (`SPEC-GAPS.md`, SG-11).
-- **Integers stay in the JavaScript safe range.** A wider integer is refused rather than represented, on the read path
-  and in an outbox payload (`SPEC-GAPS.md`, SG-1).
+- **Plain integers stay in the JavaScript safe range.** A field declared with `t.integer()` refuses a value beyond
+  `±(2^53 - 1)` rather than rounding it; a field declared 64-bit with `t.int64()` holds the full signed 64-bit range as
+  a `bigint` with the same bytes on the wire.
 - **The handler's return is checked at run time, not by the compiler**, and a stream handler's items are `unknown`;
-  build them with their definitions. `app.send`'s request is `unknown` at the type level, so the request/reply pairing
+  build them with their definitions. `app.commands.send`'s request is `unknown` at the type level, so the request/reply pairing
   is not checked; a phantom brand on the value `message()` returns is the improvement planned before v1.
-- **`app.stream` returns `AsyncIterableIterator`, and `app.subscribe` a `Subscription` that extends it**, so
+- **`app.queries.stream` returns `AsyncIterableIterator`, and `app.queries.subscribe` a `Subscription` that extends it**, so
   `await using` on either is refused by the compiler even though the objects implement `Symbol.asyncDispose`; use
   `break`, `return()`, `sub.cancel()` or an abort.
 - **A drained `dns:///` address is closed before its in-flight work ends** ([Several hubs](#several-hubs);
   `SPEC-GAPS.md`, SG-15).
-- **No `SNODRA_*` variable configures the shutdown.** `stop()` uses the protocol's own bounds.
+- **No `SNODRA_*` variable configures the shutdown.** `shutdown()` uses the protocol's own bounds.
 - **Six packages are published, all at `0.4.0`.** `snodra-messaging`, `snodra-messaging-observability` and the four
   add-ons (`snodra-messaging-kafka`, `snodra-messaging-rabbitmq`, `snodra-messaging-sql`, `snodra-messaging-mongo`)
   are on npm.

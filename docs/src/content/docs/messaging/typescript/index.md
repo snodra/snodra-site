@@ -81,8 +81,8 @@ from the workspace's `node_modules`.
 
 ## What level 2 gives you
 
-- **Events:** `app.eventHandler(definition, handler, { processor })` registers the handler of one event type in a
-  processor (`default`, or a name of `[a-z0-9][a-z0-9-]{0,47}`); `app.publish(value, { key, signal })` appends the event
+- **Events:** `app.eventHandler(definition, handler, { processingGroup })` registers the handler of one event type in a
+  processor (`default`, or a name of `[a-z0-9][a-z0-9-]{0,47}`); `app.events.publish(value, { key, signal })` appends the event
   to the service's outbox in the transaction bound to the current context, so a handler's publish commits with its rows
   or not at all ([Events](/docs/messaging/typescript/api/#events)).
 - **The outbox relay:** every instance's relay claims pending entries under a lease and publishes them to the event
@@ -107,8 +107,8 @@ Proved by the add-on kits, cross-language interop and library tests. It adds:
   says — `collection` (the message store's dead letters, the default), `event-store` (the event store's native
   dead-letter destination) or `log` (logged and skipped) — kept for `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS` and
   sequenced per `(processor, key)`.
-- **Processor control:** `app.pauseProcessor(processor, { signal, timeoutMs })` and `app.resumeProcessor(processor)`
-  write the pause to the message store, bounded at 5 s and refused before `start()`, after `stop()` and for a
+- **Processor control:** `app.processorControl.pause(processor, { signal, timeoutMs })` and `app.processorControl.resume(processor)`
+  write the pause to the message store, bounded at 5 s and refused before `start()`, after `shutdown()` and for a
   processor the instance does not run; `app.resetHandler(handler, { processor })` runs before any marker or position
   moves; `EventHandlerOptions.replay: false` marks a handler whose effects a replay must not repeat. The instance
   answers the hub's control requests — the leased reset, the pause and resume, the dead-letter actions — off the read
@@ -196,7 +196,7 @@ name (`SNODRA_SERVICE_NAME`) is required. A field passed to `new App` wins over 
 
 ## A first call
 
-A request is a value its own definition built: `app.send` finds the wire type and shape from the value, so pass
+A request is a value its own definition built: `app.commands.send` finds the wire type and shape from the value, so pass
 `PlaceOrder({...})`, not a hand-built object.
 
 ```ts
@@ -207,13 +207,13 @@ const app = new App(settingsFromEnv());
 await app.start();
 await app.ready(5000); // the hub acknowledged the registration
 
-const receipt = await app.send(
+const receipt = await app.commands.send(
   PlaceOrder({ orderId: 'o-1', quantity: 2, placedAt: new Date() }),
   OrderReceipt,
 );
 console.log(receipt.orderId, receipt.total);
 
-await app.stop();
+await app.shutdown();
 ```
 
 The reply is decoded and validated against `OrderReceipt`. A handler that throws answers its stable code, which the
@@ -238,15 +238,15 @@ const app = new App(settingsFromEnv(), {
 
 app.eventHandler(OrderPlaced, (event) => {
   console.log('handled', event.orderId, event.total);
-}, { processor: 'projections' });
+}, { processingGroup: 'projections' });
 
 await app.start();
 // Outside a handler the append commits at once; inside one it joins the handler's transaction.
 // The relay publishes it afterwards and the projections processor consumes it.
-await app.publish(OrderPlaced({ orderId: 'o-1', total: 2500 }), { key: 'o-1' });
+await app.events.publish(OrderPlaced({ orderId: 'o-1', total: 2500 }), { key: 'o-1' });
 ```
 
-`app.publish` appends to the outbox in the transaction bound to the current context; the relay in every instance
+`app.events.publish` appends to the outbox in the transaction bound to the current context; the relay in every instance
 publishes it to the event store, and the `projections` processor reads it from its own subscription, skips a duplicate
 and acknowledges it after the handler's transaction committed ([Events](/docs/messaging/typescript/api/#events)).
 

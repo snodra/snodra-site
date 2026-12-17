@@ -83,28 +83,28 @@ before it throws `RegistrationClosedError`. In the same test file:
 ```ts
 const CancelOrder = message('orders.CancelOrder', { shape: t.object({ orderId: t.string() }) });
 
-const app = new App({ service: 'orders-tests', hubEnabled: false });
+const app = new App({ serviceName: 'orders-tests', hubEnabled: false });
 app.commandHandler(PlaceOrder, OrderReceipt, placeOrder);
 app.queryHandler(GetOrder, Order, (query) => Order({ orderId: query.orderId, total: 2500 }));
 
 await app.start();
 
-const answered = await app.send(PlaceOrder({ orderId: 'o-1', quantity: 2 }), OrderReceipt);
+const answered = await app.commands.send(PlaceOrder({ orderId: 'o-1', quantity: 2 }), OrderReceipt);
 assert.equal(answered.total, 2500);
 
 // A type the app does not serve: NO_HANDLER, as through a hub with no owner.
 await assert.rejects(
-  () => app.query(CancelOrder({ orderId: 'o-1' }), Order),
+  () => app.queries.send(CancelOrder({ orderId: 'o-1' }), Order),
   (error: unknown) => error instanceof NoHandlerError,
 );
 
 // A multi-part call needs a hub, so a hubless app refuses it before anything is written.
 await assert.rejects(
-  () => app.gather(GetOrder({ orderId: 'o-1' }), Order),
+  () => app.queries.scatterGather(GetOrder({ orderId: 'o-1' }), Order),
   (error: unknown) => error instanceof NeverSentError,
 );
 
-await app.stop();
+await app.shutdown();
 ```
 
 What this covers: the handler body, the decoded payload, the reply's encoding, the guards and their refusal codes,
@@ -132,24 +132,24 @@ import { OrderPlaced, OrderReceipt, PlaceOrder } from './orders.js';
 
 const handled: string[] = [];
 const app = new App(
-  { service: 'orders-tests', hubEnabled: false },
+  { serviceName: 'orders-tests', hubEnabled: false },
   { store: new MemoryStore(), eventStore: new MemoryEventStore() },
 );
 
 app.commandHandler(PlaceOrder, OrderReceipt, async (cmd) => {
-  await app.publish(OrderPlaced({ orderId: cmd.orderId, total: cmd.quantity * 1250 }), { key: cmd.orderId });
+  await app.events.publish(OrderPlaced({ orderId: cmd.orderId, total: cmd.quantity * 1250 }), { key: cmd.orderId });
   return OrderReceipt({ orderId: cmd.orderId, total: cmd.quantity * 1250 });
 });
-app.eventHandler(OrderPlaced, (event) => { handled.push(event.orderId); }, { processor: 'projections' });
+app.eventHandler(OrderPlaced, (event) => { handled.push(event.orderId); }, { processingGroup: 'projections' });
 
 await app.start();
-await app.send(PlaceOrder({ orderId: 'o-1', quantity: 2 }), OrderReceipt);
+await app.commands.send(PlaceOrder({ orderId: 'o-1', quantity: 2 }), OrderReceipt);
 // The relay publishes, the projections processor handles; poll until the handler ran.
 for (let i = 0; i < 100 && handled.length === 0; i += 1) {
   await new Promise((resolve) => setTimeout(resolve, 10));
 }
 assert.deepEqual(handled, ['o-1']);
-await app.stop();
+await app.shutdown();
 ```
 
 Both stores are in memory and not durable; `MemoryEventStore` warns once when it is built, and `MemoryStore`
@@ -336,14 +336,14 @@ const exporter = new InMemorySpanExporter();
 const provider = new NodeTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
 
 const app = new App(
-  { service: 'orders-tests', hubEnabled: false },
+  { serviceName: 'orders-tests', hubEnabled: false },
   { telemetry: observability({ tracerProvider: provider }) },
 );
 app.commandHandler(PlaceOrder, OrderReceipt, placeOrder);
 
 await app.start();
-await app.send(PlaceOrder({ orderId: 'o-1', quantity: 2 }), OrderReceipt);
-await app.stop();
+await app.commands.send(PlaceOrder({ orderId: 'o-1', quantity: 2 }), OrderReceipt);
+await app.shutdown();
 
 const spans = exporter.getFinishedSpans();
 assert.equal(spans[0]?.name, 'orders.PlaceOrder'); // the message type

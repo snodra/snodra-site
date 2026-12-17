@@ -151,14 +151,14 @@ await app.start();
 await app.ready(5000); // the hub acknowledged the registration
 
 try {
-  const receipt = await app.send(
+  const receipt = await app.commands.send(
     PlaceOrder({ orderId: 'o-1', quantity: 2, placedAt: new Date() }),
     OrderReceipt,
     { timeoutMs: 3000 },
   );
   console.log('placed', receipt.orderId, receipt.total);
 
-  const order = await app.query(GetOrder({ orderId: receipt.orderId }), Order);
+  const order = await app.queries.send(GetOrder({ orderId: receipt.orderId }), Order);
   console.log('read', order.orderId, order.total);
 } catch (error) {
   if (error instanceof MessageTimeoutError) {
@@ -169,7 +169,7 @@ try {
     throw error;
   }
 } finally {
-  await app.stop();
+  await app.shutdown();
 }
 ```
 
@@ -212,13 +212,13 @@ app.commandHandler(PlaceOrder, OrderReceipt, async (cmd) => {
   const total = cmd.quantity * 1250;
   // The event is appended in the handler's transaction: with a database store it commits with the
   // handler's rows, or not at all.
-  await app.publish(OrderPlaced({ orderId: cmd.orderId, total }), { key: cmd.orderId });
+  await app.events.publish(OrderPlaced({ orderId: cmd.orderId, total }), { key: cmd.orderId });
   return OrderReceipt({ orderId: cmd.orderId, total });
 });
 
 app.eventHandler(OrderPlaced, (event) => {
   readModel.set(event.orderId, event.total);
-}, { processor: 'projections' });
+}, { processingGroup: 'projections' });
 
 app.queryHandler(GetOrder, Order, (query) => {
   const total = readModel.get(query.orderId);
@@ -236,9 +236,10 @@ subscription `orders-service.projections`, records the processed-event marker in
 write, and acknowledges the record only after the commit. Two `PlaceOrder` calls append two events with two ids, so
 both are handled; the *same* event delivered twice is skipped by its marker.
 
-`app.publish` builds the event's headers and payload from the definition, and the append is refused if the payload is
-not a JSON object or holds an integer outside the JavaScript safe range
-([Events](/docs/messaging/typescript/api/#events), `SPEC-GAPS.md` SG-1).
+`app.events.publish` builds the event's headers and payload from the definition, and the append is refused if the payload is
+not a JSON object or holds an integer outside the signed 64-bit range
+([Events](/docs/messaging/typescript/api/#events)); a field declared with `t.int64()` carries 64-bit integers as a
+`bigint` with every digit kept exact.
 
 ## Run it
 
@@ -275,7 +276,7 @@ read o-1 2500
 
 The command and the query went through the hub to the one instance that serves them. The gateway holds no handler, so
 the hub routes its requests to `orders-service`; the reply is decoded and checked against `OrderReceipt` and `Order`.
-`ready(5000)` waited for the registration acknowledgement before the first send, and `stop()` shut the gateway down in
+`ready(5000)` waited for the registration acknowledgement before the first send, and `shutdown()` shut the gateway down in
 order.
 
 ## Next

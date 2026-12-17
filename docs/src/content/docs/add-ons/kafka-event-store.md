@@ -107,21 +107,30 @@ TypeScript, from the environment and `kafkaConfigFromEnv()`:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `bootstrapServers` | `kafka:19092` (`SNODRA_KAFKA_BOOTSTRAP`) | The bootstrap servers, `host:port` entries separated by commas |
+| `bootstrapServers` | `broker:19092` (`SNODRA_KAFKA_BOOTSTRAP_SERVERS`) | The bootstrap servers, `host:port` entries separated by commas |
+| `securityProtocol` | none, the client's (`SNODRA_KAFKA_SECURITY_PROTOCOL`) | `PLAINTEXT`, `SSL`, `SASL_PLAINTEXT` or `SASL_SSL`, in any case |
+| `saslMechanism` | none, the client's (`SNODRA_KAFKA_SASL_MECHANISM`) | `PLAIN`, `SCRAM-SHA-256` or `SCRAM-SHA-512`, in any case |
+| `saslUsername`, `saslPassword`, `saslPasswordFile` | none (`SNODRA_KAFKA_SASL_USERNAME`, `_PASSWORD`, `_PASSWORD_FILE`) | The SASL credentials mapped to `sasl.username` / `sasl.password`; the file is read trimmed and wins over the password |
+| `tlsCaFile` | none (`SNODRA_KAFKA_TLS_CA_FILE`) | PEM CA certificates mapped to `ssl.ca.location` |
+| `tlsClientCertFile`, `tlsClientKeyFile` | none (`SNODRA_KAFKA_TLS_CLIENT_CERT_FILE`, `_KEY_FILE`) | The client certificate and key mapped to `ssl.certificate.location` and `ssl.key.location`; both or neither |
 | `clientId` | `snodra-messaging` | The client id every client starts from |
 | `requestTimeoutMs` | 30 000 | How long a broker has to answer a produce request |
 | `sessionTimeoutMs` | 10 000 | How long a crashed instance stays a group member |
-| `maxPollRecords` | 100 | The most records one subscription holds for its processor |
-| `statusRefreshMs` | 1 000 | How often `segments()`'s committed and end offsets are refreshed |
-| `adminTimeoutMs` | 10 000 | How long one acknowledgement's commit or one status refresh's admin reads may take |
-| `options` | none | Since 0.4.0. Extra librdkafka options for every client the store builds: TLS, SASL (`'security.protocol': 'SASL_SSL'`, `sasl.*`, `ssl.*`). The keys the add-on sets itself (`FIXED_OPTIONS`: servers, client id, group, auto-commit and offset store, topic auto-creation, offset reset, session and request timeouts, partitioner, idempotence and acks, the transactional id (the producer is not transactional), assignor, group protocol, static membership, the client's callbacks and serdes) are refused in any spelling librdkafka takes (aliases, the `topic.` prefix), as are unknown keys, the KafkaJS form and values the client refuses: `EventStoreInvalidError` naming the key, never the value. No secret (`sasl.password`, `ssl.key.password` and the like) appears in an error, a log or `inspect()`; the client library's own log may name a configured file path |
+| `maxPollRecords` | 100 (`SNODRA_KAFKA_MAX_POLL_RECORDS`) | The most records one subscription holds for its processor |
+| `statusRefresh` | 1 000 (`SNODRA_KAFKA_STATUS_REFRESH_MS`, unit form `_STATUS_REFRESH`) | How often `segments()`'s committed and end offsets are refreshed |
+| `adminTimeout` | 10 000 (`SNODRA_KAFKA_ADMIN_TIMEOUT_MS`, unit form `_ADMIN_TIMEOUT`) | How long one acknowledgement's commit or one status refresh's admin reads may take |
+| `options` | none | The pass-through for librdkafka options beyond the shared subset, for every client the store builds (`'sasl.username'`, `'ssl.*'`, …). A subset setting and the client key it covers, both set, fail naming both, even when they agree. A key the add-on sets itself (`FIXED_OPTIONS`: servers, client id, group, auto-commit and offset store, topic auto-creation, offset reset, session and request timeouts, partitioner, idempotence and acks, the transactional id (the producer is not transactional), assignor, group protocol, static membership, the client's callbacks and serdes) is refused in any spelling librdkafka takes (aliases, the `topic.` prefix), as are unknown keys, the KafkaJS form and values the client refuses: `EventStoreInvalidError` naming the key, never the value. No secret (`sasl.password`, `ssl.key.password` and the like) appears in an error, a log or `inspect()`; the client library's own log may name a configured file path |
 
-`kafkaConfigFromEnv()` reads `SNODRA_KAFKA_BOOTSTRAP` and leaves the other fields at their defaults; a field passed to
-`kafka(config)` wins over the default. The store connects on its first call and never creates or changes a topic. The
-package is a native module: the client ships prebuilt binaries for Node 24 and Node 26 (Linux glibc and musl, macOS and
-Windows), so install it with scripts enabled. Its tests run against Apache Kafka 4.4.0, pin the group, the committed
-offset, a crash before the acknowledgement and the headers, and run the event-store kit at level 3 (the nine checks and
-the four its declarations pick, thirteen in all). The full TypeScript settings are in
+The security subset has no defaults of its own: an unset variable sets nothing and the client's default applies. An
+incomplete pair (a user without its password or mechanism, a password without the user, a certificate without its key
+or the reverse) fails naming the setting set and the one it needs; a mechanism alone or a CA file alone is complete.
+`kafkaConfigFromEnv()` reads the shared variables (durations also in their unit form, never both), refuses the old
+`SNODRA_KAFKA_BOOTSTRAP` naming `SNODRA_KAFKA_BOOTSTRAP_SERVERS`, and leaves unset fields at their defaults; a field
+passed to `kafka(config)` wins over the default. The store connects on its first call and never creates or changes a
+topic. The package is a native module: the client ships prebuilt binaries for Node 24 and Node 26 (Linux glibc and musl,
+macOS and Windows), so install it with scripts enabled. Its tests run against Apache Kafka 4.4.0, pin the group, the
+committed offset, a crash before the acknowledgement and the headers, and run the event-store kit at level 3 (the nine
+checks and the four its declarations pick, thirteen in all). The full TypeScript settings are in
 [TypeScript configuration](/docs/messaging/typescript/configuration/) and the add-on's own README.
 
 ## Guarantees
@@ -260,7 +269,7 @@ Both take the same `name`: the app refuses a source whose name differs.
 |---|---|---|
 | `topic` | required | The partner's topic; create it before the source starts |
 | `groupId` | `<service>.external.<name>` | The consumer group the source reads in |
-| `bootstrapServers` | the service's own Kafka (`SNODRA_KAFKA_BOOTSTRAP`) | The partner's cluster |
+| `bootstrapServers` | the service's own Kafka (`SNODRA_KAFKA_BOOTSTRAP_SERVERS`) | The partner's cluster |
 | `startAt` | `earliest` | Where a new group starts: `earliest` or `latest`. A group with a committed offset goes on from it |
 | `options` | none | Since 0.4.0. Extra librdkafka options for the partner's cluster (TLS, SASL); the event store's options are not taken over. Refused as the store's are; the servers, group, start position and topic creation are the source's own fields, which a refusal names |
 

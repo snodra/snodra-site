@@ -111,24 +111,25 @@ TypeScript, through `mongoConfigFromEnv()` and `mongo()`:
 | Setting | Default | Meaning |
 |---|---|---|
 | `uri` | `SNODRA_STORE_MONGO_URI`, required | The connection string, `mongodb://...` or `mongodb+srv://...`; the database must be a replica set (a single-node one is enough) |
-| `database` | `SNODRA_STORE_MONGO_DATABASE`, required | The service's database, which holds the shared collections |
+| `database` | the database the URI names; `SNODRA_STORE_MONGO_DATABASE` set wins | The service's database, which holds the shared collections; optional when the URI names one, required when it names none |
 | `maxPoolSize` | the driver's `100` | The connection pool's size; TypeScript-only, no environment variable |
-| `outboxRetentionMs` (`SNODRA_OUTBOX_RETENTION_MS`), since 0.4.0 | 7d | Sent outbox documents are deleted after this (`sentAt` TTL) |
-| `idempotencyRetentionMs` (`SNODRA_IDEMPOTENCY_RETENTION_MS`), since 0.4.0 | 30d | Processed-event markers are deleted after this (`processedAt` TTL) |
-| `externalCallsRetentionMs` (`SNODRA_EXTERNAL_CALLS_RETENTION_MS`), since 0.4.0 | 30d | External-call records, after their last update |
-| `sagasEndedRetentionMs` (`SNODRA_SAGAS_ENDED_RETENTION_MS`), since 0.4.0 | 30d | Ended sagas |
-| `sagasDispatchRetentionMs` (`SNODRA_SAGAS_DISPATCH_RETENTION_MS`), since 0.4.0 | 7d | Dispatched saga entries |
-| `deadlinesRetentionMs` (`SNODRA_DEADLINES_RETENTION_MS`), since 0.4.0 | 7d | Fired or cancelled deadlines |
-| `sagasFailedRetentionMs` (`SNODRA_SAGAS_FAILED_RETENTION_MS`), since 0.4.0 | 30d | What failed for good |
+| `outboxRetention` (`SNODRA_OUTBOX_RETENTION_MS`), since 0.4.0 | 7d | Sent outbox documents are deleted after this (`sentAt` TTL) |
+| `idempotencyRetention` (`SNODRA_IDEMPOTENCY_RETENTION_MS`), since 0.4.0 | 30d | Processed-event markers are deleted after this (`processedAt` TTL) |
+| `externalCallsRetention` (`SNODRA_EXTERNAL_CALLS_RETENTION_MS`), since 0.4.0 | 30d | External-call records, after their last update |
+| `sagasEndedRetention` (`SNODRA_SAGAS_ENDED_RETENTION_MS`), since 0.4.0 | 30d | Ended sagas |
+| `sagasDispatchRetention` (`SNODRA_SAGAS_DISPATCH_RETENTION_MS`), since 0.4.0 | 7d | Dispatched saga entries |
+| `deadlinesRetention` (`SNODRA_DEADLINES_RETENTION_MS`), since 0.4.0 | 7d | Fired or cancelled deadlines |
+| `sagasFailedRetention` (`SNODRA_SAGAS_FAILED_RETENTION_MS`), since 0.4.0 | 30d | What failed for good |
 
-`mongo()` refuses a blank connection string, a blank database and a `maxPoolSize` that is not a positive whole number,
-with `ConfigurationError` naming the field — never a part of the connection string, which can hold a password. The
-store creates the level-2 indexes and TTLs and, at level 3, the dead letters' indexes and their per-letter expiry;
-`processor_control` is created by the first control write and has no index besides `_id`. Before 0.4.0 the TTLs were
-the layout's defaults (7 days for sent outbox entries, 30 days for markers) and had no setting. Since 0.4.0
-`mongoConfigFromEnv()` reads the retentions (each a positive
-whole number of milliseconds; a blank variable keeps the default, and a value it cannot read is a `ConfigurationError`
-naming the variable) and each TTL index takes its retention in whole seconds, rounded down as in Go and Python.
+`mongo()` refuses a blank connection string, a missing database (neither the field nor the URI names one) and a
+`maxPoolSize` that is not a positive whole number, with `ConfigurationError` naming the field — never a part of the
+connection string, which can hold a password. The store creates the level-2 indexes and TTLs and, at level 3, the
+dead letters' indexes and their per-letter expiry; `processor_control` is created by the first control write and has no
+index besides `_id`. Before 0.4.0 the TTLs were the layout's defaults (7 days for sent outbox entries, 30 days for
+markers) and had no setting. Since 0.4.0 `mongoConfigFromEnv()` reads the retentions (each a positive duration with
+its unit form, never both; a blank variable keeps the default, and a value it cannot read is a `ConfigurationError`
+naming the variable and its value) and each TTL index takes its retention in whole seconds, rounded down as in Go and
+Python; a retention above 2^31−1 seconds is refused naming its variable.
 `initSchema()` leaves an existing index as it is, and `checkSchema()` refuses one whose TTL differs, naming the index
 and the variable: every instance sharing a database needs the same retentions. Its tests run against MongoDB 8.0.15 as a
 single-node replica set, on Node 24 and 26, and they run the message-store kit at level 4 (the nine checks, the eight
