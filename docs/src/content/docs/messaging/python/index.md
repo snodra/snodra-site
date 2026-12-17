@@ -101,13 +101,13 @@ A service needs one event store and one message store, passed to `snodra.App` wi
   [MongoDB message store](/docs/add-ons/mongodb-message-store/) and
   [SQL message store](/docs/add-ons/sql-message-store/): the add-ons.
 
-The library's source, its `SPEC-GAPS.md` (where each specification rule the library had to decide comes from; the
-library follows the shared specification) and its releases are in the
+The library's source and its releases are in the
 [repository](https://github.com/snodra/snodra-messaging-python).
 
 ## Limitations
 
-- No event browser: the event-store add-ons declare no `browse` capability.
+- No event browser: the library has no browser interface, though its event-store add-ons declare `browse` (another
+  program can read their stores) and the event-store kit skips the four positive `browse` checks.
 - A `BaseException` in an adapter is settled as an unknown outcome.
 
 The full list is in [API](/docs/messaging/python/api/#limits).

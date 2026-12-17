@@ -144,9 +144,9 @@ the four its declarations pick, thirteen in all). The full TypeScript settings a
 - **Native dead letters.** Mode `event-store` produces to `<source>.dlt`. The store declares the
   capability, and the Go (from 0.7.0), Python (from 0.8.0) and TypeScript (from 0.3.0) libraries use it in the
   `event-store` mode.
-- **Replay, lag and browse.** The Kotlin, Rust and Go stores declare all four capabilities (the Go library has no event
-  browser, but another program can read the topics). The Python and TypeScript add-ons declare `replay`, `lag` and
-  `native-dead-letter` and no `browse`, because neither library has an event browser.
+- **Replay, lag and browse.** The Kotlin, Rust, Go and Python stores declare all four capabilities (the Go and Python
+  libraries have no event browser, but another program can read the topics). The TypeScript add-on declares `replay`,
+  `lag` and `native-dead-letter` and no `browse`, because its library has no event browser.
 - **Group protocol.** The Go, Python and TypeScript add-ons join the classic group protocol with the `range` assignor, and
   a group's committed offset is the next one to read, so the members of every official library meet
   in one group.
@@ -288,7 +288,7 @@ kafkaExternalSource('partner', 'orders-service', {
 | `replay` | yes | yes | yes | yes | yes: the subscription's `EventStoreAdmin` |
 | `lag` | yes | yes | yes | yes | yes |
 | `native-dead-letter` | yes | yes | yes | yes | yes: the destination, used in the `event-store` mode |
-| `browse` | yes | yes | yes: an event browser (another program) can read it | no: the Python library has no event browser | no: the TypeScript library has no event browser |
+| `browse` | yes | yes | yes: an event browser (another program) can read it | yes: an event browser (another program) can read it | no: the TypeScript library has no event browser |
 
 The TypeScript add-on declares `replay`, `lag` and the native dead-letter destination, and nothing it cannot honour.
 `admin(spec)` is the subscription's `EventStoreAdmin`: `members()` lists the group, `plan(target)` the ranges to

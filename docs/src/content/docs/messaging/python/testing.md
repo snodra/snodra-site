@@ -259,25 +259,27 @@ per service instance, and `store` is a message store for the at-least-once check
 checks and the six possible processor-check ids, one form per capability: `replay_from_earliest_redelivers_history`
 (or `admin_without_replay_is_unsupported` without `replay`), `lag_counts_unacked` (or `lag_unknown_without_capability`),
 `dead_letter_source_receives` when the store declares `native-dead-letter`, and `no_browser_without_capability`
-always. `EVENT_STORE_CHECKS` holds the nine, `EVENT_STORE_L3_CHECKS` the six possible ids, and
+only for a store that does not declare `browse` (every official add-on declares it: the four positive `browse` checks
+are then skipped). `EVENT_STORE_CHECKS` holds the nine, `EVENT_STORE_L3_CHECKS` the six possible ids, and
 `run_event_store_l3_conformance(source, open_store, store)` is the same run as `level=3`.
 `run_store_conformance(open_store, *, level=2)` runs the nine
-outbox and processed-event checks; `level=3` runs those nine and the eight dead-letter and processor-control
+outbox and processed-event checks; `level=3` runs those nine and the nine dead-letter and processor-control
 checks (`delete_markers_removes_only_the_range`, `dead_letters_sequence_per_key`,
+`an_expired_dead_letter_does_not_block_its_key`,
 `dead_letter_parked_inside_rolled_back_transaction_is_kept`, `dead_letter_deleted_in_a_transaction_goes_with_it`,
 `control_lock_is_exclusive_until_lease_expires`, `pause_state_round_trips`, `replay_ranges_round_trip` and
-`processor_control_write_inside_rolled_back_transaction_is_kept`), 17 in all; `level=4` runs all 28, adding the eleven
+`processor_control_write_inside_rolled_back_transaction_is_kept`), 18 in all; `level=4` runs all 30, adding the twelve
 saga and external-call checks: `external_call_idempotency_returns_first_result`, `saga_ports_round_trip`,
 `two_transactions_starting_one_saga_key_leave_one_live_saga`,
 `two_transactions_updating_one_saga_version_commit_once`,
-`saga_dispatch_store_refuses_an_event_the_outbox_would_refuse`,
+`saga_dispatch_store_refuses_an_event_the_outbox_would_refuse`, `an_empty_claim_owner_is_refused`,
 `due_deadline_is_claimed_once_until_its_lease_passes`, `an_empty_deadline_correlation_id_reads_as_absent`,
 `two_schedulers_claim_each_due_deadline_once`, `dispatch_hands_out_each_saga_in_seq_order`,
 `two_relays_never_hold_one_saga_lease` and `concurrent_notice_claims_return_each_notice_once`. The default `level=2`
 preserves the published entry point; `run_store_l3_conformance(open_store)` and `run_store_l4_conformance(open_store)`
 are the named entry points for the `level=3` and `level=4` runs, `MESSAGE_STORE_CHECKS` lists the nine,
-`MESSAGE_STORE_L3_CHECKS` the eight and
-`MESSAGE_STORE_L4_CHECKS` the eleven (what each asserts is on the
+`MESSAGE_STORE_L3_CHECKS` the nine and
+`MESSAGE_STORE_L4_CHECKS` the twelve (what each asserts is on the
 [store contract](/docs/library-authors/message-store-add-ons/#the-conformance-kit)). Each check is an async function
 named exactly as the contract names it, and every check is exported, so a failing one can be run by itself (a
 `MessageStore` for the store checks, an `EventStoreKit` for the event-store checks):
@@ -299,8 +301,8 @@ async def test_control_state():
 `snodra.testing` has no Docker and no store client. The add-on's own test provides the store and the infrastructure;
 the kit only proves the contract. For a service's own tests, `MemoryStore` implements the dead-letter and
 processor-control ports, so a test can drive `store.dead_letters` and `store.control` directly; `MemoryEventStore`
-declares `replay` and `lag` and **not** `native-dead-letter` (like the reference in-memory stores), so the `event-store`
-dead-letter mode needs a durable event store, or a test store that declares the capability.
+declares `replay`, `browse` and `lag` and **not** `native-dead-letter` (like the reference in-memory stores), so the
+`event-store` dead-letter mode needs a durable event store, or a test store that declares the capability.
 
 ## The conformance runner
 
@@ -330,10 +332,10 @@ the outbox, the relay and the consumer. The checks and what each asserts are lis
 
 Both kits above take a `level`. `run_event_store_conformance(..., level=3)` adds the processor checks to the nine event
 checks: six ids, one form per capability (`EVENT_STORE_L3_CHECKS`), with `run_event_store_l3_conformance` as the named
-entry point. `run_store_conformance(..., level=3)` adds the eight dead-letter and processor-control checks
+entry point. `run_store_conformance(..., level=3)` adds the nine dead-letter and processor-control checks
 (`MESSAGE_STORE_L3_CHECKS`) to the nine outbox and marker checks, with `run_store_l3_conformance` as the named entry
-point. `run_store_conformance(..., level=4)` and `run_store_l4_conformance` add the eleven saga and external-call
-checks (`MESSAGE_STORE_L4_CHECKS`) and so run all 28, on the memory store and both official stores.
+point. `run_store_conformance(..., level=4)` and `run_store_l4_conformance` add the twelve saga and external-call
+checks (`MESSAGE_STORE_L4_CHECKS`) and so run all 30, on the memory store and both official stores.
 
 The library's own tests cover processor status, the control plane, the reset state machine and the three dead-letter
 modes, the saga runtime (stage 2, the dispatch relay, the notice and deadlines) and the idempotent adapter (the record

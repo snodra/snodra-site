@@ -412,8 +412,8 @@ a call its options refuse and a call answered in-process record no metric. Both 
 - **Consumed events.** Each record counts once per processor at its final outcome: `handled` (its handlers ran, or
   the default processor's sagas took it, even when its marker existed), `duplicate` (its marker existed and no saga
   takes it, or its own dead letter existed), `skipped` (a type the processor does not handle, or another version of
-  one it does), `failed` (given up without a dead letter: an exhausted or invalid record in mode `log`, or a record
-  acknowledged as lost because the message store keeps no dead letters) or `parked` (taken by the dead letters, in
+  one it does), `failed` (given up without a dead letter: an exhausted or invalid record in mode `log`) or `parked`
+  (taken by the dead letters, in
   mode `collection` or `event-store`). `type` is the record's type when the processor handles it, else `other`, a
   record without a type included, so the label set stays bounded. A record left unacknowledged for a redelivery, or
   cut by a stop, counts nothing until it comes back. Each attempt of a processor's handlers for a delivered record
@@ -587,6 +587,9 @@ two processors reaches both, each in its own transaction and marker family: a fa
 other. Every instance of a service that registers a handler for a processor reads that subscription; the instances
 share its segments, so a segment is read by one instance at a time.
 
+Naming `processing_group="default"` explicitly is refused (`ValueError`): leave `processing_group` out to register in
+the default processor.
+
 **A new processor reads from the beginning of what the event store keeps.** Moving a handler from `default` to a
 named processor, or adding a handler of an event type that has history, runs it over every event still in the store's
 retention: the new subscription and its marker family are new. That is what a projection wants when it can rebuild;
@@ -654,8 +657,9 @@ freely: the last write wins and names its author. Both raise `RuntimeError` befo
 began, and `snodra.NotRunHere` (a `ValueError`) for a processor this instance does not run.
 
 A processor that starts while the stored state says paused starts paused; it reads the state before it subscribes, so a
-pause is never missed between a restart and the first poll. A message store without the processor-control port leaves
-its processors running unpaused and is not asked again; it cannot persist a pause.
+pause is never missed between a restart and the first poll. A service with event handlers or sagas needs the message
+store's processor-control port and, in dead-letter mode `collection`, its dead-letter port: a store without either fails
+`App.start` naming the port and the store, never leaving processors unpaused or acknowledging a record it cannot park.
 
 A pause stops subscription delivery only: dead-letter actions keep working (a retry runs the handler directly), and the
 status tick, the control workers and the rest of the library are unaffected. A reset lock is separate from a pause: a
@@ -679,7 +683,11 @@ deployed.
 
 1. **Prepare.** `reset_prepare` takes the processor's lock for the operation id until the requested lease (at least
    1 s) and leaves the subscription: the consumer finishes the record in hand and stops reading, and the status reads
-   `PROCESSOR_STOPPED` with `operation_id`. Preparing the same operation again renews its lease; another operation
+   `PROCESSOR_STOPPED` with `operation_id`. The stop is bounded at 8 s from the request's arrival: a record's handler
+   still running at 5 s is cancelled (its transaction rolls back, the record is unacknowledged and delivered again), and
+   a prepare that still cannot stop answers `FAILED` ("the subscription did not stop within 8s: ...") and keeps the
+   lock. A control poll stopping a processor for a foreign lock uses the same bound, and a reader left behind is never
+   joined by a second one. Preparing the same operation again renews its lease; another operation
    holding an unexpired lease is `CONTROL_REFUSAL_LOCKED`, and an operation that already ended on this instance is
    `CONTROL_REFUSAL_NOT_PREPARED`. An instance that starts, or polls, while a foreign lock it was not prepared for is
    unexpired keeps out of the subscription too.
@@ -734,7 +742,9 @@ async def on_order_placed(event: OrderPlaced) -> None:
 ```
 
 `@app.reset_handler` takes the `default` processor; `@app.reset_handler("orders")` a named one, and the name matches
-`[a-z0-9][a-z0-9-]{0,47}`. The function is an `async def` taking a `ResetContext` or nothing, and the handlers of a
+`[a-z0-9][a-z0-9-]{0,47}`. A reset handler whose processor has no event handler (and, for `default`, no saga) fails
+`App.start` naming the processor and the handler, as it would never run. The function is an `async def` taking a
+`ResetContext` or nothing, and the handlers of a
 processor run in registration order. Registration happens before `start` (`RegistrationClosed` after it), and a
 function that is not such an `async def` raises `TypeError`. `ResetContext` is `(processor, operation_id, target,
 ranges)`; `ranges` is never empty when the handlers run. `replay=False` is an argument of
@@ -750,6 +760,8 @@ A record a processor cannot handle is kept, not only logged. `Settings.dead_lett
 | `collection` (default) | parked in the message store's dead letters (`dead_letters` in MongoDB, `snodra_dead_letters` in SQL), then the record is acknowledged | yes | list, retry, retry-all and discard |
 | `event-store` | published to the event store's dead-letter source `<source>.dlt` (`dead_letter_source(source)`), which needs `Capability.NATIVE_DEAD_LETTER`; the record is acknowledged once the store took it. **The topic or stream must exist** | no | none (the destination is the operator's) |
 | `log` | logged (never the payload) and skipped | no | none |
+
+Mode `collection` is the default: a store without the dead-letter port fails `App.start` naming the port and the store.
 
 The three reasons, per processor and stage 1 only:
 
@@ -1394,7 +1406,9 @@ every check of the store kit. A third-party add-on implements the same interface
 `snodra.testing` is its conformance kit (see [Testing](/docs/messaging/python/testing/)).
 
 `App.start` hands the message store the application's clock, then prepares its schema (`init_schema`) or, with
-`SNODRA_STORE_INIT_SCHEMA=false`, checks it (`check_schema`); a failure fails `start`. A store that also implements
+`SNODRA_STORE_INIT_SCHEMA=false`, checks it (`check_schema`); a failure fails `start`. An event store with an
+asynchronous `open()` is opened there too: RabbitMQ Streams asks its management API's overview once, and a failure fails
+`start`. A store that also implements
 `StoreLifecycle` starts its own background work there (the SQL add-on's purge, for example). A publish or an event
 handler without the two stores fails: an event handler at `start`, naming the missing add-on, and a publish at its
 first call, because a service that only publishes cannot be told apart at build time.
@@ -1436,8 +1450,9 @@ Outside any transaction, a store call runs in a short transaction of its own.
 
 The library has these documented limits:
 
-- **No event browser.** Its event-store add-ons declare no `browse` capability, and its event-store kit omits the four
-  positive `browse` checks while running `no_browser_without_capability`.
+- **No event browser.** The library has no browser interface; its event-store add-ons still declare `browse` (another
+  program can read them), and its event-store kit skips the four positive `browse` checks and does not run
+  `no_browser_without_capability` for them.
 - **An adapter panic is an unknown outcome.** A `BaseException` that is not an `Exception` (other than
   `CancelledError`) is settled `UNKNOWN` and answered with the unknown-outcome marker, not a failure; the call
   may have happened.

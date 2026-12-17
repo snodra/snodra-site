@@ -121,9 +121,12 @@ Every duration also takes its unit form (`SNODRA_RABBITMQ_STATUS_REFRESH=5s`), n
 `RabbitMQConfig` constructor or `RabbitMQConfig.from_env` refuses raises `snodra.ConfigurationError`, naming its
 variable. `frame_max` and `heartbeat` are code options.
 
-`RabbitMQEventStore` does not connect on creation; `open()` queries the configured management API once whether its
-metrics collection is on, and drops `replay` when it is not. Without the management API, a reset is
-unsupported. The package is `snodra-messaging-rabbitmq`; the full Python settings are in
+`RabbitMQEventStore` does not connect on creation; `open()` (called by `App.start`) queries the configured management
+API once whether its metrics collection is on, and drops `replay` (with a warning) when `disable_stats` or
+`disable_metrics_collector` is true; a failing overview fails the open. Without the management API, a reset is
+unsupported. The add-on asks a stream's statistics first (`StreamStats`, hand-encoded because the pinned client lacks
+the command): no first chunk is empty with no read, and a stream of offset-tracking chunks only is remembered while its
+statistics stay unchanged. The package is `snodra-messaging-rabbitmq`; the full Python settings are in
 [Python configuration](/docs/messaging/python/configuration/#rabbitmq-streams-rabbitmqconfigfrom_env).
 
 TypeScript, through `rabbitmqConfigFromEnv()` and `rabbitmq()`:
@@ -168,10 +171,10 @@ full TypeScript settings are in [TypeScript configuration](/docs/messaging/types
   the Kotlin and Go stores refuse a larger
   one (an ack, a redelivery, a reset target, a compare) as *invalid*, and so a redelivery ahead of the next position and
   an acknowledgement or a redelivery at or past a partition's head ([the operations](/docs/library-authors/event-store-add-ons/#the-operations)).
-- **Dead letters.** `browse`, `lag` and `native-dead-letter` are always available in the Kotlin, Rust and Go stores
-  (the Go library has no event browser, but another program can read the streams). The Python and TypeScript add-ons
-  declare `lag` and `native-dead-letter`, and use the destination in the `event-store` mode; they have no event
-  browser, so they declare no `browse`.
+- **Dead letters.** `browse`, `lag` and `native-dead-letter` are always available in the Kotlin, Rust, Go and Python
+  stores (the Go and Python libraries have no event browser, but another program can read the streams). The TypeScript
+  add-on declares `lag` and `native-dead-letter`, and uses the destination in the `event-store` mode; it has no event
+  browser, so it declares no `browse`.
 - **Event browser.** The official `snodra-event-browser` is Rust-based and reads a `rabbitmq-streams`
   store from 0.4.0: set `SNODRA_EVENT_STORE=rabbitmq-streams` and the add-on's `SNODRA_RABBITMQ_*` settings.
   Its lag view lists the subscriptions the management API shows reading and those named in
@@ -194,7 +197,7 @@ node stalls the partitions it led until the broker's consumer-disconnect timeout
 | `replay` | with the management API, once the store found its metrics collection on (`disable_stats` and `disable_metrics_collector` both off) | with the management API | with `SNODRA_RABBITMQ_MANAGEMENT_URL`, once `Open` found its metrics collection on (`disable_stats` and `disable_metrics_collector` both off) | with `SNODRA_RABBITMQ_MANAGEMENT_URL`, once `open` found its metrics collection on | no: the client cannot read what a reset needs (`SPEC-GAPS.md`, SG-32) |
 | `lag` | yes | yes | yes | yes | yes |
 | `native-dead-letter` | yes | yes | yes | yes | yes: the destination, used in the `event-store` mode |
-| `browse` | yes | yes | yes: an event browser (another program) can read it | no: the Python library has no event browser | no: the TypeScript library has no event browser |
+| `browse` | yes | yes | yes: an event browser (another program) can read it | yes: an event browser (another program) can read it | no: the TypeScript library has no event browser |
 
 The TypeScript add-on runs the event-store kit at level 3 and passes the four checks its declarations pick
 (`admin_without_replay_is_unsupported`, `lag_counts_unacked`, `dead_letter_source_receives` and

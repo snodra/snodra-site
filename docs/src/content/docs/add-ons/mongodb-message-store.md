@@ -97,11 +97,13 @@ Python, through `MongoConfig.from_env` and `MongoConfig`:
 | `SNODRA_SAGAS_FAILED_RETENTION_MS` (`sagas_failed_retention`) | 30d | What failed for good |
 
 `MongoConfig.from_env()` reads the URI, the database and the retentions (each positive, also in the unit form, never
-both; a value it cannot read raises `ValueError` naming the variable). A retention above `2147483647s` is refused
+both; a value it cannot read raises `ConfigurationError` naming the variable). A retention above `2147483647s` is refused
 naming its variable. A printed `MongoConfig` shows of the URI only its
 scheme. `StoreLifecycle.init_schema()` creates every index and TTL index idempotently;
-`SNODRA_STORE_INIT_SCHEMA=false` makes `App.start()` check them instead. Give every instance sharing a
-database the same retentions. The package is `snodra-messaging-mongo`; the full Python settings are in
+`SNODRA_STORE_INIT_SCHEMA=false` makes `App.start()` check them instead; a TTL that differs names the index, the
+collection, the retention variable and both values. Give every instance sharing a
+database the same retentions. Every dead-letter read and write leaves out a letter whose `expireAt` passed (its id is
+free to park again), an empty claim owner is refused as invalid, and a session of another message store is refused. The package is `snodra-messaging-mongo`; the full Python settings are in
 [Python configuration](/docs/messaging/python/configuration/#mongodb-mongoconfigfrom_env).
 
 TypeScript, through `mongoConfigFromEnv()` and `mongo()`:
