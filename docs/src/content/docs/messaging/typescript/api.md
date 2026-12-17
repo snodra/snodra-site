@@ -162,10 +162,11 @@ a reply without content, a reply that carries no definition, or a subscription's
 `<request type>.Response`.
 
 The generated document follows the published rules: the `{"$schema":…,"title":…}` envelope merged with the body,
-`required` sorted by code point and omitted when empty, a nullable field also optional, a nested object without
-`$schema` or `title`, and the field schemas of the specification (timestamp `date-time`, UUID `uuid`, bytes
-`contentEncoding: base64`, a set with `uniqueItems`, a map with `additionalProperties`, any-JSON `{}`). A recursive
-shape without an override is refused.
+`required` sorted by code point and omitted when empty, a nullable field also optional, an optional field's schema
+allowing `null` (`anyOf` with `{type: "null"}`, one null alternative when wrapped in both `optional` and `nullable`)
+while the field stays out of `required`, a nested object without `$schema` or `title`, and the field schemas of the
+specification (timestamp `date-time`, UUID `uuid`, bytes `contentEncoding: base64`, a set with `uniqueItems`, a map
+with `additionalProperties`, any-JSON `{}`). A recursive shape without an override is refused.
 
 A checked-in `schema` (a string, a `Uint8Array` or a file `URL`) replaces generation and is kept byte for byte; the
 hub's local limits are checked without reformatting it: UTF-8 without a byte order mark, at most 64 KiB, a JSON
