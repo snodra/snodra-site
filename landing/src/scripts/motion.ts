@@ -11,8 +11,7 @@ const onScroll = () => {
   header?.classList.toggle("border-line", scrolled);
   navShell?.classList.toggle("bg-panel/70", scrolled);
   navShell?.classList.toggle("border-line", scrolled);
-  navShell?.classList.toggle("shadow-2xl", scrolled);
-};
+  };
 onScroll();
 window.addEventListener("scroll", onScroll, { passive: true });
 
@@ -53,37 +52,6 @@ if (reduceMotion) {
   revealItems.forEach((item) => revealObserver.observe(item));
 }
 
-/* Counters: data-count="4" data-suffix=" stores". */
-const counters = document.querySelectorAll<HTMLElement>("[data-count]");
-const animateCount = (el: HTMLElement) => {
-  const target = Number(el.dataset.count ?? "0");
-  const suffix = el.dataset.suffix ?? "";
-  if (reduceMotion) {
-    el.textContent = `${target}${suffix}`;
-    return;
-  }
-  const start = performance.now();
-  const duration = 1100;
-  const tick = (now: number) => {
-    const progress = Math.min((now - start) / duration, 1);
-    const eased = 1 - Math.pow(1 - progress, 3);
-    el.textContent = `${Math.round(target * eased)}${suffix}`;
-    if (progress < 1) requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-};
-const counterObserver = new IntersectionObserver(
-  (entries) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      animateCount(entry.target as HTMLElement);
-      counterObserver.unobserve(entry.target);
-    }
-  },
-  { threshold: 0.6 },
-);
-counters.forEach((counter) => counterObserver.observe(counter));
-
 /* Code tabs. */
 document.querySelectorAll<HTMLElement>("[data-tabs]").forEach((group) => {
   const tabs = group.querySelectorAll<HTMLButtonElement>("[data-tab]");
@@ -115,34 +83,3 @@ document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((button) => 
     }
   });
 });
-
-/* A gentle pointer tilt on the hero panel. */
-const tilt = document.querySelector<HTMLElement>("[data-tilt]");
-if (tilt && !reduceMotion && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
-  const strength = 5;
-  const inner = tilt.querySelector<HTMLElement>("[data-tilt-inner]") ?? tilt;
-  tilt.addEventListener("pointermove", (event) => {
-    const rect = tilt.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / rect.width - 0.5;
-    const y = (event.clientY - rect.top) / rect.height - 0.5;
-    inner.style.transform = `perspective(1200px) rotateX(${(-y * strength).toFixed(2)}deg) rotateY(${(
-      x * strength
-    ).toFixed(2)}deg)`;
-  });
-  tilt.addEventListener("pointerleave", () => {
-    inner.style.transform = "perspective(1200px) rotateX(0deg) rotateY(0deg)";
-  });
-}
-
-/* A soft glow that follows the pointer behind the hero. */
-const glow = document.querySelector<HTMLElement>("[data-pointer-glow]");
-if (glow && !reduceMotion && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
-  window.addEventListener(
-    "pointermove",
-    (event) => {
-      glow.style.setProperty("--mx", `${event.clientX}px`);
-      glow.style.setProperty("--my", `${event.clientY}px`);
-    },
-    { passive: true },
-  );
-}

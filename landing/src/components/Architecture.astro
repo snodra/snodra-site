@@ -46,7 +46,7 @@ const glossary = [
           <span class="text-muted">A complete model.</span>
         </h2>
       </div>
-      <p class="max-w-xl text-pretty text-[0.96rem] leading-relaxed text-muted lg:justify-self-end" data-reveal>
+      <p class="max-w-xl text-pretty text-base leading-relaxed text-muted lg:justify-self-end" data-reveal>
         Four moves cover the whole system. The server holds no state and the events never pass
         through it, so the request path stays short and the failure modes stay small.
       </p>
@@ -56,18 +56,18 @@ const glossary = [
       {
         steps.map((step, index) => (
           <li
-            class="group relative rounded-xl border border-line bg-white/[0.025] p-5 transition-colors hover:border-primary/35"
+            class="rounded-xl border border-line bg-panel p-5 transition-colors hover:border-line-strong"
             data-reveal
             style={`--reveal-delay: ${index * 60}ms`}
           >
             <div class="flex items-center justify-between">
-              <span class="font-mono text-[0.66rem] text-primary-soft">{step.n}</span>
+              <span class="font-mono text-xs text-primary-soft">{step.n}</span>
               {index < steps.length - 1 && (
                 <Icon name="arrow-right" size={14} class="hidden text-dim lg:block" />
               )}
             </div>
             <h3 class="mt-4 text-lg font-semibold tracking-tight text-white">{step.title}</h3>
-            <p class="mt-2 text-[0.84rem] leading-relaxed text-muted">{step.copy}</p>
+            <p class="mt-2 text-sm leading-relaxed text-muted">{step.copy}</p>
           </li>
         ))
       }
@@ -79,7 +79,7 @@ const glossary = [
         <h3 class="mt-4 text-2xl font-semibold tracking-[-0.02em] text-white">
           The words architects actually use.
         </h3>
-        <p class="mt-4 max-w-md text-[0.92rem] leading-relaxed text-muted">
+        <p class="mt-4 max-w-md text-sm leading-relaxed text-muted">
           CQRS gets a reputation for ceremony. These are the only eight concepts you need to read the
           rest of the documentation, each in one sentence.
         </p>
@@ -93,12 +93,12 @@ const glossary = [
         {
           glossary.map(([term, definition], index) => (
             <div
-              class="rounded-xl border border-line bg-white/[0.025] p-4"
+              class="rounded-xl border border-line bg-panel p-4"
               data-reveal
               style={`--reveal-delay: ${(index % 4) * 40}ms`}
             >
-              <dt class="font-mono text-[0.7rem] uppercase tracking-[0.12em] text-primary-soft">{term}</dt>
-              <dd class="mt-2 text-[0.82rem] leading-relaxed text-muted">{definition}</dd>
+              <dt class="font-mono text-xs text-primary-soft">{term}</dt>
+              <dd class="mt-2 text-sm leading-relaxed text-muted">{definition}</dd>
             </div>
           ))
         }

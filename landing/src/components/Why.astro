@@ -26,11 +26,11 @@ const keepRunning = [
       <div data-reveal>
         <p class="eyebrow">For the person who owns the pager</p>
         <h2 class="mt-4 text-balance text-3xl font-semibold leading-[1.08] tracking-[-0.03em] text-white sm:text-[2.9rem]">
-          Remove the glue.<br />
-          <span class="text-muted">Keep the architecture.</span>
+          Less to run.<br />
+          <span class="text-muted">Nothing new to operate.</span>
         </h2>
       </div>
-      <p class="max-w-xl text-pretty text-[0.96rem] leading-relaxed text-muted lg:justify-self-end" data-reveal>
+      <p class="max-w-xl text-pretty text-base leading-relaxed text-muted lg:justify-self-end" data-reveal>
         Snodra does not ask you to replace Kafka, MongoDB or your deployment. It removes the
         cross-cutting code every service was about to grow — and keeps the pieces you already trust.
       </p>
@@ -39,9 +39,9 @@ const keepRunning = [
     <div class="mt-12 grid gap-4 lg:grid-cols-2">
       <div class="panel p-6 sm:p-7" data-reveal>
         <div class="flex items-center gap-3">
-          <span class="icon-box !border-red-400/20 !bg-red-400/5 !text-red-300"><Icon name="close" size={17} /></span>
+          <span class="icon-box !text-red-300"><Icon name="close" size={17} /></span>
           <div>
-            <p class="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-dim">Stop running</p>
+            <p class="font-mono text-xs text-dim">Stop running</p>
             <h3 class="text-lg font-semibold tracking-tight text-white">The accidental platform</h3>
           </div>
         </div>
@@ -51,8 +51,8 @@ const keepRunning = [
               <li class="flex items-start gap-3">
                 <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-400/70" />
                 <div>
-                  <p class="text-[0.88rem] font-medium text-white">{title}</p>
-                  <p class="mt-0.5 text-[0.78rem] leading-relaxed text-dim">{detail}</p>
+                  <p class="text-sm font-medium text-white">{title}</p>
+                  <p class="mt-0.5 text-xs leading-relaxed text-dim">{detail}</p>
                 </div>
               </li>
             ))
@@ -60,23 +60,22 @@ const keepRunning = [
         </ul>
       </div>
 
-      <div class="panel relative overflow-hidden p-6 sm:p-7" data-reveal style="--reveal-delay: 80ms">
-        <div class="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-teal/10 blur-3xl"></div>
-        <div class="relative flex items-center gap-3">
-          <span class="icon-box !border-teal/25 !bg-teal/10 !text-teal"><Icon name="check" size={17} /></span>
+      <div class="panel p-6 sm:p-7" data-reveal style="--reveal-delay: 80ms">
+        <div class="flex items-center gap-3">
+          <span class="icon-box !text-teal"><Icon name="check" size={17} /></span>
           <div>
-            <p class="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-dim">Keep running</p>
+            <p class="font-mono text-xs text-dim">Keep running</p>
             <h3 class="text-lg font-semibold tracking-tight text-white">The stack you already own</h3>
           </div>
         </div>
-        <ul class="relative mt-6 space-y-4">
+        <ul class="mt-6 space-y-4">
           {
             keepRunning.map(([title, detail]) => (
               <li class="flex items-start gap-3">
                 <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-teal/80" />
                 <div>
-                  <p class="text-[0.88rem] font-medium text-white">{title}</p>
-                  <p class="mt-0.5 text-[0.78rem] leading-relaxed text-dim">{detail}</p>
+                  <p class="text-sm font-medium text-white">{title}</p>
+                  <p class="mt-0.5 text-xs leading-relaxed text-dim">{detail}</p>
                 </div>
               </li>
             ))
@@ -87,10 +86,10 @@ const keepRunning = [
 
     <div class="panel mt-4 overflow-hidden" data-reveal>
       <div class="border-b border-line px-6 py-4 sm:px-7">
-        <p class="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-dim">A fair comparison</p>
+        <p class="font-mono text-xs text-dim">A fair comparison</p>
       </div>
       <div class="overflow-x-auto">
-        <table class="w-full min-w-[720px] border-collapse text-left text-[0.82rem]">
+        <table class="w-full min-w-[720px] border-collapse text-left text-sm">
           <thead>
             <tr class="border-b border-line text-dim">
               <th class="px-6 py-3 font-medium sm:px-7">Concern</th>
@@ -109,10 +108,10 @@ const keepRunning = [
                 ["Licence", "Apache-2.0", "Commercial", "Your maintenance forever"],
               ].map(([concern, snodra, commercial, diy]) => (
                 <tr class="border-b border-line/70 last:border-0">
-                  <td class="px-6 py-3.5 font-medium text-white/80 sm:px-7">{concern}</td>
-                  <td class="px-4 py-3.5 text-white">{snodra}</td>
-                  <td class="px-4 py-3.5">{commercial}</td>
-                  <td class="px-6 py-3.5 sm:px-7">{diy}</td>
+                  <td class="px-6 py-4 font-medium text-white/80 sm:px-7">{concern}</td>
+                  <td class="px-4 py-4 text-white">{snodra}</td>
+                  <td class="px-4 py-4">{commercial}</td>
+                  <td class="px-6 py-4 sm:px-7">{diy}</td>
                 </tr>
               ))
             }

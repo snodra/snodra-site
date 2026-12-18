@@ -59,11 +59,11 @@ async fn main() -> Result<(), MessagingError> {
   <div class="wrap grid gap-12 lg:grid-cols-[0.85fr_1.15fr] lg:items-center">
     <div data-reveal>
       <p class="eyebrow">From zero to a registered handler</p>
-      <h2 class="mt-4 text-balance text-3xl font-semibold leading-[1.08] tracking-[-0.03em] text-white sm:text-[2.7rem]">
+      <h2 class="mt-4 text-balance text-3xl font-semibold leading-[1.08] tracking-[-0.03em] text-white sm:text-[2.9rem]">
         The first command is<br />
         <span class="text-muted">a five-minute problem.</span>
       </h2>
-      <p class="mt-5 text-pretty text-[0.96rem] leading-relaxed text-muted">
+      <p class="mt-5 text-pretty text-base leading-relaxed text-muted">
         Start the server, add one dependency and write a handler. The library opens the stream,
         registers the types and starts the processors it owns. No YAML tree, no code generator, no
         agent.
@@ -76,12 +76,12 @@ async fn main() -> Result<(), MessagingError> {
             ["No broker for commands", "Only events touch Kafka or RabbitMQ Streams."],
           ].map(([title, detail]) => (
             <li class="flex items-start gap-3">
-              <span class="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border border-teal/25 bg-teal/10">
+              <span class="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border border-line">
                 <Icon name="check" size={12} class="text-teal" />
               </span>
               <div>
-                <p class="text-[0.86rem] font-medium text-white">{title}</p>
-                <p class="text-[0.78rem] text-dim">{detail}</p>
+                <p class="text-sm font-medium text-white">{title}</p>
+                <p class="text-xs text-dim">{detail}</p>
               </div>
             </li>
           ))
@@ -93,15 +93,15 @@ async fn main() -> Result<(), MessagingError> {
       </a>
     </div>
 
-    <div class="code-block panel overflow-hidden !rounded-2xl" data-tabs data-reveal>
-      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-black/25 px-3 py-2.5">
+    <div class="code-block panel overflow-hidden !rounded-xl" data-tabs data-reveal>
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-black/25 px-3 py-3">
         <div class="flex flex-wrap items-center gap-1">
           <button class="tab" type="button" data-tab="server" aria-selected="true">server</button>
           <button class="tab" type="button" data-tab="kotlin" aria-selected="false">kotlin</button>
           <button class="tab" type="button" data-tab="rust" aria-selected="false">rust</button>
         </div>
         <div class="flex items-center gap-2">
-          <span class="font-mono text-[0.6rem] text-dim">copy</span>
+          <span class="font-mono text-xs text-dim">copy</span>
           <button
             type="button"
             class="grid h-7 w-7 place-items-center rounded-md border border-line bg-white/[0.03] text-dim transition-colors hover:text-white"
@@ -117,9 +117,9 @@ async fn main() -> Result<(), MessagingError> {
         <pre data-panel="kotlin" class="hidden"><code id="code-kotlin">{kotlinCode}</code></pre>
         <pre data-panel="rust" class="hidden"><code id="code-rust">{rustCode}</code></pre>
       </div>
-      <div class="flex items-center justify-between gap-3 border-t border-line bg-black/25 px-4 py-2.5 font-mono text-[0.62rem] text-dim">
+      <div class="flex items-center justify-between gap-3 border-t border-line bg-black/25 px-4 py-3 font-mono text-xs text-dim">
         <span>snodra · quick start</span>
-        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-teal"></span>Apache-2.0</span>
+        <span class="inline-flex items-center gap-2"><span class="h-1.5 w-1.5 rounded-full bg-teal"></span>Apache-2.0</span>
       </div>
     </div>
   </div>

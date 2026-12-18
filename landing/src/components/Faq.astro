@@ -37,20 +37,20 @@ const questions = [
   <div class="wrap grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:items-start">
     <div data-reveal>
       <p class="eyebrow">Questions</p>
-      <h2 class="mt-4 text-balance text-3xl font-semibold leading-[1.08] tracking-[-0.03em] text-white sm:text-[2.7rem]">
+      <h2 class="mt-4 text-balance text-3xl font-semibold leading-[1.08] tracking-[-0.03em] text-white sm:text-[2.9rem]">
         The things an<br />
         <span class="text-muted">architect asks first.</span>
       </h2>
-      <p class="mt-5 max-w-sm text-[0.92rem] leading-relaxed text-muted">
+      <p class="mt-5 max-w-sm text-sm leading-relaxed text-muted">
         Still deciding? The concepts section explains the model without the marketing, and the
         conformance suite shows what “interoperable” actually means.
       </p>
       <div class="mt-6 flex flex-wrap gap-2">
-        <a href="/docs/concepts/" class="btn btn-ghost !min-h-9 !px-3.5 !py-2 !text-[0.8rem]">
+        <a href="/docs/concepts/" class="btn btn-ghost !min-h-9 !px-4 !py-2 !text-sm">
           Core concepts
           <Icon name="arrow-right" size={14} />
         </a>
-        <a href="https://github.com/snodra" class="btn btn-ghost !min-h-9 !px-3.5 !py-2 !text-[0.8rem]" rel="noopener">
+        <a href="https://github.com/snodra" class="btn btn-ghost !min-h-9 !px-4 !py-2 !text-sm" rel="noopener">
           <Icon name="github" size={14} />
           GitHub
         </a>
@@ -61,17 +61,17 @@ const questions = [
       {
         questions.map((item, index) => (
           <details
-            class="group rounded-xl border border-line bg-white/[0.025] px-5 py-4 open:border-primary/30 open:bg-white/[0.04]"
+            class="group rounded-xl border border-line bg-panel px-5 py-4 transition-colors open:border-line-strong"
             data-reveal
             style={`--reveal-delay: ${index * 35}ms`}
           >
-            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-[0.9rem] font-medium text-white [&::-webkit-details-marker]:hidden">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-[0.9375rem] font-medium text-white [&::-webkit-details-marker]:hidden">
               {item.q}
-              <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-line text-dim transition-transform group-open:rotate-45">
+              <span class="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-line text-dim group-open:rotate-45">
                 <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
               </span>
             </summary>
-            <p class="mt-3 max-w-2xl text-[0.84rem] leading-relaxed text-muted">{item.a}</p>
+            <p class="mt-3 max-w-2xl text-sm leading-relaxed text-muted">{item.a}</p>
           </details>
         ))
       }

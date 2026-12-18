@@ -41,8 +41,8 @@ const columns = [
   <div class="wrap py-14">
     <div class="grid gap-10 lg:grid-cols-[1.2fr_2fr]">
       <div>
-        <a href="/" class="inline-flex items-center gap-2.5" aria-label="Snodra home">
-          <img src="/brand/snodra-icon.svg" alt="" width="34" height="34" class="h-9 w-9 rounded-lg" />
+        <a href="/" class="inline-flex items-center gap-3" aria-label="Snodra home">
+          <img src="/brand/snodra-icon.svg" alt="" width="32" height="32" class="h-8 w-8 rounded-lg" />
           <span class="text-lg font-semibold tracking-tight">Snodra</span>
         </a>
         <p class="mt-4 max-w-xs text-sm leading-relaxed text-muted">
@@ -59,13 +59,13 @@ const columns = [
         {
           columns.map((column) => (
             <div>
-              <p class="font-mono text-[0.66rem] uppercase tracking-[0.18em] text-dim">{column.title}</p>
-              <ul class="mt-4 space-y-2.5">
+              <p class="font-mono text-xs text-dim">{column.title}</p>
+              <ul class="mt-4 space-y-3">
                 {column.links.map((link) => (
                   <li>
                     <a
                       href={link.href}
-                      class="group inline-flex items-center gap-1.5 text-[0.84rem] text-muted transition-colors hover:text-white"
+                      class="group inline-flex items-center gap-2 text-sm text-muted transition-colors hover:text-white"
                     >
                       {link.label}
                       {link.href.startsWith("http") && (
@@ -85,15 +85,15 @@ const columns = [
       </div>
     </div>
 
-    <div class="mt-12 flex flex-col gap-3 border-t border-line pt-6 text-[0.78rem] text-dim sm:flex-row sm:items-center sm:justify-between">
+    <div class="mt-12 flex flex-col gap-3 border-t border-line pt-6 text-xs text-dim sm:flex-row sm:items-center sm:justify-between">
       <p>© {new Date().getFullYear()} Snodra. Apache-2.0 licensed.</p>
       <div class="flex flex-wrap items-center gap-4">
         <a href="https://github.com/snodra" class="transition-colors hover:text-white" rel="noopener">
           github.com/snodra
         </a>
         <a href="https://snodra.damoreira.com/docs/" class="transition-colors hover:text-white">Documentation</a>
-        <span class="inline-flex items-center gap-1.5">
-          <span class="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-teal"></span>
+        <span class="inline-flex items-center gap-2">
+          <span class="h-1.5 w-1.5 rounded-full bg-teal"></span>
           Building in the open
         </span>
       </div>
