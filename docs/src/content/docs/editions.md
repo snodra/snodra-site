@@ -12,7 +12,7 @@ Free, for everyone:
 - **Snodra Server**: commands, queries, every query mode, several servers, the dashboard, processor control.
 - **Kotlin, Rust, Go, Python and TypeScript libraries**: commands, queries in every mode, events through the outbox, named
   processors with their status, control, reset and replay, dead letters, sagas, deadlines, idempotent external calls
-  and the add-on stores. The TypeScript library reaches all of it, feature level 4, with 0.4.0; it and its four store
+and external calls and the add-on stores. It and its four store
   add-ons (Kafka, RabbitMQ Streams, SQL, MongoDB) are on npm.
 - **Snodra Event Browser**: the dashboard's events, records, tails and lag.
 - **Snodra Conformance**: the conformance runner, so anyone can check a new client library.

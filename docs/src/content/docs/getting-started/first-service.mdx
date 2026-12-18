@@ -6,9 +6,8 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 This walkthrough connects one service to a running server and sends it a command. It links the
 existing quickstarts for the code instead of repeating them: the Kotlin, Rust, Go and Python pages are the
-reference for handlers and buses. All five official libraries are at
-level 4 (TypeScript since 0.4.0): commands and queries, events, processor status, control, reset and replay, dead
-letters, sagas and idempotent external calls. This walkthrough stops at the command and the event; for TypeScript the
+reference for handlers and buses. All five official libraries cover commands and queries, events, processor status,
+control, reset and replay, dead letters, sagas and idempotent external calls. This walkthrough stops at the command and the event; for TypeScript the
 [quick start's event](/docs/messaging/typescript/quickstart/#an-event) is the reference.
 
 ## Before you start
@@ -94,7 +93,7 @@ The TypeScript library is published on npm as `snodra-messaging@0.5.0`;
 [installation](/docs/getting-started/installation/#typescript) has the line, and the
 [quick start](/docs/messaging/typescript/quickstart/) has a complete service. An `App` registers handlers with
 `commandHandler`, `queryHandler`, `streamHandler`, `subscriptionHandler` and `eventHandler`; `start()` opens the hub
-streams and registers the types. It claims feature level 4 as of 0.4.0: commands and queries,
+streams and registers the types. It covers commands and queries,
 events through the outbox and the relay, processors with their control and dead letters, and sagas, deadlines and
 idempotent external calls.
 ```sh

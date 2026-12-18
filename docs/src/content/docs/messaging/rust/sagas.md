@@ -6,7 +6,7 @@ title: "Sagas"
 
 Sagas, deadlines and the integration toolkit: the shared saga model, on the MongoDB
 collections and document shapes (`sagas`, `saga_dispatch`, `saga_dispatch_leases`, `deadlines`, `saga_failures`,
-`external_calls`, markers in `processed_events`), so services of any level-4 library read each other's documents. The
+`external_calls`, markers in `processed_events`), so services on any official library read each other's documents. The
 programming model, the delivery guarantees and the command-failure taxonomy are in
 [Sagas and deadlines](/docs/messaging/#sagas-and-deadlines). The sandbox's banner saga
 (`examples/service-c/src/banner.rs`) is a complete example.

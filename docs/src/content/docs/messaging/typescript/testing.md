@@ -9,7 +9,7 @@ work with:
 
 - the public surface itself — a handler is an ordinary function, and an `App` with no hub answers its own unary calls
   in-process, through the same mode table, decoding, guards and error mapping a forwarded request goes through;
-- `MemoryStore` and `MemoryEventStore`, which run the level-2 to level-4 store contract in the process: an `App` with both
+- `MemoryStore` and `MemoryEventStore`, which run the store contract in the process: an `App` with both
   publishes an event, relays it and consumes it, with no broker and no database
   ([A service on the in-memory stores](#a-service-on-the-in-memory-stores));
 - the two kits, `runEventStoreConformance` and `runStoreConformance` from `snodra-messaging/testing`, which prove an
@@ -121,7 +121,7 @@ calls sees only the calls that reached a hub.
 
 ## A service on the in-memory stores
 
-`MemoryStore` and `MemoryEventStore` implement the level-2 to level-4 ports in the process, so a test exercises the real event
+`MemoryStore` and `MemoryEventStore` implement the full store ports in the process, so a test exercises the real event
 runtime — `publish` into the outbox, the relay, the consumer, the processed-event marker — without a broker, a
 database or a hub:
 
@@ -215,7 +215,7 @@ import { runEventStoreConformance, runStoreConformance } from 'snodra-messaging/
 import { kafka, kafkaConfigFromEnv } from 'snodra-messaging-kafka';
 import { MemoryStore } from 'snodra-messaging';
 
-// The nine event-store checks, then the level-3 capability ones; `open()` returns one service instance
+// The nine event-store checks, then the capability ones; `open()` returns one service instance
 // per call and `markers` is the message store's processed-events port.
 await runEventStoreConformance({
   source: 'snodra.events',
@@ -223,16 +223,17 @@ await runEventStoreConformance({
   markers: new MemoryStore().processed,
 }, { level: 3 });
 
-// The nine message-store checks, then the nine level-3 ones; `open()` returns the store once.
+// The nine message-store checks, then the nine dead-letter and processor-control ones; `open()` returns the store once.
 await runStoreConformance(() => new MemoryStore(), { level: 3 });
 ```
 
-`EVENT_STORE_CHECKS` and `MESSAGE_STORE_CHECKS` are the level-2 lists (`checks.txt` and `store-checks.txt` in the
-source hold the same ids, and a test compares them), and `EVENT_STORE_L3_CHECKS` (six possible ids) and
-`MESSAGE_STORE_L3_CHECKS` (nine) the level-3 ones (`checks-l3.txt`, `store-checks-l3.txt`); `MESSAGE_STORE_L4_CHECKS`
-(twelve) are the level-4 ones (`store-checks-l4.txt`). A kit runs the checks in order and stops at the first failure,
-naming the check and the store, with the check's own failure as the cause. The event-store kit accepts levels 2
-and 3, the message-store kit levels 2 to 4. The ids are the specification's; the two level-2 columns are independent lists, not pairs:
+`EVENT_STORE_CHECKS` and `MESSAGE_STORE_CHECKS` are the nine event-store and nine message-store check ids
+(`checks.txt` and `store-checks.txt` in the
+source hold the same ids, and a test compares them), `EVENT_STORE_L3_CHECKS` (six possible ids) and
+`MESSAGE_STORE_L3_CHECKS` (nine) the capability and processor/dead-letter ids (`checks-l3.txt`, `store-checks-l3.txt`), and `MESSAGE_STORE_L4_CHECKS`
+(twelve) the saga and external-call ones (`store-checks-l4.txt`). A kit runs the checks in order and stops at the first failure,
+naming the check and the store, with the check's own failure as the cause. The event-store kit accepts `level` 2
+or 3, the message-store kit 2 to 4. The ids are the specification's; the two nine-check columns are independent lists, not pairs:
 
 | The nine event-store ids | The nine message-store ids |
 |---|---|
@@ -246,7 +247,7 @@ and 3, the message-store kit levels 2 to 4. The ids are the specification's; the
 | `redelivered_after_commit_is_skipped` | `expired_lease_is_reclaimed` |
 | `paused_subscription_receives_nothing_and_resumes_in_place` | `purge_removes_only_sent_before` |
 
-At level 3, Kafka and RabbitMQ Streams each pass nine base checks plus three capability checks: lag,
+Beyond the nine base checks, Kafka and RabbitMQ Streams each pass three capability checks: lag,
 native dead letters, and either replay (Kafka) or refusal of replay (RabbitMQ Streams). Both add-ons
 declare `browse`, so the kit skips the positive browser checks and `no_browser_without_capability`;
 `MemoryEventStore` declares `replay`, `browse` and `lag` and passes nine checks plus two. PostgreSQL,
@@ -255,12 +256,11 @@ processor control.
 
 Since 0.4.0, the message-store kit also accepts `runStoreConformance(() => new MemoryStore(), { level: 4 })`.
 That adds the twelve `MESSAGE_STORE_L4_CHECKS` for sagas, deadlines and idempotent external calls, after the nine
-level-2 and nine level-3 checks: 30 in all. `MemoryStore` (`packages/snodra-messaging/tests/store-kit.test.mjs`), the
+outbox and marker and nine dead-letter and processor-control checks: 30 in all. `MemoryStore` (`packages/snodra-messaging/tests/store-kit.test.mjs`), the
 SQL add-on on PostgreSQL 17.7 and MySQL 8.4.7 (`packages/snodra-messaging-sql/tests/sql-kit.test.mjs`) and the MongoDB
-add-on on MongoDB 8.0.15 (`packages/snodra-messaging-mongo/tests/mongo-kit.test.mjs`) pass all 30 checks; they are part
-of the level-4 claim.
+add-on on MongoDB 8.0.15 (`packages/snodra-messaging-mongo/tests/mongo-kit.test.mjs`) pass all 30 checks.
 
-The ten level-4 rules the runner does not check yet rest on the library's own tests, under
+The ten store and runtime rules the runner does not check yet rest on the library's own tests, under
 `packages/snodra-messaging/tests/`:
 
 | Rule | Proved by | What the test asserts |
@@ -281,7 +281,7 @@ chunk's, its consumer's connection may be a replica, and the add-on declares no 
 [API limits](/docs/messaging/typescript/api/#limits) and on the
 [differences page](/docs/messaging/differences/).
 
-The conformance runner proves level 1: the CI `conformance` job runs it on every push (runner v0.6.0 against
+The conformance runner checks the hub protocol (39 checks): the CI `conformance` job runs it on every push (runner v0.6.0 against
 `snodra/snodra-server:0.8.1`) and fails on any failed or skipped check ([below](#the-conformance-service-as-the-reference)).
 
 ## The conformance service as the reference
@@ -298,26 +298,26 @@ within 5 s of `SIGTERM`.
 runs the runner and removes the containers it created:
 
 ```sh
-scripts/conformance.sh                       # every level-1 check, text report
+scripts/conformance.sh                       # every conformance check, text report
 scripts/conformance.sh --hubs 2              # the two-hub part of the check set
 scripts/conformance.sh --only L1-CONTRACTS   # one check
 SNODRA_HUB_PORT=17000 scripts/conformance.sh # when port 7000 is taken
 ```
 
 The runner is v0.6.0 and the hub image defaults to `snodra/snodra-server:0.8.1` (`SNODRA_SERVER_VERSION`); the report
-names one line per check, and a skipped check means the level was not reached, not that it passed. Against this
-service it reports 39 passed, 0 failed, 0 skipped: level 1 reached. The same script is the model for testing a service
+names one line per check, and a skipped check means the run did not pass, not that it passed. Against this
+service it reports 39 passed, 0 failed, 0 skipped: every check passed. The same script is the model for testing a service
 against a real hub: start the hub, point `SNODRA_SERVER_ADDRESS` at it, and drive the service through its own types.
 
-Level 2 has a second reference: `examples/store-interop` is the TypeScript probe of the snodra-conformance
-interoperability harness's `stores` profile at every level. It runs one `App` per store family — the in-memory
+For the stores and cross-language interop there is a second reference: `examples/store-interop` is the TypeScript probe of the snodra-conformance
+interoperability harness's `stores` profile. It runs one `App` per store family — the in-memory
 message store with Kafka and RabbitMQ Streams, and the SQL and MongoDB add-ons — serves the profile's shared
-`orders.interop.*` commands and the level-3 processor-control ones, and consumes `orders.OrderPlaced` in the processor
+`orders.interop.*` commands and the three processor-control ones, and consumes `orders.OrderPlaced` in the processor
 the other languages' probes share, so the harness proves that events published here are read elsewhere and the reverse
-through one Kafka consumer group, one RabbitMQ Streams consumer name and one set of shared databases. The level-3
-profile passes in three languages: 21 scenarios. The probe also serves the level-4 saga commands, and the
-level-4 profile passes in three languages: 39 scenarios, with TypeScript starting, continuing, leasing, scheduling,
-firing and notifying sagas across languages. CI runs it on every push, and it is part of the level-4 claim. It runs with Docker,
+through one Kafka consumer group, one RabbitMQ Streams consumer name and one set of shared databases. The
+processor-control run passes in three languages: 21 scenarios. The probe also serves the saga commands, and the
+saga run passes in three languages: 39 scenarios, with TypeScript starting, continuing, leasing, scheduling,
+firing and notifying sagas across languages. CI runs both on every push. It runs with Docker,
 the harness's driver and
 `TS_SRC`/`TS_REF`; the library's own tests of the probe need none of them.
 

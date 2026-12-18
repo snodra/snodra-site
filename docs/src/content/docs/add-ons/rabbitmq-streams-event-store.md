@@ -155,7 +155,7 @@ the store is built. `rabbitmqConfigFromEnv()` reads the shared rules: a blank va
 `on`/`off`/`yes`/`no`/`1`/`0` in any case, and a duration takes its `_MS` form or its unit form, never both; a bad
 value is refused naming the variable and its value. The store connects on its first call and never creates a stream; its client is pure JavaScript on Node 24 and 26, and its tests
 run against RabbitMQ 4.4.0 with the stream, stream-management and management plugins, over a six-partition super
-stream, and run the event-store kit at level 2 (all nine checks) and at level 3 (the nine base checks plus the three capability checks its declarations pick). The
+stream, and run the event-store kit's nine base checks and the three capability checks its declarations pick. The
 full TypeScript settings are in [TypeScript configuration](/docs/messaging/typescript/configuration/).
 
 ## Guarantees
@@ -183,7 +183,7 @@ full TypeScript settings are in [TypeScript configuration](/docs/messaging/types
   `SNODRA_RABBITMQ_KNOWN_SUBSCRIPTIONS`.
 - **Replay only with the management API.** Without `management.url`, a reset is answered
   `UNSUPPORTED`. The Go and Python add-ons declare `replay` only when the management API is configured and its
-  metrics collection is on. The TypeScript add-on declares no `replay` at any level: its pinned client cannot obtain a
+  metrics collection is on. The TypeScript add-on declares no `replay`: its pinned client cannot obtain a
   chunk's timestamp or a stream's first record, which a reset needs, so `admin()` throws
   `EventStoreUnsupportedError('replay')` and the management URL is accepted but never read (listed on the
   [differences page](/docs/messaging/differences/)).
@@ -202,10 +202,10 @@ node stalls the partitions it led until the broker's consumer-disconnect timeout
 | `native-dead-letter` | yes | yes | yes | yes | yes: the destination, used in the `event-store` mode |
 | `browse` | yes | yes | yes: an event browser (another program) can read it | yes: an event browser (another program) can read it | yes: an event browser (another program) can read it |
 
-The TypeScript add-on runs the event-store kit at level 3 and passes the nine base checks plus the three capability
+The TypeScript add-on runs the event-store kit and passes the nine base checks plus the three capability
 checks its declarations pick (`admin_without_replay_is_unsupported`, `lag_counts_unacked` and
-`dead_letter_source_receives`; `browse` skips `no_browser_without_capability`), twelve in all: its `admin()` throws at
-level 3 as at level 2, because the client cannot read the chunk timestamp and first record a reset needs. Two limits
+`dead_letter_source_receives`; `browse` skips `no_browser_without_capability`), twelve in all: its `admin()` throws
+as without `replay`, because the client cannot read the chunk timestamp and first record a reset needs. Two limits
 of that client stay: a delivery's time is the event's `timestamp` header, not the chunk's, and the consumer's
 connection may be a replica.
 

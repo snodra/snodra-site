@@ -950,7 +950,7 @@ partner source; neither does any reference library.
 ## Stores
 
 `new App(settings, { eventStore, store })` takes the two stores a service's events go through. Both ports are declared
-in full, so a third-party add-on compiles once against the level-2 and level-3 surface, and the library ships an in-memory
+in full, so a third-party add-on compiles once against the store ports, and the library ships an in-memory
 implementation of each for tests and local runs.
 
 ### The event store
@@ -976,12 +976,12 @@ construction — and is for tests and local runs.
 
 `MessageStore` (`store.ts`) is the service's own database: `name`, `transaction(body)` (a nested call joins the bound
 transaction; `begin`/`commit`/`rollback`/`plain` are the manual forms, and `Tx.inner` is the add-on's own session type),
-and the ports `outbox`, `processed`, `deadLetters`, `control`, `external` and `sagas`. The last two belong to level 4
-(since 0.4.0); a store without them throws `MessageStoreUnsupportedError`. A store may also implement `StoreLifecycle` (`useClock`,
+and the ports `outbox`, `processed`, `deadLetters`, `control`, `external` and `sagas`. The last two are the
+external-call and saga ports (since 0.4.0); a store without them throws `MessageStoreUnsupportedError`. A store may also implement `StoreLifecycle` (`useClock`,
 `initSchema`, `checkSchema`, `background`), which `start()` calls around its life; `SNODRA_STORE_INIT_SCHEMA` decides
 whether the schema is applied or only checked.
 
-`MemoryStore` implements the level-2 to level-4 contract with real transactions: what a transaction writes is visible
+`MemoryStore` implements the whole store contract with real transactions: what a transaction writes is visible
 to others only when it commits and is gone after a rollback, a second live transaction writing one record is a
 `MessageStoreConflictError` at once, a commit is refused when a record it wrote changed meanwhile, and the outbox is
 claimed under a lease with the relay woken after every committed append. One marker per id, the dead letters and the
@@ -989,7 +989,7 @@ processors' control state, the payload check, and `new MemoryStore({ clock })` f
 durable, and unlike `MemoryEventStore` it does not warn.
 
 `MemoryStore` also implements `external` and `sagas` and passes all 30 message-store conformance checks (nine
-level-2, nine level-3 and twelve level-4).
+outbox and marker, nine dead-letter and processor-control and twelve saga and external-call).
 External-call writes, relay operations such as claiming a lease, and scheduler claims commit independently of the
 caller’s transaction. Saga state, dispatch recording and `markDispatched`, deadline scheduling and completion,
 failure records, and saga markers can join it.
@@ -1013,9 +1013,9 @@ clients. Their settings, guarantees and tested platforms are on the [add-ons pag
 `snodra-messaging/testing` exports the two kits an add-on runs to prove its port, with the specification's check ids:
 `runEventStoreConformance(kit)` with `EVENT_STORE_CHECKS` (the nine event-store ids) and
 `runStoreConformance(open)` with `MESSAGE_STORE_CHECKS` (the nine message-store ids). Each also takes `{ level: 3 }`,
-which adds the event store's level-3 capability checks (`EVENT_STORE_L3_CHECKS`, the six possible ids of which a run
-picks the ones its declarations call for) and the message store's nine level-3 ones (`MESSAGE_STORE_L3_CHECKS`, 18
-ids in all); the message store's kit also takes `{ level: 4 }`, which adds the twelve external-call and saga checks
+which adds the event store's capability checks (`EVENT_STORE_L3_CHECKS`, the six possible ids of which a run
+picks the ones its declarations call for) and the message store's nine processor and dead-letter ones (`MESSAGE_STORE_L3_CHECKS`, 18
+ids in all); the message store's kit also takes `{ level: 4 }`, which adds the twelve saga and external-call checks
 (`MESSAGE_STORE_L4_CHECKS`, 30 ids in all). Each runs its checks in order and stops at the first failure,
 naming the check and the store. A kit imports Node's standard library and the core only, so an add-on depends on the
 core and never the reverse. [Testing](/docs/messaging/typescript/testing/#proving-an-add-on) shows the two calls.
@@ -1229,9 +1229,9 @@ its handler's message cannot hold (the decode attempt that fails, which is not r
 too; a call answered in-process opens its own handling context, a child of the request being handled. `inject` may
 set only a valid W3C `traceparent` and its `tracestate`, and the library takes back only those.
 
-Level 4 adds optional hooks — `sagaStarted`, `sagaEnded`, `sagaEvent`, `sagaCommandFailure`, `deadlineFired` and
-`externalCall` — the `countsSagas` flag, and the saga fields of the gauges' read (`sagasSampled`, `sagasActive`,
-`sagaDispatchPending`, `deadlinesDue`); an implementation written before 0.4.0 may leave the hooks out.
+The saga hooks are optional — `sagaStarted`, `sagaEnded`, `sagaEvent`, `sagaCommandFailure`, `deadlineFired` and
+`externalCall` — beside the `countsSagas` flag and the saga fields of the gauges' read (`sagasSampled`, `sagasActive`,
+`sagaDispatchPending`, `deadlinesDue`); an implementation written before 0.4.0 may leave the saga hooks out.
 `externalCall(handler, outcome)` reports the handler's name — its function name trimmed, or `<anonymous>` when it has
 none — never the message type.
 
@@ -1244,7 +1244,7 @@ const traced = new App(settingsFromEnv(), { telemetry: observability() });
 
 `observability()` reads the global meter and tracer providers and the globally installed propagator, and writes the W3C
 trace context itself when none is installed; pass `meterProvider`, `tracerProvider` or `propagator` to choose them. It
-records twenty-three instruments on the meter scope `snodra` (the nine level-4 ones since 0.4.0, below) and a server span per handled
+records twenty-three instruments on the meter scope `snodra` (the nine saga and external-call ones since 0.4.0, below) and a server span per handled
 request, named after the message type and parented from its valid `traceparent`. The SDK, its exporters and its
 `AsyncLocalStorageContextManager` (from `@opentelemetry/context-async-hooks`) are the application's to install before
 the app is built, with the SDK's `service.name` set to the Snodra service name: the API's own context manager is a
@@ -1293,7 +1293,7 @@ once counted stays at zero when nothing is overdue. `sagasSampled` is true while
 Collecting the gauges does not query the store. Shutdown waits for a sample in progress, then drops the snapshots,
 so a stopped app reports `sagasSampled: false` and no saga or deadline counts.
 
-Since 0.4.0 the OpenTelemetry add-on exports the level-4 instruments, with the same names and attributes as the other
+Since 0.4.0 the OpenTelemetry add-on exports the saga, deadline and external-call instruments, with the same names and attributes as the other
 libraries:
 
 | Instrument | Kind | Attributes |
@@ -1319,18 +1319,15 @@ of `snodra.external.calls` is the handler function's name, never the message typ
 
 ## Limits
 
-- **Level 4 is claimed as of 0.4.0 through its kits and tests, not the runner.** The in-memory, SQL and MongoDB
-  message stores pass all 30 message-store kit checks (nine level-2, nine level-3 and twelve level-4); the level-4
-  cross-language `stores` interop profile passes with Go, Python and TypeScript (39 scenarios); and the ten level-4
-  rules the runner does not check yet rest on the library's own tests. Since 0.4.0 a MongoDB transaction's body runs
+- **The conformance runner checks the hub client; the stores and sagas rest on the kits, the interop run and tests.**
+  The in-memory, SQL and MongoDB message stores pass all 30 message-store kit checks (nine outbox and marker, nine
+  processor and dead-letter and twelve saga and external-call); the cross-language `stores` interop profile passes
+  with Go, Python and TypeScript (39 scenarios); and the ten store and runtime rules the runner does not check yet
+  rest on the library's own tests. Since 0.4.0 a MongoDB transaction's body runs
   once: a transient error surfaces as `MessageStoreConflictError`, and an unknown commit is an ordinary failure, never
   committed again ([MongoDB message store](/docs/add-ons/mongodb-message-store/)).
-- **Level 3 is claimed (since 0.3.1).** The add-ons' level-3 kit runs and the level-3
-  cross-language `stores` interop profile prove it; the level-3 rules the runner does not check yet rest on the
-  library's own tests.
-- **Level 2 is claimed through its kits and tests, not the runner.** The conformance runner checks level 1 only; the
-  four level-2 rules it does not check yet (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`) rest on the
-  library's own tests, and the two kit checks are proved by the add-ons.
+- **The runner checks the hub protocol only.** The four wire-level rules it does not check yet (`L2-HEADERS`, `L2-OUTBOX`,
+  `L2-CONSUME`, `L2-NO-ADD-ON`) rest on the library's own tests, and the two kit checks are proved by the add-ons.
 - **No event browser interface.** The library ships none; its event-store add-ons declare `browse` because another
   program can read their records. The RabbitMQ Streams add-on declares no `replay`: its client cannot obtain a
   chunk's timestamp or a stream's first record, which a reset needs. On that add-on a delivery's time is the event's

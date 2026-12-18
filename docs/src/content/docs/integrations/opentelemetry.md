@@ -86,13 +86,13 @@ through the OpenTelemetry API only. It exports the six `snodra.hub.client.*` ins
 outbox and event ones (`snodra.outbox.published`, `snodra.events.consumed`, `snodra.event.handler.duration`,
 `snodra.outbox.pending`, `snodra.outbox.oldest.age`), the three processor ones
 (`snodra.processor.state`, `snodra.processor.lag`, `snodra.dead.letters`) and, since 0.4.0, the nine saga, deadline and
-idempotent-call instruments, with the same names and attributes as the level-4 libraries; their gauges appear only after the app's
+idempotent-call instruments, with the same names and attributes as the other libraries; their gauges appear only after the app's
 first saga sample.
 
 Where two libraries export the same signal they use the same instrument name. Every library exports the hub-client
-instruments (`snodra.hub.client.*`); the five libraries that implement level 2 or above (Kotlin, Rust, Go, Python
+instruments (`snodra.hub.client.*`); the five libraries (Kotlin, Rust, Go, Python
 and TypeScript) also export the outbox and consumed-event instruments, the processor and dead-letter ones, and the
-saga and deadline ones (TypeScript since 0.4.0), so a dashboard built on those is populated by a service on any of
+saga and deadline ones, so a dashboard built on those is populated by a service on any of
 them.
 
 ## Signal names
@@ -100,7 +100,7 @@ them.
 | Prefix | Owner |
 |---|---|
 | `snodra_server_*` | the server |
-| `snodra_*` | the client library: hub client (every library); outbox and events (every library that implements level 2 or above: Kotlin, Rust, Go, Python, TypeScript); processors and dead letters (every library that implements level 3 or above: Kotlin, Rust, Go, Python, TypeScript); sagas (every level-4 library: Kotlin, Rust, Go, Python, TypeScript) |
+| `snodra_*` | the client library: hub client (every library); outbox and events (every library: Kotlin, Rust, Go, Python, TypeScript); processors and dead letters (every library: Kotlin, Rust, Go, Python, TypeScript); sagas (every library: Kotlin, Rust, Go, Python, TypeScript) |
 | `snodra_event_browser_*` | the event browser service |
 
 Dots in instrument names become underscores in Prometheus, and counters gain `_total`. Gauges from a

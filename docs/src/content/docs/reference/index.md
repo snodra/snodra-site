@@ -18,7 +18,7 @@ Start with [the quick start](/docs/server/quickstart/) or [server settings](/doc
 
 [The messaging model](/docs/messaging/) is the shared specification behind the five libraries: message naming, the
 wire types, query modes, the outbox, the Kafka layout, dead letters, sagas, event processors and the hub protocol.
-All five implement all four levels (TypeScript since 0.4.0).
+All five implement the full messaging model.
 
 ## The Kotlin library
 

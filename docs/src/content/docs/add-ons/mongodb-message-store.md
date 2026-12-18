@@ -123,7 +123,7 @@ TypeScript, through `mongoConfigFromEnv()` and `mongo()`:
 
 `mongo()` refuses a blank connection string, a missing database (neither the field nor the URI names one) and a
 `maxPoolSize` that is not a positive whole number, with `ConfigurationError` naming the field — never a part of the
-connection string, which can hold a password. The store creates the level-2 indexes and TTLs and, at level 3, the
+connection string, which can hold a password. The store creates the outbox and marker indexes and TTLs and the
 dead letters' indexes and their per-letter expiry; `processor_control` is created by the first control write and has no
 index besides `_id`. Before 0.4.0 the TTLs were the layout's defaults (7 days for sent outbox entries, 30 days for
 markers) and had no setting. Since 0.4.0 `mongoConfigFromEnv()` reads the retentions (each a positive duration with
@@ -132,8 +132,8 @@ naming the variable and its value) and each TTL index takes its retention in who
 Python; a retention above 2^31−1 seconds is refused naming its variable.
 `initSchema()` leaves an existing index as it is, and `checkSchema()` refuses one whose TTL differs, naming the index
 and the variable: every instance sharing a database needs the same retentions. Its tests run against MongoDB 8.0.15 as a
-single-node replica set, on Node 24 and 26, and they run the message-store kit at level 4 (the nine level-2 checks,
-the nine level-3 ones and the twelve level-4 ones, 30 in all) ([TypeScript events](/docs/messaging/typescript/api/#events)).
+single-node replica set, on Node 24 and 26, and they run all 30 message-store kit checks (the nine outbox and marker,
+the nine dead-letter and processor-control and the twelve saga and external-call) ([TypeScript events](/docs/messaging/typescript/api/#events)).
 
 **Changed in 0.4.0: a transaction's body runs once.** Earlier releases ran `store.transaction()` through the
 driver's `withTransaction`, which quietly runs the whole body again on a transient error, in the body or at commit, so
@@ -146,7 +146,7 @@ event can be dead-lettered. The saga stage retries a conflict with its conflict 
 Python and Go MongoDB add-ons.
 
 Since 0.4.0 the TypeScript store also implements the external-call records and the
-saga records, with the layout's indexes and TTLs, and passes all 30 kit checks through level 4; their TTLs come from
+saga records, with the layout's indexes and TTLs, and passes all 30 kit checks; their TTLs come from
 the retentions above. An outbox entry's `key`, `sentAt` and `failedAt` are left out when they have no value, never
 written as `null`, and an external call's writes are conditional on its key, status, owner and lease only. A `sagaFailures.discard` called from inside the retry handler of the
 same parked event blocks until the server's transaction lifetime limit (60 s by default) aborts that retry.

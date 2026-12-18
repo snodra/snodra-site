@@ -129,8 +129,8 @@ or the reverse) fails naming the setting set and the one it needs; a mechanism a
 passed to `kafka(config)` wins over the default. The store connects on its first call and never creates or changes a
 topic. The package is a native module: the client ships prebuilt binaries for Node 24 and Node 26 (Linux glibc and musl,
 macOS and Windows), so install it with scripts enabled. Its tests run against Apache Kafka 4.4.0, pin the group, the
-committed offset, a crash before the acknowledgement and the headers, and run the event-store kit at level 3 (the nine
-base checks and the three capability checks its declarations pick, twelve in all). The full TypeScript settings are in
+committed offset, a crash before the acknowledgement and the headers, and run the event-store kit's twelve checks (the nine
+base ones and the three capability checks its declarations pick). The full TypeScript settings are in
 [TypeScript configuration](/docs/messaging/typescript/configuration/) and the add-on's own README.
 
 ## Guarantees

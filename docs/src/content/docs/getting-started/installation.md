@@ -3,9 +3,9 @@ title: "Installation"
 ---
 
 Snodra has six pieces to install: the server and five client libraries — Kotlin, Rust, Go, Python and TypeScript. A
-service uses one library; the server runs separately and every service connects to it. All five libraries are
-published at feature level 4 (TypeScript since 0.4.0); the conformance runner checks level 1, and levels 2 to 4 rest on
-the add-on kits, the cross-language interop runs and each library's own tests.
+service uses one library; the server runs separately and every service connects to it. All five libraries cover the
+full messaging model — commands and queries, events through the outbox, processors, sagas and external calls — proved
+by the conformance runner, the add-on kits, the cross-language interop runs and each library's own tests.
 
 ## Server
 
@@ -171,7 +171,9 @@ Next: [the Python quick start](/docs/messaging/python/quickstart/), then
 
 ## TypeScript
 
-The TypeScript library claims feature level 4 as of 0.4.0; it is pre-1.0 and comes from npm:
+The TypeScript library is pre-1.0 and comes from npm. It covers commands and queries in every mode, credentials, several hubs, message and event
+contracts, events through the outbox and the relay, processors with their control and dead letters, and sagas,
+deadlines and idempotent external calls:
 
 ```sh
 npm install snodra-messaging@0.5.0
@@ -189,15 +191,10 @@ It needs Node 24 or later. `snodra-messaging-observability@0.5.0` and each add-o
 workspace, and building it from source is only for working on it
 ([overview](/docs/messaging/typescript/#from-source)).
 
-Level 1 covers the hub client: commands and queries in every query mode, credentials, several hubs and the message
-contracts of every handled type. Level 2 adds events through the outbox and the relay, the consumer, the event-store
-and message-store ports with their in-memory implementations, the two conformance kits and the four store add-ons
-(Kafka, RabbitMQ Streams, SQL, MongoDB); its claim rests on the add-on kits, the cross-language stores interop
-run and the library's own tests for the four level-2 rules the runner does not check yet. Level 3 (since 0.3.1) adds the processors' control (pause, resume, reset with replay) and the dead letters in their
-three modes, proved by the add-ons' level-3 kit runs and the level-3 cross-language interop profile. Level 4 (since
-0.4.0) adds sagas, deadlines, idempotent external calls, webhook ingress and partner sources, proved by the
-message-store kit's 30 checks on `MemoryStore`, PostgreSQL, MySQL and MongoDB, the level-4 cross-language interop
-profile (39 scenarios) and the library's own tests.
+Its conformance service passes all 39 checks of the conformance runner on every push; the events, the processors
+and the sagas are proved by the add-on kits — the in-memory, SQL and MongoDB message stores pass all 30 store-kit
+checks — the cross-language interop runs and the library's own tests, which also cover the four wire-level rules the
+runner does not check yet (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`) and the ten store and runtime rules it does not check yet.
 
 Next: [the TypeScript overview](/docs/messaging/typescript/) and [quick start](/docs/messaging/typescript/quickstart/),
 then [configuration](/docs/messaging/typescript/configuration/), the [API](/docs/messaging/typescript/api/) and

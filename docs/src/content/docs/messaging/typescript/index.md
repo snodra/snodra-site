@@ -7,16 +7,11 @@ commands, queries, streaming queries, subscription queries and events, and sends
 Snodra hub: the library keeps the hub streams, permits, reconnects, credentials, timeouts, the opt-in retry policy, the
 outbox, the relay, the event consumers and the telemetry, and you write async functions.
 
-The library **claims level 4 (sagas)** of the Snodra library specification as of 0.4.0 (level 2 since 0.2.1, level 3
-since 0.3.1): its level 1 is proved by the conformance runner; its level 2 by the add-on kits (the nine
-event-store ids on Kafka and RabbitMQ Streams; the nine message-store ids on PostgreSQL, MySQL and MongoDB), the
-cross-language `stores` interop run and the library's own tests for the four level-2 rules the runner does not check
-yet (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`); its level 3 by the add-ons' level-3 kit runs and
-the level-3 `stores` interop profile; and its level 4 by the message-store kit's 30 checks on `MemoryStore`, PostgreSQL
-17.7, MySQL 8.4.7 and MongoDB 8.0.15 and the level-4 `stores` interop profile (39 scenarios with Go, Python and TypeScript), with
-the level-3 and level-4 rules the runner does not check yet resting on the library's own tests. It is published on npm
+The library implements the full Snodra library specification: its conformance service passes all 39 checks of the
+conformance runner, and the store add-ons, the cross-language `stores` interop run and the library's own tests cover
+events through the outbox and relay, processors with their control and dead letters, sagas, deadlines, idempotent
+external calls, webhook ingress and partner sources. It is published on npm
 as `snodra-messaging@0.5.0`, `snodra-messaging-observability@0.5.0` and the four add-ons, all at `0.5.0`; it is pre-1.0, so its API is not fixed.
-[Feature levels](/docs/library-authors/feature-levels/) defines what each level covers.
 
 ## Install
 
@@ -65,7 +60,7 @@ npm run build
 `examples/events-service` and `examples/store-interop` are services inside the workspace, resolving `snodra-messaging`
 from the workspace's `node_modules`.
 
-## What level 1 gives you
+## What it gives you
 
 - **The hub connection:** the handshake and its acknowledgement, the heartbeat and silent-hub detection, reconnects
   with jittered backoff, one stream per hub, duplicate-address parking, round-robin and rendezvous routing, the
@@ -78,9 +73,6 @@ from the workspace's `node_modules`.
   every handled type, both schema-version headers, and the refusal of a version the instance does not serve.
 - **The opt-in send retry policy and telemetry:** retries as the protocol's "Never sent or outcome unknown" defines
   them, and the telemetry interface with the OpenTelemetry add-on implementing it.
-
-## What level 2 gives you
-
 - **Events:** `app.eventHandler(definition, handler, { processingGroup })` registers the handler of one event type in a
   processor (`default`, or a name of `[a-z0-9][a-z0-9-]{0,47}`); `app.events.publish(value, { key, signal })` appends the event
   to the service's outbox in the transaction bound to the current context, so a handler's publish commits with its rows
@@ -96,13 +88,10 @@ from the workspace's `node_modules`.
   once; `MemoryEventStore` and `MemoryStore` implement them in one process, for tests and local runs.
 - **The kits:** `runEventStoreConformance` and `runStoreConformance` under the `snodra-messaging/testing` subpath, with
   the specification's check ids, so an add-on proves its port ([Testing](/docs/messaging/typescript/testing/)).
-- **The telemetry:** the five level-2 instruments — `snodra.outbox.published`, `snodra.events.consumed`,
-  `snodra.event.handler.duration`, `snodra.outbox.pending` and `snodra.outbox.oldest.age`.
-
-## What level 3 gives you
-
-Proved by the add-on kits, cross-language interop and library tests. It adds:
-
+- **The telemetry:** the twenty-three instruments on the meter scope `snodra`: the six hub-client ones, the five
+  outbox and event ones — `snodra.outbox.published`, `snodra.events.consumed`, `snodra.event.handler.duration`,
+  `snodra.outbox.pending` and `snodra.outbox.oldest.age` — the three processor ones — `snodra.processor.state`,
+  `snodra.processor.lag` and `snodra.dead.letters` — and the nine saga, deadline and idempotent-call ones since 0.4.0.
 - **The consumer's dead letters:** a record that exhausts its attempts goes where `SNODRA_EVENTS_DEAD_LETTER_MODE`
   says — `collection` (the message store's dead letters, the default), `event-store` (the event store's native
   dead-letter destination) or `log` (logged and skipped) — kept for `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS` and
@@ -113,31 +102,27 @@ Proved by the add-on kits, cross-language interop and library tests. It adds:
   moves; `EventHandlerOptions.replay: false` marks a handler whose effects a replay must not repeat. The instance
   answers the hub's control requests — the leased reset, the pause and resume, the dead-letter actions — off the read
   loop, and converges from the message store within 5 s.
-- **The status and the three instruments:** the processor status on the wire, and `snodra.processor.state`,
-  `snodra.processor.lag` and `snodra.dead.letters` beside level 2's five.
-- **The kits at level 3:** `runEventStoreConformance(kit, { level: 3 })` and `runStoreConformance(open, { level: 3 })`
-  add the capability checks the event store's declarations pick and the nine level-3 store checks.
-- **The stores' level-3 side:** the in-memory stores, the Kafka event store's reset (`admin(spec)` is the
+- **The processor instruments:** the processor status on the wire, and `snodra.processor.state`,
+  `snodra.processor.lag` and `snodra.dead.letters` beside the five outbox and event ones.
+- **The kits' higher checks:** `runEventStoreConformance(kit, { level: 3 })` and `runStoreConformance(open, { level: 3 })`
+  add the capability checks the event store's declarations pick and the nine processor and dead-letter store checks;
+  the message-store kit at `{ level: 4 }` adds the twelve saga and external-call checks, 30 in all.
+- **The stores' reset and control side:** the in-memory stores, the Kafka event store's reset (`admin(spec)` is the
   subscription's `EventStoreAdmin`: `members()`, `plan(target)` and `apply(ranges)`), and the dead letters and
   processors' control state of the SQL and MongoDB message stores. The RabbitMQ Streams add-on declares no `replay`:
   its client cannot obtain a chunk's timestamp or a stream's first record, which a reset needs.
-
-## What level 4 gives you
-
-Claimed as of 0.4.0, and proved by the message-store kit, the cross-language interop run and the library's tests:
-
 - **Sagas and deadlines:** the [saga event stage, dispatch relay and deadline scheduler](/docs/messaging/typescript/api/#sagas),
-  with the [eleven level-4 settings](/docs/messaging/typescript/configuration/#level-4-settings).
+  with the [eleven saga, deadline and retention settings](/docs/messaging/typescript/configuration/#saga-deadline-and-retention-settings).
 - **Idempotent external calls, ingress and partner sources:** the
   [idempotent adapters](/docs/messaging/typescript/api/#idempotent-adapters),
   [webhook ingress](/docs/messaging/typescript/api/#webhook-ingress) and
   [partner sources](/docs/messaging/typescript/api/#partner-sources).
 - **The saga fixture and the nine saga instruments:** `sagaFixture` from `snodra-messaging/testing`, and the saga,
   deadline and idempotent-call instruments of the OpenTelemetry add-on.
-- **The stores' level-4 side:** the in-memory, SQL and MongoDB message stores pass all 30 kit checks (nine level-2,
-  nine level-3 and twelve level-4), with the SQL
+- **The stores' saga side:** the in-memory, SQL and MongoDB message stores pass all 30 kit checks (nine outbox and
+  marker, nine processor and dead-letter and twelve saga and external-call), with the SQL
   purge and the MongoDB TTLs driven by the seven retention settings; the Kafka add-on's `options` carry TLS and SASL.
-- **The interop run:** the probe passes the level-4 `stores` profile with Go, Python and TypeScript, 39 scenarios, in CI.
+- **The interop run:** the probe passes the cross-language `stores` profile with Go, Python and TypeScript, 39 scenarios, in CI.
 
 ## Add-ons
 
@@ -254,8 +239,9 @@ and acknowledges it after the handler's transaction committed ([Events](/docs/me
 ## The OpenTelemetry add-on
 
 `snodra-messaging-observability` implements the library's `Telemetry` interface on `@opentelemetry/api`: the six
-`snodra.hub.client.*` instruments, the five level-2 ones and the three level-3 processor ones on the meter scope
-`snodra`, and since 0.4.0 the nine saga, deadline and idempotent-call ones, and a server span per handled request,
+`snodra.hub.client.*` instruments, the five outbox and event ones, the three processor ones and, since 0.4.0, the nine
+saga, deadline and idempotent-call ones on the meter scope
+`snodra`, and a server span per handled request,
 named after the message type and parented from the request's valid `traceparent`.
 
 ```ts
@@ -290,14 +276,11 @@ The library's source, its add-on READMEs and its CI are in the [repository](http
 
 ## Limitations
 
-- Level 4 is claimed as of 0.4.0: the message-store kit's 30 checks and the level-4 cross-language `stores` interop
-  profile prove it, while the ten level-4 rules the runner does not check yet rest on the library's own tests.
-- Level 3 is claimed (since 0.3.1): the add-ons' level-3 kit runs and the level-3 cross-language
-  `stores` interop profile prove it, while the level-3 rules the runner does not check yet rest on the library's own
-  tests.
-- Level 2 is claimed through the add-on kits, the cross-language stores interop run and the library's own tests; the
-  conformance runner checks level 1 only, so the four level-2 rules it does not check yet (`L2-HEADERS`, `L2-OUTBOX`,
-  `L2-CONSUME`, `L2-NO-ADD-ON`) rest on the library's own tests.
+- The conformance runner checks the hub client only (39 checks). The message-store kit's 30 checks and the
+  cross-language `stores` interop profile (39 scenarios with Go and Python) cover the stores and the saga runtime,
+  while the ten store and runtime rules the runner does not check yet rest on the library's own tests.
+- The four wire-level rules the runner does not check yet (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`)
+  rest on the library's own tests.
 - The library has no event browser interface; its event-store add-ons declare `browse`, as the Kotlin capability set
   does, because another program can read their records. The RabbitMQ Streams add-on declares no `replay`: its client
   cannot obtain a chunk's timestamp or a stream's first record, which a reset needs.

@@ -368,7 +368,7 @@ with the hub's `FAILED_PRECONDITION` text.
 
 The runner covers the hub protocol; events are covered by the add-on kits above and by the library's own tests of
 the outbox, the relay and the consumer. The checks and what each asserts are listed in
-[Feature levels](/docs/library-authors/feature-levels/) and in
+[Writing a library](/docs/library-authors/) and in
 [Conformance](/docs/library-authors/conformance/).
 
 ## Processors, dead letters and sagas

@@ -102,7 +102,7 @@ naming both variables, even when the values agree (`SNODRA_OUTBOX_LEASE_MS=12000
 | `SNODRA_EVENTS_DEAD_LETTER_MODE` | `deadLetterMode` | `collection` | where a record its processor cannot handle goes: `collection` (the message store's dead letters), `event-store` (the event store's native dead-letter destination, which needs `native-dead-letter`) or `log`; the old value `topic` is refused naming `event-store` |
 | `SNODRA_EVENTS_DEAD_LETTER_RETENTION_MS` | `deadLetterRetention` | `2592000000` (30 days) | how long a letter parked in the message store's dead letters is kept; at least 1000 ms; unit form `SNODRA_EVENTS_DEAD_LETTER_RETENTION` |
 
-Besides these and the [level-4 settings](#level-4-settings) below, the core reads no other `SNODRA_*` variable. The four
+Besides these and the [saga, deadline and retention settings](#saga-deadline-and-retention-settings) below, the core reads no other `SNODRA_*` variable. The four
 store add-ons read their own variables — `SNODRA_KAFKA_*`, `SNODRA_RABBITMQ_*`, `SNODRA_STORE_SQL_*` and
 `SNODRA_STORE_MONGO_*` — which [their pages](/docs/add-ons/) list; `SNODRA_STORE_INIT_SCHEMA` above is the core's and
 applies to any message store. No `SNODRA_*` variable configures the shutdown: `shutdown()` uses the protocol's own
@@ -118,7 +118,7 @@ too, so a service on any add-on finds out: `SNODRA_RECONNECT_BACKOFF_MIN_MS`, `S
 `SNODRA_CONSUMER_MAX_ATTEMPTS`, `SNODRA_FORWARD_JWT`, `SNODRA_KAFKA_BOOTSTRAP`, `SNODRA_STORE_SQL_DRIVER`,
 `SNODRA_KAFKA_TOPIC`, `SNODRA_KAFKA_DEAD_LETTER_MODE` and `SNODRA_KAFKA_DEAD_LETTER_RETENTION_MS`.
 
-### Level-4 settings
+### Saga, deadline and retention settings
 
 Since 0.4.0 the library parses and validates these settings. The saga event stage and dispatch relay use
 the saga settings, and the deadline scheduler uses the deadline poll interval and lease. The

@@ -1356,7 +1356,7 @@ nor rolled back keeps its write reservations until the process ends; commit or r
 | `ErrRejected` | the event store will never take the event; the relay gives it up at once |
 | `ErrFailed` | the event store failed; another try may succeed, and the relay retries within its attempts |
 | `ErrConflict` | another writer got to the record first; the caller retries the operation as a whole, in a new transaction |
-| `ErrUnsupported` | the port or the operation is not implemented at this level |
+| `ErrUnsupported` | the port or the operation is not implemented by this store |
 
 The add-on's own errors wrap these, so `errors.Is` works across the stores.
 
