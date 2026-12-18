@@ -10,8 +10,8 @@
   --color-text: #f7f7fb;
   --color-muted: #a8a5bd;
   --color-dim: #7d7a93;
-  --color-primary: #2dd4bf;
-  --color-primary-soft: #5eead4;
+  --color-primary: #7c6cff;
+  --color-primary-soft: #a99dff;
   --color-teal: #2dd4bf;
   --color-amber: #fbbf24;
   --color-pink: #f472b6;
@@ -101,12 +101,12 @@
   }
 
   .btn-primary {
-    background: #f7f7fb;
-    color: #07060d;
+    background: var(--color-primary);
+    color: #ffffff;
   }
 
   .btn-primary:hover {
-    background: #eceaf7;
+    background: #6d5bf1;
   }
 
   .btn-ghost {
@@ -180,7 +180,7 @@
   }
 
   .code-block .tok-k {
-    color: #5eead4;
+    color: var(--color-primary-soft);
   }
 
   .code-block .tok-s {
