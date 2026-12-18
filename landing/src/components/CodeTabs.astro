@@ -53,6 +53,79 @@ async fn main() -> Result<(), MessagingError> {
     tokio::signal::ctrl_c().await.ok();
     Ok(())
 }`;
+
+const goCode = `import (
+    "context"
+    snodra "github.com/snodra/snodra-messaging-go"
+)
+
+// PlaceOrder is a command: the orders-service owns it.
+type PlaceOrder struct {
+    OrderID string `+"`json:\"orderId\"`"+`
+    Cents   int64  `+"`json:\"cents\"`"+`
+}
+
+func (PlaceOrder) MessageType() string { return "orders.PlaceOrder" }
+
+func run(ctx context.Context) error {
+    app, err := snodra.New(snodra.FromEnv(), snodra.ServiceName("orders-service"))
+    if err != nil {
+        return err
+    }
+
+    snodra.CommandHandler(app, func(ctx context.Context, cmd PlaceOrder) (Receipt, error) {
+        orders[cmd.OrderID] = Receipt{OrderID: cmd.OrderID, Total: cmd.Cents}
+        return orders[cmd.OrderID], nil
+    })
+
+    // Run connects to every hub, serves until ctx ends, then shuts down in order.
+    return app.Run(ctx)
+}`;
+
+const pythonCode = `import snodra
+
+# Messages are dataclasses. The wire name is declared once, on the class.
+@snodra.message_type("orders.PlaceOrder")
+@dataclass
+class PlaceOrder:
+    order_id: str
+    total: int
+
+
+async def build() -> snodra.App:
+    settings = snodra.Settings.from_env(service_name="orders-service")
+    app = snodra.App(settings)
+
+    @app.command_handler
+    async def place_order(cmd: PlaceOrder) -> OrderReceipt:
+        stock = await app.queries.send(CheckStock(items=cmd.items), Stock)
+        if not stock.available:
+            raise snodra.HandlerError("out of stock", details={"orderId": cmd.order_id})
+        return OrderReceipt(order_id=cmd.order_id, total=42)
+
+    return app
+
+    # app.run() starts the app, serves until SIGTERM or SIGINT, then shuts it down in order.`;
+
+const typescriptCode = `import { App, message, t } from "snodra-messaging";
+
+// A message is a definition message() returns; the shape is the field table.
+export const PlaceOrder = message("orders.PlaceOrder", {
+  shape: t.object({ orderId: t.string(), total: t.integer() }),
+});
+export const OrderAccepted = message("orders.OrderAccepted", { shape: t.object({}) });
+
+const app = new App(settingsFromEnv(), { store, eventStore });
+
+app.commandHandler(PlaceOrder, OrderAccepted, async (command) => {
+  // The outbox append is its own transaction: rows and event commit together, or neither does.
+  await app.events.publish(OrderPlaced({ orderId: command.orderId, total: command.total }), {
+    key: command.orderId,
+  });
+  return OrderAccepted({});
+});
+
+await app.run(); // serves until SIGTERM or SIGINT, then stops in order`;
 ---
 
 <section id="quickstart" class="relative scroll-mt-24 py-20 sm:py-28">
@@ -99,6 +172,9 @@ async fn main() -> Result<(), MessagingError> {
           <button class="tab" type="button" data-tab="server" aria-selected="true">server</button>
           <button class="tab" type="button" data-tab="kotlin" aria-selected="false">kotlin</button>
           <button class="tab" type="button" data-tab="rust" aria-selected="false">rust</button>
+          <button class="tab" type="button" data-tab="go" aria-selected="false">go</button>
+          <button class="tab" type="button" data-tab="python" aria-selected="false">python</button>
+          <button class="tab" type="button" data-tab="typescript" aria-selected="false">typescript</button>
         </div>
         <div class="flex items-center gap-2">
           <span class="font-mono text-xs text-dim">copy</span>
@@ -116,6 +192,9 @@ async fn main() -> Result<(), MessagingError> {
         <pre data-panel="server"><code id="code-server">{serverCode}</code></pre>
         <pre data-panel="kotlin" class="hidden"><code id="code-kotlin">{kotlinCode}</code></pre>
         <pre data-panel="rust" class="hidden"><code id="code-rust">{rustCode}</code></pre>
+        <pre data-panel="go" class="hidden"><code id="code-go">{goCode}</code></pre>
+        <pre data-panel="python" class="hidden"><code id="code-python">{pythonCode}</code></pre>
+        <pre data-panel="typescript" class="hidden"><code id="code-typescript">{typescriptCode}</code></pre>
       </div>
       <div class="flex items-center justify-between gap-3 border-t border-line bg-black/25 px-4 py-3 font-mono text-xs text-dim">
         <span>snodra · quick start</span>
