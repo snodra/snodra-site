@@ -39,12 +39,15 @@ the npm package `snodra-messaging-observability`, is on the OpenTelemetry API on
 
 The five client libraries export the same instruments, with the same attribute keys. Kotlin registers them as
 Micrometer meters; Rust, Go, Python and TypeScript record them through their OpenTelemetry telemetry. TypeScript's
-add-on exports the saga, saga dispatch, deadline and idempotent-call instruments below since 0.4.0. Through an OTLP to
+add-on exports the saga, saga dispatch, deadline and idempotent-call instruments below since 0.4.0.
+`snodra.hub.client.notices` (the hubs' [notices](/docs/server/protocol/) about a deprecated or incompatible contract)
+is exported by Kotlin from 0.14.0, Rust from 0.18.0 and Go from v0.25.0; Python and TypeScript add it in their next
+release. Through an OTLP to
 Prometheus pipeline the dots become underscores, a unit `s` adds `_seconds`, and a counter `_total`.
 
 | Area | Instruments | Attributes |
 |---|---|---|
-| Hub client | `snodra.hub.client.request.duration`, `snodra.hub.client.handlers.in.flight`, `snodra.hub.client.connected.hubs`, `snodra.hub.client.token.fetches`, `snodra.hub.client.certificate.rotations`, `snodra.hub.client.credentials.refreshes.sent` | `kind`, `type`, `outcome` on the request duration; `result` on token fetches |
+| Hub client | `snodra.hub.client.request.duration`, `snodra.hub.client.handlers.in.flight`, `snodra.hub.client.connected.hubs`, `snodra.hub.client.token.fetches`, `snodra.hub.client.certificate.rotations`, `snodra.hub.client.credentials.refreshes.sent`, `snodra.hub.client.notices` | `kind`, `type`, `outcome` on the request duration; `result` on token fetches; `kind` (`deprecated`, `incompatible`, `unknown`), `type` on notices |
 | Outbox | `snodra.outbox.published`, `snodra.outbox.pending`, `snodra.outbox.oldest.age` | `outcome` (`ok`, `failed`) on published |
 | Events | `snodra.events.consumed`, `snodra.event.handler.duration` | `processor`, `type`, `outcome`; `processor`, `type` on the duration |
 | Processors | `snodra.processor.state`, `snodra.processor.lag`, `snodra.dead.letters` | `processor`, `state`; `processor`, `segment`; `processor` |

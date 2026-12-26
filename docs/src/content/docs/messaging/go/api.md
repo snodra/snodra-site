@@ -372,7 +372,9 @@ the `RegisterAck` as after it, the library
   `msg="the hub sent a notice about a contract this instance uses" hub_id=hub-1 kind=deprecated type=orders.PlaceOrder
   contract="orders.PlaceOrder v1 (response v1)" message="use v2" retire_at=2027-03-01T00:00:00.000Z` (no `retire_at`
   without a retirement date; an event contract reads `contract="event orders.OrderPlaced v3"`);
-- counts it with `Instrumentation.NoticeReceived(kind, type)`, which `observability` exports as
+- counts it with `Instrumentation.NoticeReceived(kind, type)` (added in v0.25.0: an `Instrumentation` of your own
+  that embeds `snodra.NopInstrumentation` keeps compiling, one that does not must add the method), which
+  `observability` exports as
   `snodra.hub.client.notices` (Prometheus `snodra_hub_client_notices_total`): `kind` is `deprecated`, `incompatible`
   or `unknown` (a kind a later hub added, never an error), `type` the contract's message type;
 - hands it, as a `snodra.Notice` (`Kind`: `NoticeDeprecated`, `NoticeIncompatible` or `NoticeUnknown`, whose `String()`
@@ -386,7 +388,10 @@ app, err := snodra.New(
 	snodra.FromEnv(),
 	snodra.OnNotice(func(n snodra.Notice) {
 		if n.Kind == snodra.NoticeDeprecated {
-			fmt.Printf("%s v%d is deprecated: %s (retires %v)\n", n.Type, n.PayloadVersion, n.Message, n.RetireAt)
+			fmt.Printf("%s v%d is deprecated: %s\n", n.Type, n.PayloadVersion, n.Message)
+			if !n.RetireAt.IsZero() { // the zero time: no retirement date
+				fmt.Printf("it retires at %s\n", n.RetireAt.Format(time.RFC3339))
+			}
 		}
 	}),
 )
