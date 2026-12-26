@@ -12,7 +12,7 @@ to the hub's refusals. The hub's side of the same rules (what it checks, stores 
 
 > **Status.** This page is the specification, and every official library implements it. The rules are part of
 > [feature level 1](/docs/library-authors/feature-levels/#level-1-core): the
-> [conformance runner](/docs/library-authors/conformance/) (contract version 2, runner v0.6.0 or later) checks the contract of every type a
+> [conformance runner](/docs/library-authors/conformance/) (contract version 2, runner v0.6.0 or later; version 3, runner v0.10.0 or later, for all of level 1) checks the contract of every type a
 > service declares (`L1-CONTRACTS`, `L1-CONTRACT-VERSIONS`), the version headers on every request
 > (`L1-VERSION-HEADERS`), the empty `Register` of a drain (`L1-EMPTY-CONTRACTS`), the refusal of a contract
 > (`L1-CONTRACT-REFUSED`) and what a hub's catalogue shows (`L1-CATALOGUE`). The generated documents themselves are

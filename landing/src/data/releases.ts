@@ -11,6 +11,56 @@ export type Release = {
 // Newest first: the changelog renders the array in order and the teaser takes the first four.
 export const releases: Release[] = [
   {
+    project: "Snodra Messaging",
+    version: "0.14.2",
+    date: "26 Dec 2026",
+    iso: "2026-12-26",
+    summary:
+      "The Kotlin starter at 0.14.2: the hub notice listeners stop with the shutdown (at most 1 s), a listener's CancellationException no longer ends them, and a retirement date past year 9999 is none.",
+    href: "https://github.com/snodra/snodra-messaging/releases/tag/v0.14.2",
+    accent: "pink",
+  },
+  {
+    project: "Snodra Messaging for TypeScript",
+    version: "0.6.1",
+    date: "26 Dec 2026",
+    iso: "2026-12-26",
+    summary:
+      "The six TypeScript packages at 0.6.1: a notice that cannot be handled on the stream is reported, and a retirement date past year 9999 is none.",
+    href: "https://github.com/snodra/snodra-messaging-ts/releases/tag/v0.6.1",
+    accent: "sky",
+  },
+  {
+    project: "Snodra Messaging for Rust",
+    version: "0.18.3",
+    date: "26 Dec 2026",
+    iso: "2026-12-26",
+    summary:
+      "The Rust crates at 0.18.3: a hub notice's retirement date past year 9999 is none, and the notice log line reads 'an incompatible'.",
+    href: "https://github.com/snodra/snodra-messaging-rs/releases/tag/v0.18.3",
+    accent: "teal",
+  },
+  {
+    project: "Snodra Messaging for Python",
+    version: "0.23.2",
+    date: "26 Dec 2026",
+    iso: "2026-12-26",
+    summary:
+      "The Python packages at 0.23.2: a hub notice's retirement date is exact to the millisecond and none past year 9999.",
+    href: "https://github.com/snodra/snodra-messaging-python/releases/tag/v0.23.2",
+    accent: "amber",
+  },
+  {
+    project: "Snodra Messaging for Go",
+    version: "0.25.2",
+    date: "26 Dec 2026",
+    iso: "2026-12-26",
+    summary:
+      "The Go modules at v0.25.2: a hub notice's retirement date past year 9999 is none.",
+    href: "https://github.com/snodra/snodra-messaging-go/releases/tag/v0.25.2",
+    accent: "sky",
+  },
+  {
     project: "Snodra Conformance",
     version: "0.10.0",
     date: "26 Dec 2026",

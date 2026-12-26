@@ -12,9 +12,9 @@ already owns a relational database and wants the outbox in the same transaction 
 |---|---|
 | Kotlin | `com.damoreira.snodra:snodra-messaging-jdbc:0.14.+` |
 | Rust | `snodra-messaging-sqlx = "0.18"`, with feature `postgres` or `mysql` |
-| Go | `github.com/snodra/snodra-messaging-go/sql` (`go get github.com/snodra/snodra-messaging-go/sql@v0.25.1`) |
-| Python | `snodra-messaging-sql` (`pip install snodra-messaging-sql~=0.23.1`) |
-| TypeScript | `snodra-messaging-sql@0.6.0` (`npm install snodra-messaging-sql@0.6.0`) |
+| Go | `github.com/snodra/snodra-messaging-go/sql` (`go get github.com/snodra/snodra-messaging-go/sql@v0.25.2`) |
+| Python | `snodra-messaging-sql` (`pip install snodra-messaging-sql~=0.23.2`) |
+| TypeScript | `snodra-messaging-sql@0.6.1` (`npm install snodra-messaging-sql@0.6.1`) |
 
 The Kotlin module runs on the application's `DataSource` through Spring's `JdbcClient`; it needs at
 least two connections in the pool. The Rust crate runs on `sqlx` and takes your pool. The Go module
@@ -23,7 +23,7 @@ least two), and the store is passed to `snodra.New` with `WithStore`
 ([Go events](/docs/messaging/go/api/#events)). The Python package is `snodra-messaging-sql`:
 `SqlStore(SqlConfig.from_env())` owns its connection pool on `asyncpg` (PostgreSQL) or `asyncmy`
 (MySQL), and the store is passed to `snodra.App` with `store=`
-([Python events](/docs/messaging/python/api/#events)). The TypeScript package is `snodra-messaging-sql@0.6.0` on
+([Python events](/docs/messaging/python/api/#events)). The TypeScript package is `snodra-messaging-sql@0.6.1` on
 npm: `sql(sqlConfigFromEnv())` owns its `pg` or `mysql2` pool, and it is passed to
 `new App(settings, { store })` ([TypeScript events](/docs/messaging/typescript/api/#events)).
 

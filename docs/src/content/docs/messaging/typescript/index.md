@@ -11,23 +11,23 @@ The library implements the full Snodra library specification: its conformance se
 conformance runner, and the store add-ons, the cross-language `stores` interop run and the library's own tests cover
 events through the outbox and relay, processors with their control and dead letters, sagas, deadlines, idempotent
 external calls, webhook ingress and partner sources. It is published on npm
-as `snodra-messaging@0.6.0`, `snodra-messaging-observability@0.6.0` and the four add-ons, all at `0.6.0`; it is pre-1.0, so its API is not fixed.
+as `snodra-messaging@0.6.1`, `snodra-messaging-observability@0.6.1` and the four add-ons, all at `0.6.1`; it is pre-1.0, so its API is not fixed.
 
 ## Install
 
 ```sh
-npm install snodra-messaging@0.6.0
-npm install snodra-messaging-observability@0.6.0   # optional: the OpenTelemetry telemetry
+npm install snodra-messaging@0.6.1
+npm install snodra-messaging-observability@0.6.1   # optional: the OpenTelemetry telemetry
 
 # one event store and one message store, chosen from:
-npm install snodra-messaging-kafka@0.6.0      # Kafka event store
-npm install snodra-messaging-rabbitmq@0.6.0   # RabbitMQ Streams event store
-npm install snodra-messaging-sql@0.6.0        # PostgreSQL and MySQL message store
-npm install snodra-messaging-mongo@0.6.0      # MongoDB message store
+npm install snodra-messaging-kafka@0.6.1      # Kafka event store
+npm install snodra-messaging-rabbitmq@0.6.1   # RabbitMQ Streams event store
+npm install snodra-messaging-sql@0.6.1        # PostgreSQL and MySQL message store
+npm install snodra-messaging-mongo@0.6.1      # MongoDB message store
 ```
 
 It needs Node.js 24 or later. Every package ships JavaScript and declarations under `dist/`, which their `exports`
-map points at, and each add-on's `0.6.0` depends on `snodra-messaging@0.6.0`: the six are released together under one
+map points at, and each add-on's `0.6.1` depends on `snodra-messaging@0.6.1`: the six are released together under one
 version. The core's runtime dependencies are `@grpc/grpc-js` and `@bufbuild/protobuf`; the JWKS fetch uses Node's own
 `fetch` and `node:crypto` verifies RS256. Six packages are published:
 
@@ -137,7 +137,7 @@ from the workspace's `node_modules`.
 | SQL message store (PostgreSQL, MySQL) | `snodra-messaging-sql` | yes, `0.4.0` |
 
 A service needs one event store and one message store, passed to `new App(settings, { eventStore, store })`. Each
-add-on is a package of its own on npm at `0.6.0`, depending on `snodra-messaging@0.6.0` and on its client; its
+add-on is a package of its own on npm at `0.6.1`, depending on `snodra-messaging@0.6.1` and on its client; its
 capabilities, settings and tested platforms are on the [add-ons pages](/docs/add-ons/).
 
 ## A first handler

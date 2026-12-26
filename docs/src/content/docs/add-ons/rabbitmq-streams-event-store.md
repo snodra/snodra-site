@@ -11,9 +11,9 @@ the broker you operate and you want events in partitioned streams without adding
 |---|---|
 | Kotlin | `com.damoreira.snodra:snodra-messaging-rabbitmq:0.14.+` |
 | Rust | `snodra-messaging-rabbitmq = "0.18"` |
-| Go | `github.com/snodra/snodra-messaging-go/rabbitmq` (`go get github.com/snodra/snodra-messaging-go/rabbitmq@v0.25.1`) |
-| Python | `snodra-messaging-rabbitmq` (`pip install snodra-messaging-rabbitmq~=0.23.1`) |
-| TypeScript | `snodra-messaging-rabbitmq@0.6.0` (`npm install snodra-messaging-rabbitmq@0.6.0`) |
+| Go | `github.com/snodra/snodra-messaging-go/rabbitmq` (`go get github.com/snodra/snodra-messaging-go/rabbitmq@v0.25.2`) |
+| Python | `snodra-messaging-rabbitmq` (`pip install snodra-messaging-rabbitmq~=0.23.2`) |
+| TypeScript | `snodra-messaging-rabbitmq@0.6.1` (`npm install snodra-messaging-rabbitmq@0.6.1`) |
 
 The Kotlin module pins the RabbitMQ Stream Java client version; a Spring Boot service that manages
 that dependency must set `rabbit-stream-client.version` to the version the add-on needs, or the
@@ -23,7 +23,7 @@ low-level commands itself so that it can set the `snodra-member` property on eve
 uses the official Go client for AMQP 1.0 encoding. The Python package is `snodra-messaging-rabbitmq`,
 passed to `snodra.App` with `event_store=` ([Python events](/docs/messaging/python/api/#events)). It speaks
 the stream protocol's low-level commands itself so that it can set the `snodra-member` property on every
-consumer, and handles AMQP 1.0 encoding. The TypeScript package is `snodra-messaging-rabbitmq@0.6.0` on npm,
+consumer, and handles AMQP 1.0 encoding. The TypeScript package is `snodra-messaging-rabbitmq@0.6.1` on npm,
 passed to `new App(settings, { eventStore: rabbitmq(config) })`
 ([TypeScript events](/docs/messaging/typescript/api/#events)); it patches its stream client to set the
 `snodra-member` property, to write an empty string (a headers value and an empty key included) as an AMQP string
