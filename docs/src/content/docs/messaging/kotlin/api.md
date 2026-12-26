@@ -1306,7 +1306,10 @@ fun deprecations() = HubNoticeListener { notice ->
 ```
 
 The listeners run one notice at a time, in arrival order, on a lane of their own, never on the stream's read loop: a
-slow listener holds up only the notices behind it, and one that throws is logged at WARN and the stream goes on.
+slow listener holds up only the notices behind it, and one that throws (a `CancellationException` too) is logged at WARN
+with its stack trace and the stream goes on. The shutdown (`HubConnections.stop()`, run by the application context's
+stop) waits at most 1 s for the notices still queued, after the streams closed; past it no listener call starts (one
+already running is not interrupted) and the rest are dropped, logged at DEBUG with their count.
 
 ## Error types
 
