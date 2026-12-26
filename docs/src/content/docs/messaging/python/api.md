@@ -317,8 +317,8 @@ the `RegisterAck` as after it, the library
   type;
 - hands it, as a frozen `snodra.Notice` (`kind`: a `snodra.NoticeKind`, `DEPRECATED`, `INCOMPATIBLE` or `UNKNOWN`, a
   `StrEnum` whose value is the label; `type`, `payload_version`, `response_version` (0 for an event contract), `event`,
-  `message`, `retire_at` (a UTC `datetime`, `None` for none), `hub_id` (the hub's address before the ack)), to the
-  callback given as `App(on_notice=...)`:
+  `message`, `retire_at` (a UTC `datetime`, `None` for none or for a date past year 9999), `hub_id` (the hub's
+  `RegisterAck.hub_id`; its address before the ack)), to the callback given as `App(on_notice=...)`:
 
 ```python
 def on_notice(n: snodra.Notice) -> None:
@@ -331,7 +331,8 @@ def on_notice(n: snodra.Notice) -> None:
 app = snodra.App(settings, on_notice=on_notice)
 ```
 
-The callback is a plain function (an `async def` one is refused with `ConfigurationError`). It runs one notice at a
+The callback is a plain function (an `async def` one, or an object whose `__call__` is `async def`, is refused with
+`ConfigurationError`). It runs one notice at a
 time, in arrival order over every hub, on a thread of the library (`snodra:notices`), never on the event loop: a slow
 callback holds up only the notices behind it, and one that raises is logged at WARN with its traceback and the next
 notice is delivered as usual. To touch asyncio objects from it, use `loop.call_soon_threadsafe`. `app.shutdown()` waits
