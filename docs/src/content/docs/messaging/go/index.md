@@ -13,11 +13,11 @@ go get github.com/snodra/snodra-messaging-go@v0.24.1
 
 The library is pre-1.0, so the API may still change between minor versions. The six modules (the core, the four
 add-ons and `observability`) share one version, each with its own tag; the current one is on the
-[releases page](https://github.com/snodra/snodra-messaging-go/releases). It needs Go 1.26 or later, and **Snodra Server 0.8 or later**: the library speaks that release's
-`hub.proto`, and a 0.7 hub reports a dead-letter retry the library answers `Skipped` as a failure. The hub's schema
+[releases page](https://github.com/snodra/snodra-messaging-go/releases). It needs Go 1.26 or later, and **Snodra Server 0.8 or later**: the library speaks the
+`hub.proto` of 0.10.0, whose additions since 0.8 an older hub never sends, and a 0.7 hub reports a dead-letter retry the library answers `Skipped` as a failure. The hub's schema
 catalogue is on by default and refuses a `Register` without contracts, which this library declares
 ([Contracts and versions](/docs/messaging/go/api/#contracts-and-versions)). The library's own end-to-end test runs
-against the 0.8.0 image.
+against the 0.10.0 image.
 
 ## What it gives you
 
@@ -62,7 +62,9 @@ against the 0.8.0 image.
   or SQL (PostgreSQL, MySQL) for the outbox, the markers, the dead letters, the processor control, the external calls
   and the saga records. In-memory stores are there for tests and local runs.
 - The hub connection: registration, heartbeats, reconnect with backoff, flow control, timeouts, several hubs and an
-  ordered shutdown; `App.Ready` waits for every hub and fails at once on a refusal.
+  ordered shutdown; `App.Ready` waits for every hub and fails at once on a refusal. The hubs'
+  [notices](/docs/messaging/go/api/#hub-notices) about a deprecated or incompatible contract are logged, counted and
+  passed to `OnNotice`.
 - Static token, OAuth2 JWT (client credentials) and mutual TLS credentials, with rotation, and `App.AuthStatus` for a
   health check.
 - Caller identity from the forwarded token, verified against the issuer's keys (`JWKS`); guards need a JWKS.

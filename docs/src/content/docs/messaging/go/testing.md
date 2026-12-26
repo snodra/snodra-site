@@ -207,6 +207,7 @@ func TestAnOrderIsShippedThroughTheHub(t *testing.T) {
 | `Address()` | the hub's `host:port`, for `snodra.HubAddress` |
 | `Registered()` | the instance ids registered now, sorted |
 | `Control(ctx, instanceID, request)` | sends a processor control request to one instance and returns its answer, a `ControlResponse` |
+| `Notify(instanceID, notice)` | sends a [hub notice](/docs/messaging/go/api/#hub-notices) (a `snodra.Notice`; its `HubID` is ignored) to one instance, as a hub with the `snodra-catalog` add-on does, so a test can check what its `OnNotice` callback does; fails when the instance is not connected. The hub sends none by itself |
 
 It follows the [protocol](/docs/library-authors/protocol/): a unary command or query goes to one instance that lists
 the type, round-robin, through its permits and queue; scatter-gather, streaming and subscription queries are routed as
@@ -345,7 +346,7 @@ SNODRA_HUB_PORT=17000 scripts/conformance.sh # when port 7000 is taken (the seco
 
 The script builds the service, downloads the pinned runner release into `bin/` and checks it against the sha256 pinned
 in `scripts/conformance-runner.sha256` (or uses the runner that `SNODRA_CONFORMANCE_BIN` names), starts the hub
-(`SNODRA_SERVER_VERSION` picks the image tag, 0.8.0 by default) and removes it afterwards. The hubs run with the schema
+(`SNODRA_SERVER_VERSION` picks the image tag, 0.10.0 by default) and removes it afterwards. The hubs run with the schema
 catalogue on, the hub's default: the service under test declares a contract for every type it serves, `conformance.Versioned`
 at payload version 2 and response version 3 among them, and `L1-CATALOGUE` checks the real hub's catalogue. Every schema it declares is one of the runner's
 [shared schema files](https://github.com/snodra/snodra-conformance/blob/main/docs/contract.md#shared-schemas), vendored byte for byte in `examples/conformance-service/schemas/` and sent through the
@@ -355,7 +356,7 @@ so set `SNODRA_HUB_PORT` there. CI runs the same script with the same pinned run
 skipped, and keeps the runner's report as a build artifact.
 
 The catalogue itself is proved against a catalogue-on hub by the library's end-to-end test, which needs Docker and the
-image (`SNODRA_SERVER_IMAGE` picks it, `snodra/snodra-server:0.8.0` by default) and sits behind the `e2e` build tag:
+image (`SNODRA_SERVER_IMAGE` picks it, `snodra/snodra-server:0.10.0` by default) and sits behind the `e2e` build tag:
 
 ```sh
 go test -race -tags e2e -run TestCatalogueEndToEnd .

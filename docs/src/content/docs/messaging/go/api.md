@@ -360,6 +360,44 @@ says where roles are read in the token, and `ForwardJWT` whether outgoing reques
   `App.HandlersInFlight()` counts the requests from the hubs being served, and `App.AwaitHandlersIdle(ctx)` waits until
   there is none. `App.AuthStatus()` reports the credential ([Credential status](/docs/messaging/go/configuration/#credential-status)).
 
+### Hub notices
+
+A hub with the `snodra-catalog` add-on writes a `Notice` on an instance's stream when a contract the instance sends,
+serves or consumes is deprecated (`DEPRECATED`) or breaks its type's compatibility policy (`INCOMPATIBLE`); see
+[the protocol](/docs/server/protocol/). A notice is informational: the instance keeps working. On every notice, before
+the `RegisterAck` as after it, the library
+
+- logs it at WARN, once per (kind, type, payload version, response version, event) per stream session (the hub itself
+  sends a contract's notice at most once per session per hour), with the hub id, the contract and the hub's message:
+  `msg="the hub sent a notice about a contract this instance uses" hub_id=hub-1 kind=deprecated type=orders.PlaceOrder
+  contract="orders.PlaceOrder v1 (response v1)" message="use v2" retire_at=2027-03-01T00:00:00.000Z` (no `retire_at`
+  without a retirement date; an event contract reads `contract="event orders.OrderPlaced v3"`);
+- counts it with `Instrumentation.NoticeReceived(kind, type)`, which `observability` exports as
+  `snodra.hub.client.notices` (Prometheus `snodra_hub_client_notices_total`): `kind` is `deprecated`, `incompatible`
+  or `unknown` (a kind a later hub added, never an error), `type` the contract's message type;
+- hands it, as a `snodra.Notice` (`Kind`: `NoticeDeprecated`, `NoticeIncompatible` or `NoticeUnknown`, whose `String()`
+  is the label; `Type`, `PayloadVersion`, `ResponseVersion` (0 for an event contract), `Event`, `Message`, `RetireAt`
+  (the zero `time.Time` for none), `HubID` (the hub's address before the ack)), to every callback given with
+  `snodra.OnNotice`, in the order given:
+
+```go
+app, err := snodra.New(
+	snodra.ServiceName("orders-service"),
+	snodra.FromEnv(),
+	snodra.OnNotice(func(n snodra.Notice) {
+		if n.Kind == snodra.NoticeDeprecated {
+			fmt.Printf("%s v%d is deprecated: %s (retires %v)\n", n.Type, n.PayloadVersion, n.Message, n.RetireAt)
+		}
+	}),
+)
+```
+
+The callbacks run one notice at a time, in arrival order over every hub, on a goroutine of the library, never on the
+stream's read loop: a slow callback holds up only the notices behind it, and one that panics is logged at WARN with its
+stack and the next one runs as usual. `App.Shutdown` waits at most 1 s for the notices still queued, after the streams
+closed; past it no callback starts (one already running is not interrupted) and the rest are dropped, logged at DEBUG
+with their count.
+
 ### Several hubs
 
 An instance opens one stream to every hub it is given, each with the identical registration, and knows a hub by its
@@ -407,6 +445,7 @@ become underscores, a unit `s` adds `_seconds` and a counter `_total` (`snodra_e
 | `snodra.hub.client.token.fetches` | counter | `result` |
 | `snodra.hub.client.certificate.rotations` | counter | |
 | `snodra.hub.client.credentials.refreshes.sent` | counter | |
+| `snodra.hub.client.notices` | counter | `kind` (`deprecated`, `incompatible`, `unknown`), `type` ([Hub notices](#hub-notices)) |
 | `snodra.outbox.published` | counter | `outcome` (`ok`, `failed`) |
 | `snodra.outbox.pending` | gauge | |
 | `snodra.outbox.oldest.age` | gauge, s | |
