@@ -290,8 +290,9 @@ every instance registers on every hub, and the client picks a hub per request.
   hubs) and the [event processors](#event-processors)' status. Each hub shows the report in its topology
   (`connectedHubIds`, `statusAgeMs`) and its dashboard flags instances missing a hub.
 - **Logs** of each connection carry its `address` (and the `hub` id once acknowledged). Its metrics
-  are `snodra.hub.client.connected.hubs`, `snodra.hub.client.handlers.in.flight` and `snodra.hub.client.request.duration`
-  (OpenTelemetry, recorded when the application installs a meter provider).
+  are `snodra.hub.client.connected.hubs`, `snodra.hub.client.handlers.in.flight`, `snodra.hub.client.request.duration`
+  and `snodra.hub.client.notices` ([Hub notices](#hub-notices)) (OpenTelemetry, recorded when the application installs
+  a meter provider).
 
 ## Scatter-gather
 
@@ -806,3 +807,36 @@ SnodraMessaging::builder(config).await?
 - **The ranges end.** Once this instance is past a range's `until` on its partition it removes the
   range from the document; status `replaying` and `replay_until` show the open ones.
 - `reset_handler` for a processor without event handlers here fails `start()`.
+
+## Hub notices
+
+A hub with the `snodra-catalog` add-on writes a `Notice` on an instance's stream when a contract the instance sends,
+serves or consumes is deprecated (`DEPRECATED`) or breaks its type's compatibility policy (`INCOMPATIBLE`); see
+[the protocol](/docs/server/protocol/). A notice is informational: the instance keeps working. On every notice, before
+the `RegisterAck` as after it, the library
+
+- logs it at WARN, once per (kind, type, payload version, response version, event) per stream session (the hub itself
+  sends a contract's notice at most once per session per hour), naming the hub id, the contract and the hub's message:
+  `hub hub-1 sent a deprecated notice for orders.PlaceOrder v1 (response v1): use v2 (retires at 2027-03-01T00:00:00.000Z)`;
+- counts it in `snodra.hub.client.notices` (Prometheus `snodra_hub_client_notices_total`), with `kind` = `deprecated`,
+  `incompatible` or `unknown` (a kind a later hub added, never an error) and `type` = the contract's message type;
+- hands it, as a `snodra_messaging::Notice` (`kind`: `NoticeKind::Deprecated`, `Incompatible` or `Unknown`;
+  `type_name`, `payload_version`, `response_version` (0 for an event contract), `event`, `message`, `retire_at`
+  (`Option<SystemTime>`, `None` for none), `hub_id` (the target as `host:port` before the ack)), to every callback
+  registered with `SnodraMessagingBuilder::on_notice`, in registration order:
+
+```rust
+let app = SnodraMessaging::builder(Config::from_env()?)
+    .await?
+    .on_notice(|notice| {
+        if notice.kind == NoticeKind::Deprecated {
+            tracing::warn!(r#type = %notice.type_name, version = notice.payload_version, "{}", notice.message);
+        }
+    })
+    .start()
+    .await?;
+```
+
+The callbacks run one notice at a time, in arrival order over every hub, on a lane of their own (a blocking thread),
+never on the stream's read loop: a slow callback holds up only the notices behind it, and one that panics is logged at
+WARN and the stream goes on.

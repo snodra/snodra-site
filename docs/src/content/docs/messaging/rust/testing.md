@@ -118,13 +118,17 @@ it. `without_catalogue()` turns the catalogue off and routes by type name at 1/1
 judges it too: a second service cannot own a command type, and registrants must agree on a type's sharing and
 subscription flag.
 
+`hub.notify(instance_id, proto::Notice { .. })` sends a [hub notice](/docs/messaging/rust/api/#hub-notices) to one
+instance, as a hub with the `snodra-catalog` add-on does, so a test can check what its `on_notice` callback does; the
+fixture sends none by itself.
+
 Start the hub inside a Tokio runtime (a `#[tokio::test]`). It is a test fixture, not the server: it has no permit
 queue, no consistent hashing on `routing_key`, no heartbeat eviction, no authentication and no topology, and its
 catalogue does not compare JSON Schemas.
 
 ## Integration tests
 
-The crate's own suites run against Kafka, MongoDB and the hub image (`SNODRA_SERVER_IMAGE`, 0.8.0 in CI) with
+The crate's own suites run against Kafka, MongoDB and the hub image (`SNODRA_SERVER_IMAGE`, 0.10.0 in CI) with
 testcontainers; see [Modules and build](/docs/messaging/rust/modules/).
 
 The in-process fake hub of the crate's tests judges a `Register` as a hub with its catalogue on does (one contract per
