@@ -3,7 +3,7 @@ title: "Schema catalogue"
 ---
 
 The live list of the message contracts the connected services declare, the version rules the router applies to
-requests, and the dashboard page, JSON API and gRPC service that show it.
+requests, and the dashboard page, JSON API and gRPC service (with a stream of its changes) that show it.
 
 > **Compatibility.** The catalogue has been on by default since server 0.7.0, and a hub with it on refuses a
 > `Register` that carries no contracts. Every official library declares them from the release below, and the latest
@@ -126,7 +126,8 @@ With `off`:
 - both version headers are ignored, and every type is served as payload version 1, response version 1: routing is
   by type name alone;
 - the dashboard's Catalogue page says the catalogue is off, `GET /api/v1/catalog` answers `enabled: false` with
-  empty lists, `GET /api/v1/catalog/{type}` is 404, and the gRPC `List` is empty and `Get` is `NOT_FOUND`.
+  empty lists, `GET /api/v1/catalog/{type}` is 404, the gRPC `List` is empty, `Get` is `NOT_FOUND` and `Watch`
+  sends `SYNCED` only.
 
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
@@ -176,9 +177,35 @@ The `snodra.hub.v1.Catalog` service is served on the hub port, beside `Hub`, for
 |---|---|
 | `Catalog.List` | every live command and query contract, sorted by type, payload version and response version: each with its kind, versions, canonical schemas (bytes), services and instances. Events are not part of it, and there are no hashes |
 | `Catalog.Get(type, payload_version, response_version)` | one live contract; a version of 0 reads as 1; `NOT_FOUND` when no instance serves it, `INVALID_ARGUMENT` for an empty type |
+| `Catalog.Watch` | a stream: the live catalogue, then every change (see [Watch](#watch)) |
+
+A `CatalogEntry` also carries usage and lifecycle fields, filled in by later releases:
+
+| Field | Content |
+|---|---|
+| `requests_routed`, `last_routed_at_ms` | the requests this hub routed to the contract since it became live here, and the Unix time in ms of the last one (0 when none). Always 0 in this release |
+| `lifecycle`, `deprecation_message`, `retire_at_ms` | the contract's lifecycle, which comes from the `snodra-catalog` add-on: `ACTIVE` without it, as in this release, with an empty message and no retirement date (0) |
 
 A caller authenticates like a hub client. With access control in `enforce`, a call needs an ACL token, a service's
 JWT or a client certificate that names a service with an ACL entry, else `UNAUTHENTICATED` (the dashboard token
 does not open it). In `permissive` an unauthenticated call is allowed and counted in
 `snodra_server_auth_violations_total{reason="catalog_unauthenticated"}`; in `off` the service is open. With the
 catalogue off, `List` is empty and `Get` is `NOT_FOUND`.
+
+### Watch
+
+`Catalog.Watch` streams `CatalogChange` messages, each an `op` and a subject: a `CatalogEntry` (`entry`) or an
+`EventCatalogEntry` (`event`: type, payload version, schema, consuming services and instances, and the same lifecycle
+fields).
+
+1. The snapshot: one `ADDED` per live contract, sorted like `List`, then one per live event contract, sorted by type
+   and version.
+2. `SYNCED`, with no subject: the snapshot is complete.
+3. One message per change, in the order the hub made them: `ADDED` when a contract becomes live, `CHANGED` when the
+   services, instances or lifecycle serving it change (the subject as it is now), and `REMOVED` when its last
+   instance leaves (the subject as it was, with no services and no instances).
+
+The hub never waits for a watcher. One that falls more than 1024 changes behind is closed with
+`RESOURCE_EXHAUSTED` ("catalog watcher fell behind; watch again"); it should watch again and start from the new
+snapshot. A hub with the catalogue off sends `SYNCED` and nothing else, and keeps the stream open. A hub that
+shuts down ends every watch with `UNAVAILABLE` ("hub shutting down"). `Watch` is authenticated like `List`.

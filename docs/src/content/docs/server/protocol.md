@@ -61,6 +61,12 @@ with `HubClient::new(channel)`.
   type in `Register.contracts` and one `EventContract` per consumed event type in `Register.event_contracts`; a
   `Register` without them is refused, and a contract that clashes with a live one of a different schema is
   `FAILED_PRECONDITION`. The rules are in [Schema catalogue](/docs/server/catalog/).
+- **Notices.** `ServerMessage.notice` carries a `Notice`: the hub tells the instance something about a contract it
+  sends, serves or consumes (`kind` `DEPRECATED` or `INCOMPATIBLE`, the type and versions, `event` for an event
+  contract, a human-readable `message` of at most 1024 bytes and `retire_at_ms`, 0 for none). It is informational:
+  the instance logs it, counts it and keeps working, and ignores a kind it does not know. The hub sends one at most
+  once per contract per session per hour. This release never sends one; a later hub does, from the lifecycle the
+  `snodra-catalog` add-on keeps.
 - A session is evicted after `SNODRA_SERVER_HEARTBEAT_TIMEOUT` (10 s) without a heartbeat; clients
   heartbeat at the announced interval (3 s).
 - `credentials` (static token or JWT) is checked in `permissive` and `enforce` and ignored in

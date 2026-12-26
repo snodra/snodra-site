@@ -56,6 +56,7 @@ What travels on the stream:
 | `ClientMessage.status`: `InstanceStatus`, every 5 s | |
 | `ClientMessage.credentials`: a refreshed `Credentials` | |
 | `ClientMessage.control_reply`: `ControlReply` | `ServerMessage.control`: `ControlRequest` (processor control) |
+| | `ServerMessage.notice`: a `Notice` about a contract this instance uses (informational: log it, count it, keep working) |
 
 ## Connect and register
 
@@ -546,7 +547,7 @@ catalogue is per hub, so a multi-hub client declares the same contracts on every
   `Register.event_contracts` and both headers, serves every type as payload version 1, response version 1 and routes
   by type name alone.
 
-The hub also serves the live catalogue to tooling over `Catalog.List` and `Catalog.Get`, and shows it on its dashboard
+The hub also serves the live catalogue to tooling over `Catalog.List`, `Catalog.Get` and `Catalog.Watch`, and shows it on its dashboard
 and JSON API ([server's schema catalogue page](/docs/server/catalog/)); a library does not call them.
 
 ## Flow control
