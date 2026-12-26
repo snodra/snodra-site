@@ -139,14 +139,29 @@ docker run --rm -p 7000:7000 -p 7001:7001 \
 
 The **Catalogue** page of the [dashboard](/docs/server/dashboard/) shows what the connected services declared:
 
-- **Contracts**: type, kind, payload and response version, the services serving it and the number of live
-  instances. A row opens to the two schemas, formatted, each with its short hash (the first 12 characters of the
-  SHA-256, the full hash in its tooltip). A schema that is a checked-in override carries an `override` badge.
-- **Events**: type, version, consuming services and instances, with the same expandable schema.
+- **Contracts**: type, kind, payload and response version, the services serving it, the number of live
+  instances, **Usage** (the requests this hub routed to it, the time of the last one in its tooltip; see
+  [Usage](#usage)) and **Lifecycle**. A row opens to the two schemas, formatted, each with its short hash (the
+  first 12 characters of the SHA-256, the full hash in its tooltip). A schema that is a checked-in override carries
+  an `override` badge.
+- **Events**: type, version, consuming services, instances and lifecycle, with the same expandable schema.
+- **Compare**: a type with two or more live versions has a Compare control on each of its rows. It opens the
+  differences between two of them, by default the version before the row's and the row's own, with a picker for
+  each side; for a contract it compares the payload schemas and the response schemas. Each line is a JSON Pointer
+  into the schemas and what changed there: a property added or removed, a field now required or no longer
+  required, a `type` or `enum` changed (an `enum` as a set: only its values count, not their order), or another
+  constraint (`minimum`, `pattern`, `format`, ...) added, removed or changed. Nested `properties`, array `items` and
+  `additionalProperties` are walked. Keywords the comparison does not follow (`$ref`, `oneOf`, `anyOf`, `allOf`,
+  `$defs`, vendor keywords) are listed as "not compared" lines when they differ. The comparison shows
+  differences; it does not judge compatibility.
+- **Lifecycle** reads `active` for every contract: deprecation and retirement come from the `snodra-catalog`
+  add-on. Without the add-on, a note at the top of the page says "History, compatibility policies, deprecation
+  and the audit need the snodra-catalog add-on."
 - **Recent conflicts**: the last 20 registrations refused because a live contract had a different schema, newest
   first, with the contract, the refused service and instance and the services serving the live one. The card is
   hidden while there are none. A conflict carries no schema and no hash.
-- A filter by type or service, kept in the URL (`#/catalog?q=orders`), and the rows you opened (`open=`).
+- A filter by type or service, kept in the URL (`#/catalog?q=orders`), with the rows you opened (`open=`) and
+  the comparisons (`compare=`).
 
 The Types page links a type to its catalogue entry when it has a live contract.
 
@@ -157,7 +172,7 @@ camelCase, `Cache-Control: no-store`:
 
 | Path | Content |
 |---|---|
-| `catalog` | `enabled`, `entries[]`, `events[]`, `conflicts[]` |
+| `catalog` | `enabled`, `entries[]`, `events[]`, `conflicts[]`, `addon` |
 | `catalog/{type}` | the same shape for one type's contracts and events (`conflicts` empty); 404 `{"error": "..."}` when the type has none, and when the catalogue is off |
 
 An entry: `type`, `kind` (`command` or `query`), `payloadVersion`, `responseVersion`, `payloadSchema` and
@@ -165,6 +180,10 @@ An entry: `type`, `kind` (`command` or `query`), `payloadVersion`, `responseVers
 and `instances` (sorted), `requestsRouted` and `lastRoutedAt` (see [Usage](#usage)). An event: `type`, `version`, `schema`, `hash`, `schemaOverride`, `services`,
 `instances`. A conflict: `atMs`, `kind` (`contract` or `event`), `type`, `payloadVersion`, `responseVersion`
 (absent for an event), `service`, `instance`, `liveServices`. Entries and events are sorted by type, then versions.
+`addon` is `{state, uncheckedRegistrations}`: `state` is `absent` (no `snodra-catalog` add-on attached), `live`
+or `lost` (attached before, gone now), and `uncheckedRegistrations` counts registrations admitted without the
+add-on's check. In this release it is always `{"state": "absent", "uncheckedRegistrations": 0}`, also with the
+catalogue off.
 
 [`/api/v1/types`](/docs/server/dashboard/#json-api) entries carry `contracts`, the number of live contracts of the
 type (always 0 with the catalogue off).
