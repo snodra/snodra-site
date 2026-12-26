@@ -11,7 +11,7 @@ change and the event commit together.
 | Library | Coordinate |
 |---|---|
 | Kotlin | `com.damoreira.snodra:snodra-messaging-mongo:0.13.+` |
-| Rust | `snodra-messaging-mongo = "0.17"` |
+| Rust | `snodra-messaging-mongo = "0.18"` |
 | Go | `github.com/snodra/snodra-messaging-go/mongo` (`go get github.com/snodra/snodra-messaging-go/mongo@v0.24.1`) |
 | Python | `snodra-messaging-mongo` (`pip install snodra-messaging-mongo~=0.22.2`) |
 | TypeScript | `snodra-messaging-mongo@0.5.0` (`npm install snodra-messaging-mongo@0.5.0`) |

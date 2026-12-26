@@ -114,14 +114,14 @@ cargo add snodra-messaging-mongo@0.17        # or snodra-messaging-sqlx with a d
 The SQL crate takes its database from its features:
 
 ```toml
-snodra-messaging-sqlx = { version = "0.17", default-features = false, features = ["postgres"] }
+snodra-messaging-sqlx = { version = "0.18", default-features = false, features = ["postgres"] }
 ```
 
 For tests, enable the library's `testing` feature in dev-dependencies:
 
 ```toml
 [dev-dependencies]
-snodra-messaging = { version = "0.17", features = ["testing"] }
+snodra-messaging = { version = "0.18", features = ["testing"] }
 ```
 
 Next: [the Rust quick start](/docs/messaging/rust/quickstart/), then
