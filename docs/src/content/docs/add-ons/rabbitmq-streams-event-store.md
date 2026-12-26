@@ -11,7 +11,7 @@ the broker you operate and you want events in partitioned streams without adding
 |---|---|
 | Kotlin | `com.damoreira.snodra:snodra-messaging-rabbitmq:0.13.+` |
 | Rust | `snodra-messaging-rabbitmq = "0.18"` |
-| Go | `github.com/snodra/snodra-messaging-go/rabbitmq` (`go get github.com/snodra/snodra-messaging-go/rabbitmq@v0.24.1`) |
+| Go | `github.com/snodra/snodra-messaging-go/rabbitmq` (`go get github.com/snodra/snodra-messaging-go/rabbitmq@v0.25.0`) |
 | Python | `snodra-messaging-rabbitmq` (`pip install snodra-messaging-rabbitmq~=0.22.2`) |
 | TypeScript | `snodra-messaging-rabbitmq@0.5.0` (`npm install snodra-messaging-rabbitmq@0.5.0`) |
 
