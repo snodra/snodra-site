@@ -123,6 +123,7 @@ check that proves them. The **Proved by** column says what runs a check today:
 | `L1-EMPTY-CONTRACTS` | A `Register` that lists no type (a drain) carries no contract and no event contract. | runner |
 | `L1-CONTRACT-REFUSED` | A `Register` the hub refuses with `FAILED_PRECONDITION` (a contract live with another schema) is a refusal like `INVALID_ARGUMENT`: the service keeps running, sends at most one `Register` to that hub within a second, and exposes the hub's message as the reason. | runner |
 | `L1-CATALOGUE` | With the hub's schema catalogue on, `Catalog.List` shows every type the instance handles under its service, with its kind, its versions and both schemas, and a request routed by the versions of a contract reaches the instance that declared it. | runner (a real hub; skipped on a hub with its catalogue off) |
+| `L1-NOTICE` | A [`Notice`](/docs/library-authors/protocol/#hub-notices) is informational: the library maps its kind (one it does not know is `unknown`), logs it, counts it and hands every one, repeats included, to the application's callback, in order; a request after it is still served, and the stream stays open. | runner |
 
 ## Level 2: Events
 

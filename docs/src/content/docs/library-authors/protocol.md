@@ -550,6 +550,25 @@ catalogue is per hub, so a multi-hub client declares the same contracts on every
 The hub also serves the live catalogue to tooling over `Catalog.List`, `Catalog.Get` and `Catalog.Watch`, and shows it on its dashboard
 and JSON API ([server's schema catalogue page](/docs/server/catalog/)); a library does not call them.
 
+### Hub notices
+
+A hub may send `ServerMessage.notice`, before the `RegisterAck` or after it: a `Notice` about a contract the instance
+sends, serves or consumes. `kind` is `NOTICE_KIND_DEPRECATED` or `NOTICE_KIND_INCOMPATIBLE` (the contract breaks its
+type's compatibility policy); `type`, `payload_version` and `response_version` name the contract (`response_version` 0
+and `event` true for an event contract); `message` is human-readable, at most 1024 bytes; `retire_at_ms` is the
+retirement date, 0 for none. The hub sends one at most once per contract per session per hour.
+
+A notice is informational (`L1-NOTICE`). The library:
+
+- maps the kind to `deprecated`, `incompatible` or `unknown`: a value it does not know (a later hub's) is `unknown`,
+  never an error or a closed stream;
+- counts it in `snodra.hub.client.notices` (`kind`, `type`);
+- logs it at warning level once per (kind, type, payload version, response version, event) per stream, naming the
+  hub id, the contract and the message, and the retirement date in RFC 3339 UTC with milliseconds
+  (`2027-01-31T00:00:00.000Z`);
+- hands every notice, a repeated one included, to the application's optional callback, in arrival order, off the
+  stream's read path; a callback that fails is logged and the next notice is delivered as usual.
+
 ## Flow control
 
 - Every session is flow-controlled. `Register.initial_permits` are its first permits: the hub forwards a request only

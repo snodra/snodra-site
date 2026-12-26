@@ -27,7 +27,7 @@ Your library runs a small **conformance service** for the runner: it handles fix
 (echo, fail, sleep, a stream, a subscription, a relay through the hub, and `conformance.Send`, which makes your
 library send a request and report the outcome), written with your library's API as an application would write them.
 The contract, with the JSON Schema of every type and how each check uses them, is
-[the conformance contract](https://github.com/snodra/snodra-conformance/blob/main/docs/contract.md) (contract version 2). Five complete examples of
+[the conformance contract](https://github.com/snodra/snodra-conformance/blob/main/docs/contract.md) (contract version 3). Five complete examples of
 about 800 lines each: the Rust reference service in the snodra-conformance repository (`reference-service/`), and the
 Kotlin, Go, Python and TypeScript ones in `examples/conformance-service` of the snodra-messaging, snodra-messaging-go,
 snodra-messaging-python and snodra-messaging-ts repositories. The reference service and the Kotlin, Go, Python and
@@ -108,7 +108,7 @@ The JSON report has the same content (`checks`, `partial`, `passed`, `complete`,
 
 ## What the runner checks
 
-Contract version 2: every level-1 check, each as
+Contract version 3: every level-1 check, each as
 [the conformance contract](https://github.com/snodra/snodra-conformance/blob/main/docs/contract.md#how-each-check-is-proved) describes, none of levels 2 to 4. Some
 parts of the level-1 rules cannot be observed from outside a library, and stay with its own tests:
 
@@ -136,6 +136,8 @@ parts of the level-1 rules cannot be observed from outside a library, and stay w
 - `L1-TOKEN`, `L1-JWT`, `L1-MTLS`, `L1-TLS`: they are proved on the frames and the TLS handshakes the runner's fake hubs
   see, not against snodra-server's access control in mode `enforce`.
 - `L1-PROPAGATION` for events is level 2.
+- `L1-NOTICE`: the log line, its once-per-contract-per-stream rule and the `snodra.hub.client.notices` counter; the
+  runner sees the notices the conformance service's callback received (`conformance.View.notices`).
 
 ## How the runner's hub differs from snodra-server
 
