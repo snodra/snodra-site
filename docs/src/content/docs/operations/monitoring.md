@@ -11,7 +11,7 @@ the short operator's map; the server's exhaustive metric tables are in
 | Source | Prefix | What it tells you |
 |---|---|---|
 | Server | `snodra_server_*` | Requests, latency, queues, permits, connected instances, processor status, auth failures, events API calls |
-| Client libraries | `snodra_*` | Every library: hub-client latency, connected hubs, handlers in flight and credential counters (`snodra_hub_client_*`). The five libraries (Kotlin, Rust, Go, Python and TypeScript) also: the outbox and consumed events, processor state, lag and dead letters, and sagas, deadlines and idempotent calls |
+| Client libraries | `snodra_*` | Every library: hub-client latency, connected hubs, handlers in flight, credential counters and hub notices (`snodra_hub_client_*`). The five libraries (Kotlin, Rust, Go, Python and TypeScript) also: the outbox and consumed events, processor state, lag and dead letters, and sagas, deadlines and idempotent calls |
 | Event browser | `snodra_event_browser_*` | Subscription lag and refresh outcomes (when it runs as its own service) |
 
 Every series carries `job` (the service name) and `instance` (the instance id). The server uses

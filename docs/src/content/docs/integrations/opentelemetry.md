@@ -82,7 +82,8 @@ Like the Go library, it creates a server span for every request a handler serves
 its instrumentation scope is `snodra` ([Python API, Telemetry](/docs/messaging/python/api/#telemetry)).
 
 The TypeScript library's OpenTelemetry add-on (the npm package `snodra-messaging-observability`) also records
-through the OpenTelemetry API only. It exports the six `snodra.hub.client.*` instruments, the five
+through the OpenTelemetry API only. It exports the seven `snodra.hub.client.*` instruments
+(`snodra.hub.client.notices` since 0.6.0), the five
 outbox and event ones (`snodra.outbox.published`, `snodra.events.consumed`, `snodra.event.handler.duration`,
 `snodra.outbox.pending`, `snodra.outbox.oldest.age`), the three processor ones
 (`snodra.processor.state`, `snodra.processor.lag`, `snodra.dead.letters`) and, since 0.4.0, the nine saga, deadline and

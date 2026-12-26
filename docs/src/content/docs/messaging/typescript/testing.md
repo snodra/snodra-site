@@ -358,12 +358,12 @@ assert.equal(spans[0]?.kind, SpanKind.SERVER);
 
 The OpenTelemetry SDK, the exporter and the context manager are the application's to add; the add-on depends on the
 API only. `AsyncLocalStorageContextManager` must be installed before the app is built if a handler's span is to be
-current across its `await`s. For metrics, the add-on's twenty-three instruments (the nine saga, deadline and idempotent-call
-ones since 0.4.0) are recorded on the meter scope `snodra` —
-the six `snodra.hub.client.*` ones, plus `snodra.outbox.published`, `snodra.events.consumed`,
+current across its `await`s. For metrics, the add-on's twenty-four instruments (the nine saga, deadline and idempotent-call
+ones since 0.4.0, and `snodra.hub.client.notices` since 0.6.0) are recorded on the meter scope `snodra` —
+the seven `snodra.hub.client.*` ones, plus `snodra.outbox.published`, `snodra.events.consumed`,
 `snodra.event.handler.duration` and the `snodra.outbox.pending`/`snodra.outbox.oldest.age` gauges, plus
 `snodra.processor.state`, `snodra.processor.lag` and `snodra.dead.letters`, plus the nine saga ones — with `kind`, `type` and `outcome` on the
-request-duration histogram and `result` on the token counter; an in-memory metric reader asserts on them the same way,
+request-duration histogram, `result` on the token counter and `kind` and `type` on the notices counter; an in-memory metric reader asserts on them the same way,
 and an app on the in-memory stores plus a relay produces the outbox and event ones. See
 [Telemetry](/docs/messaging/typescript/api/#telemetry).
 

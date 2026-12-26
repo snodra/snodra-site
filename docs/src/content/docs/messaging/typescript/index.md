@@ -90,7 +90,8 @@ from the workspace's `node_modules`.
   once; `MemoryEventStore` and `MemoryStore` implement them in one process, for tests and local runs.
 - **The kits:** `runEventStoreConformance` and `runStoreConformance` under the `snodra-messaging/testing` subpath, with
   the specification's check ids, so an add-on proves its port ([Testing](/docs/messaging/typescript/testing/)).
-- **The telemetry:** the twenty-three instruments on the meter scope `snodra`: the six hub-client ones, the five
+- **The telemetry:** the twenty-four instruments on the meter scope `snodra`: the seven hub-client ones
+  (`snodra.hub.client.notices` since 0.6.0), the five
   outbox and event ones — `snodra.outbox.published`, `snodra.events.consumed`, `snodra.event.handler.duration`,
   `snodra.outbox.pending` and `snodra.outbox.oldest.age` — the three processor ones — `snodra.processor.state`,
   `snodra.processor.lag` and `snodra.dead.letters` — and the nine saga, deadline and idempotent-call ones since 0.4.0.
