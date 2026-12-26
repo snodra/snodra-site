@@ -1283,6 +1283,31 @@ connection attempt to each hub) instead of a `() -> ManagedChannel`, and the exp
 `HubConnections` (one `HubConnection` per hub; `awaitRegistered`, `connections()`) instead of
 `HubConnection`. Tests that read `HubConnection` from the context must switch to `HubConnections`.
 
+## Hub notices
+
+A hub with the `snodra-catalog` add-on writes a `Notice` on an instance's stream when a contract the instance sends,
+serves or consumes is deprecated (`DEPRECATED`) or breaks its type's compatibility policy (`INCOMPATIBLE`); see
+[the protocol](/docs/server/protocol/). A notice is informational: the instance keeps working. On every notice, before
+the `RegisterAck` as after it, the library
+
+- logs it at WARN, once per (kind, type, payload version, response version, event) per stream (the hub itself sends a
+  contract's notice at most once per session per hour), naming the hub id, the contract and the hub's message;
+- counts it in `snodra.hub.client.notices` (Prometheus `snodra_hub_client_notices_total`), with `kind` = `deprecated`,
+  `incompatible` or `unknown` (a kind a later hub added, never an error) and `type` = the contract's message type;
+- hands it, as a `HubNotice` (`kind`: `HubNoticeKind.DEPRECATED`, `INCOMPATIBLE` or `UNKNOWN`; `type`, `payloadVersion`,
+  `responseVersion` (0 for an event contract), `event`, `message`, `retireAt` (`Instant?`, null for none), `hubId`), to every
+  `HubNoticeListener` bean, in `@Order`:
+
+```kotlin
+@Bean
+fun deprecations() = HubNoticeListener { notice ->
+    if (notice.kind == HubNoticeKind.DEPRECATED) alerts.raise("${notice.type} v${notice.payloadVersion}: ${notice.message}")
+}
+```
+
+The listeners run one notice at a time, in arrival order, on a lane of their own, never on the stream's read loop: a
+slow listener holds up only the notices behind it, and one that throws is logged at WARN and the stream goes on.
+
 ## Error types
 
 | Exception (Kotlin) | Cause |

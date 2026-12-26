@@ -100,7 +100,7 @@ are built from source by their Docker Compose file.
   (`HANDLER_DISCONNECTED`), and the library never resumes it. A subscription's update targets are fixed when it opens
   (at-most-once updates): an instance that starts later is never added and the library never resubscribes, so a
   subscriber that must hear every instance resubscribes itself (opt-in auto-resubscribe is future work).
-- Library metrics are Micrometer and optional (bound when the application has a `MeterRegistry`): the hub client (`snodra.hub.client.*`), the outbox (`snodra.outbox.*`), consumed events and their handling time (`snodra.events.consumed`, `snodra.event.handler.duration`), the event processors (`snodra.processor.lag`, `snodra.processor.state`), the dead letters (`snodra.dead.letters`) and the saga toolkit's (see [Sagas](/docs/messaging/kotlin/api/#sagas)). OpenTelemetry comes from the application.
+- Library metrics are Micrometer and optional (bound when the application has a `MeterRegistry`): the hub client (`snodra.hub.client.*`, the hub notices included), the outbox (`snodra.outbox.*`), consumed events and their handling time (`snodra.events.consumed`, `snodra.event.handler.duration`), the event processors (`snodra.processor.lag`, `snodra.processor.state`), the dead letters (`snodra.dead.letters`) and the saga toolkit's (see [Sagas](/docs/messaging/kotlin/api/#sagas)). OpenTelemetry comes from the application.
 - Configuration metadata is hand-maintained in `META-INF/spring-configuration-metadata.json`.
 - `TraceHeaders` is only active with Micrometer Tracing on the classpath.
 - A handled hub request gets one `SERVER` span (named after its type, a child of its `traceparent`; instrumentation scope
