@@ -176,7 +176,10 @@ asyncio.run(main())
 
 The caller prints `hello`. `hub.registered()` returns a sorted snapshot of connected instance IDs. To send a processor
 control to one of them, use `await hub.control(instance_id, request)`. `ControlRequest` and `ControlResponse` from
-`snodra.testing` are the protocol's `ControlRequest` and `ControlReply`. Leaving the outer block stops the hub.
+`snodra.testing` are the protocol's `ControlRequest` and `ControlReply`. `hub.notify(instance_id, notice)` sends a
+`snodra.Notice` to one instance, as a hub with the `snodra-catalog` add-on does (its `hub_id` is ignored, and
+`NoticeKind.UNKNOWN` goes out as `NOTICE_KIND_UNSPECIFIED`); the app's `on_notice` callback then receives it. Leaving
+the outer block stops the hub.
 
 The hub routes commands and all four query modes. It checks type ownership at registration: a second service cannot
 claim an exclusive type. Requests match the type name and both version headers (payload and response); a missing
@@ -193,7 +196,7 @@ schema catalogue is always on; there is no `without_catalogue` mode.
 The library's unit tests run against an in-process scripted hub, in the core package and in
 `packages/snodra-messaging-observability/`. They need no Docker, except the four tests marked `docker`
 (`packages/snodra-messaging/tests/test_catalogue_e2e.py`): the schema catalogue end to end against the real hub image
-(`snodra/snodra-server:0.8.0`, or the tag `SNODRA_SERVER_VERSION` names), where two services of one type at `(1, 1)` and
+(`snodra/snodra-server:0.10.0`, or the tag `SNODRA_SERVER_VERSION` names), where two services of one type at `(1, 1)` and
 `(2, 2)` route exactly, `Catalog.List` lists both with the generated schemas, a changed schema at the same version is
 refused with the hub's `FAILED_PRECONDITION`, an event consumer's contract is listed and a version nobody serves is
 `NO_HANDLER` naming the live ones. Without Docker they skip (`-m 'not docker'` leaves them out), and in CI they fail
@@ -312,7 +315,7 @@ its service for it, `examples/conformance-service`, written on the public API on
 scripted hubs and a real one. `scripts/conformance.sh` in the repository runs the whole thing, and needs Docker:
 
 ```sh
-scripts/conformance.sh                       # the 39 checks (runner v0.6.0), a hub from the snodra/snodra-server image (0.8.0)
+scripts/conformance.sh                       # the 39 checks (runner v0.6.0), a hub from the snodra/snodra-server image (0.10.0)
 scripts/conformance.sh --only L1-RETRY       # one check
 SNODRA_HUB_PORT=17000 scripts/conformance.sh # when port 7000 is taken (the second hub is 100 above)
 ```

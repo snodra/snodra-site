@@ -298,6 +298,46 @@ handled request's token.
 - `async with app:` starts the app on entry and shuts it down on exit.
 - `app.hub_ids()`, `app.rejection` and `app.subscriptions_served` report the state of the connections.
 
+### Hub notices
+
+A hub with the `snodra-catalog` add-on writes a `Notice` on an instance's stream when a contract the instance sends,
+serves or consumes is deprecated (`DEPRECATED`) or breaks its type's compatibility policy (`INCOMPATIBLE`); see
+[the protocol](/docs/server/protocol/). A notice is informational: the instance keeps working. On every notice, before
+the `RegisterAck` as after it, the library
+
+- logs it at WARN on the `snodra._connection` logger, once per (kind, type, payload version, response version, event)
+  per stream session (the hub itself sends a contract's notice at most once per session per hour), with the hub id, the
+  contract and the hub's message: `Hub hub-1 sent a deprecated notice for orders.PlaceOrder v1 (response v1): use v2
+  (retires at 2027-03-01T00:00:00.000Z)` (no `retires at` without a retirement date; an event contract reads
+  `event orders.OrderPlaced v3`);
+- counts it with `Telemetry.notice_received(kind, type_)` (added in 0.23.0: a `Telemetry` of your own that subclasses
+  `NoTelemetry` counts nothing until it implements it, one that does not gets one warning for the missing hook), which
+  `Observability` exports as `snodra.hub.client.notices` (Prometheus `snodra_hub_client_notices_total`): `kind` is
+  `deprecated`, `incompatible` or `unknown` (a kind a later hub added, never an error), `type` the contract's message
+  type;
+- hands it, as a frozen `snodra.Notice` (`kind`: a `snodra.NoticeKind`, `DEPRECATED`, `INCOMPATIBLE` or `UNKNOWN`, a
+  `StrEnum` whose value is the label; `type`, `payload_version`, `response_version` (0 for an event contract), `event`,
+  `message`, `retire_at` (a UTC `datetime`, `None` for none), `hub_id` (the hub's address before the ack)), to the
+  callback given as `App(on_notice=...)`:
+
+```python
+def on_notice(n: snodra.Notice) -> None:
+    if n.kind is snodra.NoticeKind.DEPRECATED:
+        print(f"{n.type} v{n.payload_version} is deprecated: {n.message}")
+        if n.retire_at is not None:  # None: no retirement date
+            print(f"it retires at {n.retire_at.isoformat()}")
+
+
+app = snodra.App(settings, on_notice=on_notice)
+```
+
+The callback is a plain function (an `async def` one is refused with `ConfigurationError`). It runs one notice at a
+time, in arrival order over every hub, on a thread of the library (`snodra:notices`), never on the event loop: a slow
+callback holds up only the notices behind it, and one that raises is logged at WARN with its traceback and the next
+notice is delivered as usual. To touch asyncio objects from it, use `loop.call_soon_threadsafe`. `app.shutdown()` waits
+at most 1 s for the notices still queued, after the streams closed; past it no callback starts (one already running is
+not interrupted) and the rest are dropped, logged at DEBUG with their count.
+
 ### Connection status and declared contracts
 
 `app.auth_status` reads how the instance authenticates to the hubs and the health of that credential. It is cheap
@@ -379,6 +419,7 @@ become underscores, a unit `s` adds `_seconds` and a counter `_total` (`snodra_e
 | `snodra.hub.client.token.fetches` | counter | `result` |
 | `snodra.hub.client.certificate.rotations` | counter | |
 | `snodra.hub.client.credentials.refreshes.sent` | counter | |
+| `snodra.hub.client.notices` | counter | `kind` (`deprecated`, `incompatible`, `unknown`), `type` ([Hub notices](#hub-notices)) |
 | `snodra.outbox.published` | counter | `outcome` (`ok`, `failed`) |
 | `snodra.outbox.pending` | gauge | |
 | `snodra.outbox.oldest.age` | gauge, s | |
@@ -460,7 +501,7 @@ The gauges are read from memory at each collection, never from a store. The inst
 request a handler serves gets a server span named after the message type, a child of the request's `traceparent`, and
 the requests the handler sends carry its trace context.
 
-A `Telemetry` of your own receives the same reports: `outbox_published(outcome)`,
+A `Telemetry` of your own receives the same reports: `notice_received(kind, type_)`, `outbox_published(outcome)`,
 `event_consumed(processor, type_, outcome)`, `event_handled(processor, type_, seconds)`, `saga_started(type_)`,
 `saga_ended(type_)`, `saga_event(type_, outcome)`, `deadline_fired(name)`, `external_call(handler, outcome)`,
 `saga_command_failure(command_type, reason)`, and through `observe_gauges(read)` a `snodra.Gauges` with
