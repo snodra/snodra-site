@@ -12,6 +12,16 @@ export type Release = {
 export const releases: Release[] = [
   {
     project: "Snodra Messaging for TypeScript",
+    version: "0.6.0",
+    date: "26 Dec 2026",
+    iso: "2026-12-26",
+    summary:
+      "The six TypeScript packages at 0.6.0: hub notices about a deprecated or incompatible contract are warned about, counted as snodra.hub.client.notices and passed to the optional onNotice callback.",
+    href: "https://github.com/snodra/snodra-messaging-ts/releases/tag/v0.6.0",
+    accent: "sky",
+  },
+  {
+    project: "Snodra Messaging for TypeScript",
     version: "0.5.0",
     date: "17 Dec 2026",
     iso: "2026-12-17",
