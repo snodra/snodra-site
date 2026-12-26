@@ -6,7 +6,7 @@ const downloads = [
     label: "Server",
     title: "Run the router",
     detail: "The gRPC listener, dashboard and HTTP API in one distroless image.",
-    command: "docker run --rm -p 7000:7000 -p 7001:7001 snodra/snodra-server:0.8.1",
+    command: "docker run --rm -p 7000:7000 -p 7001:7001 snodra/snodra-server:0.11.1",
     meta: "Linux (musl + gnu), macOS and Windows binaries on the release page.",
     href: "https://github.com/snodra/snodra-server/releases",
     cta: "Server releases",
@@ -17,7 +17,7 @@ const downloads = [
     label: "Kotlin",
     title: "Add the starter",
     detail: "Spring Boot 4 starter with buses, handlers, outbox, sagas and test kits.",
-    command: "implementation(\"com.damoreira.snodra:snodra-messaging:0.13.+\")",
+    command: "implementation(\"com.damoreira.snodra:snodra-messaging:0.14.+\")",
     meta: "Maven Central · snodra-messaging, -api, -kafka, -rabbitmq, -mongo, -jdbc, -test",
     href: "https://central.sonatype.com/artifact/com.damoreira.snodra/snodra-messaging",
     cta: "Maven Central",
@@ -28,7 +28,7 @@ const downloads = [
     label: "Rust",
     title: "Add the crate",
     detail: "One builder for the hub client, event store, outbox, processors and sagas.",
-    command: "cargo add snodra-messaging@0.17",
+    command: "cargo add snodra-messaging@0.18",
     meta: "crates.io · snodra-messaging, -kafka, -rabbitmq, -mongo, -sqlx",
     href: "https://crates.io/crates/snodra-messaging",
     cta: "crates.io",
@@ -96,10 +96,10 @@ const downloads = [
       >
         <div class="flex items-center justify-between">
           <span class="font-mono text-xs text-amber">Python</span>
-          <span class="font-mono text-xs text-dim">0.24</span>
+          <span class="font-mono text-xs text-dim">0.23</span>
         </div>
         <p class="mt-3 text-sm text-muted">The Python client: commands, queries, events, processors, sagas and external calls.</p>
-        <p class="mt-3 overflow-x-auto font-mono text-xs text-white/80">pip install snodra-messaging~=0.22.2</p>
+        <p class="mt-3 overflow-x-auto font-mono text-xs text-white/80">pip install snodra-messaging~=0.23.1</p>
         <span class="mt-3 inline-flex items-center gap-1 text-xs text-white/80 transition-colors group-hover:text-white">
           PyPI <Icon name="arrow-up-right" size={11} />
         </span>
@@ -112,10 +112,10 @@ const downloads = [
       >
         <div class="flex items-center justify-between">
           <span class="font-mono text-xs text-sky-300">Go</span>
-          <span class="font-mono text-xs text-dim">0.24</span>
+          <span class="font-mono text-xs text-dim">0.25</span>
         </div>
         <p class="mt-3 text-sm text-muted">The Go client: commands, queries, events, processors, sagas and external calls.</p>
-        <p class="mt-3 overflow-x-auto font-mono text-xs text-white/80">go get github.com/snodra/snodra-messaging-go@v0.24.1</p>
+        <p class="mt-3 overflow-x-auto font-mono text-xs text-white/80">go get github.com/snodra/snodra-messaging-go@v0.25.1</p>
         <span class="mt-3 inline-flex items-center gap-1 text-xs text-white/80 transition-colors group-hover:text-white">
           Go module <Icon name="arrow-up-right" size={11} />
         </span>

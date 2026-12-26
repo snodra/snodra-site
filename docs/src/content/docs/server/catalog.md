@@ -132,7 +132,7 @@ With `off`:
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
   -e SNODRA_SERVER_CATALOG=off \
-  snodra/snodra-server:0.8.1
+  snodra/snodra-server:0.11.1
 ```
 
 ## Dashboard

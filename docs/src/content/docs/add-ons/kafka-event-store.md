@@ -10,10 +10,10 @@ Rust, Go, Python and TypeScript libraries share.
 
 | Library | Coordinate |
 |---|---|
-| Kotlin | `com.damoreira.snodra:snodra-messaging-kafka:0.13.+` |
+| Kotlin | `com.damoreira.snodra:snodra-messaging-kafka:0.14.+` |
 | Rust | `snodra-messaging-kafka = "0.18"` |
-| Go | `github.com/snodra/snodra-messaging-go/kafka` (`go get github.com/snodra/snodra-messaging-go/kafka@v0.25.0`) |
-| Python | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka~=0.23.0`) |
+| Go | `github.com/snodra/snodra-messaging-go/kafka` (`go get github.com/snodra/snodra-messaging-go/kafka@v0.25.1`) |
+| Python | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka~=0.23.1`) |
 | TypeScript | `snodra-messaging-kafka@0.6.0` (`npm install snodra-messaging-kafka@0.6.0`) |
 
 The Kotlin module depends on the core starter; the Rust crate is passed to the builder with

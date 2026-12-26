@@ -11,6 +11,16 @@ export type Release = {
 // Newest first: the changelog renders the array in order and the teaser takes the first four.
 export const releases: Release[] = [
   {
+    project: "Snodra Messaging for Rust",
+    version: "0.18.2",
+    date: "26 Dec 2026",
+    iso: "2026-12-26",
+    summary:
+      "The Rust crates at 0.18.2: hub notices about a deprecated or incompatible contract are logged once per contract, counted as snodra.hub.client.notices and passed to the optional on_notice callback.",
+    href: "https://github.com/snodra/snodra-messaging-rs/releases/tag/v0.18.2",
+    accent: "teal",
+  },
+  {
     project: "Snodra Messaging for TypeScript",
     version: "0.6.0",
     date: "26 Dec 2026",
@@ -19,6 +29,46 @@ export const releases: Release[] = [
       "The six TypeScript packages at 0.6.0: hub notices about a deprecated or incompatible contract are warned about, counted as snodra.hub.client.notices and passed to the optional onNotice callback.",
     href: "https://github.com/snodra/snodra-messaging-ts/releases/tag/v0.6.0",
     accent: "sky",
+  },
+  {
+    project: "Snodra Messaging for Python",
+    version: "0.23.1",
+    date: "26 Dec 2026",
+    iso: "2026-12-26",
+    summary:
+      "The Python client and its packages at 0.23.1: hub notices are logged once per contract, counted as snodra.hub.client.notices and passed to the optional App(on_notice=) callback.",
+    href: "https://github.com/snodra/snodra-messaging-python/releases/tag/v0.23.1",
+    accent: "amber",
+  },
+  {
+    project: "Snodra Messaging for Go",
+    version: "0.25.1",
+    date: "26 Dec 2026",
+    iso: "2026-12-26",
+    summary:
+      "The Go modules at v0.25.1: hub notices are logged once per contract, counted as snodra.hub.client.notices and passed to the optional OnNotice callback.",
+    href: "https://github.com/snodra/snodra-messaging-go/releases/tag/v0.25.1",
+    accent: "sky",
+  },
+  {
+    project: "Snodra Messaging",
+    version: "0.14.0",
+    date: "26 Dec 2026",
+    iso: "2026-12-26",
+    summary:
+      "The Kotlin starter and its add-ons at 0.14.0: hub notices are logged once per contract, counted as snodra.hub.client.notices and passed to an optional HubNoticeListener bean.",
+    href: "https://github.com/snodra/snodra-messaging/releases/tag/v0.14.0",
+    accent: "pink",
+  },
+  {
+    project: "Snodra Server",
+    version: "0.11.1",
+    date: "26 Dec 2026",
+    iso: "2026-12-26",
+    summary:
+      "The hub at 0.11.1: the Catalog.Watch stream, hub notices in the protocol, per-contract usage counts and snodra_server_catalog_requests_total, and a Catalogue page with a schema diff, usage and a lifecycle column.",
+    href: "https://github.com/snodra/snodra-server/releases/tag/v0.11.1",
+    accent: "emerald",
   },
   {
     project: "Snodra Messaging for TypeScript",
