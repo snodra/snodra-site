@@ -13,7 +13,7 @@ change and the event commit together.
 | Kotlin | `com.damoreira.snodra:snodra-messaging-mongo:0.13.+` |
 | Rust | `snodra-messaging-mongo = "0.18"` |
 | Go | `github.com/snodra/snodra-messaging-go/mongo` (`go get github.com/snodra/snodra-messaging-go/mongo@v0.25.0`) |
-| Python | `snodra-messaging-mongo` (`pip install snodra-messaging-mongo~=0.22.2`) |
+| Python | `snodra-messaging-mongo` (`pip install snodra-messaging-mongo~=0.23.0`) |
 | TypeScript | `snodra-messaging-mongo@0.5.0` (`npm install snodra-messaging-mongo@0.5.0`) |
 
 The Kotlin module brings Spring Data MongoDB; a service needs a `MongoTemplate`. The Rust crate takes
