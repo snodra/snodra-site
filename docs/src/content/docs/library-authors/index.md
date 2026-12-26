@@ -24,7 +24,7 @@ A Snodra library is what a service links to take part in Snodra. It:
 
 What a library must do for each is graded in four [feature levels](/docs/library-authors/feature-levels/): **1 Core** (commands, queries,
 every query mode, credentials, several hubs, and the [message contracts](/docs/library-authors/contracts/) of every
-handled type, checked by conformance contract version 2, runner v0.6.0 or later), **2 Events**, **3 Processors**,
+handled type and the hub's notices, checked by conformance contract version 3, runner v0.10.0 or later), **2 Events**, **3 Processors**,
 **4 Sagas**. The official libraries implement the full specification and are not graded in these pages; the levels are
 the acceptance ladder a community library climbs to be listed below. Services in different languages that serve one type
 declare the same checked-in schema for it ([Services in different languages](/docs/library-authors/contracts/#services-in-different-languages)).
@@ -55,7 +55,7 @@ store add-ons and the two kits. All six packages are published on
 npm at `0.6.0`: `snodra-messaging`, `snodra-messaging-observability` and the four add-ons
 (`snodra-messaging-kafka`, `snodra-messaging-rabbitmq`, `snodra-messaging-sql`, `snodra-messaging-mongo`). The
 [conformance runner](/docs/library-authors/conformance/) ([releases](https://github.com/snodra/snodra-conformance/releases)) proves
-level 1 for all five (contract version 2, runner v0.6.0 or later); the add-on kits and, for the rules the runner does
+level 1 for all five (contract version 3, runner v0.10.0 or later); the add-on kits and, for the rules the runner does
 not check yet, each library's own tests cover the rest of the specification.
 
 ### Interoperability

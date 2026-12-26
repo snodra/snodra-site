@@ -227,7 +227,8 @@ fields).
 
 The hub never waits for a watcher. One that falls more than 1024 changes behind is closed with
 `RESOURCE_EXHAUSTED` ("catalog watcher fell behind; watch again"); it should watch again and start from the new
-snapshot. A hub with the catalogue off sends `SYNCED` and nothing else, and keeps the stream open. A hub that
+snapshot. The changes of one `Register` are published together, so a `Register` that adds, changes or removes more
+than 1024 contracts and event contracts at once closes every watcher that way (each watches again). A hub with the catalogue off sends `SYNCED` and nothing else, and keeps the stream open. A hub that
 shuts down ends every watch with `UNAVAILABLE` ("hub shutting down"). `Watch` is authenticated like `List`.
 
 ## Usage

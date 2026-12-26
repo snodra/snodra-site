@@ -817,7 +817,7 @@ the `RegisterAck` as after it, the library
 
 - logs it at WARN, once per (kind, type, payload version, response version, event) per stream session (the hub itself
   sends a contract's notice at most once per session per hour), naming the hub id, the contract and the hub's message:
-  `hub hub-1 sent a deprecated notice for orders.PlaceOrder v1 (response v1): use v2 (retires at 2027-03-01T00:00:00.000Z)`;
+  `Hub hub-1 sent a deprecated notice for orders.PlaceOrder v1 (response v1): use v2 (retires at 2027-03-01T00:00:00.000Z)`;
 - counts it in `snodra.hub.client.notices` (Prometheus `snodra_hub_client_notices_total`), with `kind` = `deprecated`,
   `incompatible` or `unknown` (a kind a later hub added, never an error) and `type` = the contract's message type;
 - hands it, as a `snodra_messaging::Notice` (`kind`: `NoticeKind::Deprecated`, `Incompatible` or `Unknown`;

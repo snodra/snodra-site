@@ -557,7 +557,8 @@ A hub may send `ServerMessage.notice`, before the `RegisterAck` or after it: a `
 sends, serves or consumes. `kind` is `NOTICE_KIND_DEPRECATED` or `NOTICE_KIND_INCOMPATIBLE` (the contract breaks its
 type's compatibility policy); `type`, `payload_version` and `response_version` name the contract (`response_version` 0
 and `event` true for an event contract); `message` is human-readable, at most 1024 bytes; `retire_at_ms` is the
-retirement date, 0 for none. The hub sends one at most once per contract per session per hour.
+retirement date, 0 for none. A library reads a value of 0 or less, or past 9999-12-31T23:59:59.999Z
+(253402300799999 ms), as no retirement date, never an error. The hub sends one at most once per contract per session per hour.
 
 A notice is informational (`L1-NOTICE`). The library:
 
