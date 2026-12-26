@@ -11,6 +11,16 @@ export type Release = {
 // Newest first: the changelog renders the array in order and the teaser takes the first four.
 export const releases: Release[] = [
   {
+    project: "Snodra Conformance",
+    version: "0.10.0",
+    date: "26 Dec 2026",
+    iso: "2026-12-26",
+    summary:
+      "The conformance runner at v0.10.0: the L1-NOTICE check of how a library handles the hub's notices about a contract, 40 level-1 checks on conformance contract version 3.",
+    href: "https://github.com/snodra/snodra-conformance/releases/tag/v0.10.0",
+    accent: "lime",
+  },
+  {
     project: "Snodra Messaging for Rust",
     version: "0.18.2",
     date: "26 Dec 2026",

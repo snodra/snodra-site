@@ -108,15 +108,15 @@ or build it from the snodra-server repo with `docker build -t snodra-server:dev 
 ## The conformance runner
 
 The language-neutral [conformance runner](/docs/tools/conformance-runner/) checks how a library talks to the hub, from
-registration to the schema catalogue, in 39 checks. The library ships its
+registration to the schema catalogue, in 40 checks. The library ships its
 service for it, `examples/conformance-service`, written on the public API only, and `ConformanceLevel1Test` runs all
-of them against it (runner v0.6.0) on one real hub and the runner's scripted hubs, then the
+of them against it (runner v0.10.0) on one real hub and the runner's scripted hubs, then the
 two-hub part of `L1-HUBS` on two real hubs. It needs Docker, the hub image and the runner binary, and is skipped without
 the binary:
 
 ```bash
 export SNODRA_SERVER_IMAGE=snodra/snodra-server:0.11.1
-export SNODRA_CONFORMANCE_BIN=/path/to/snodra-conformance   # from the snodra/snodra-conformance v0.6.0 release
+export SNODRA_CONFORMANCE_BIN=/path/to/snodra-conformance   # from the snodra/snodra-conformance v0.10.0 release
 ./gradlew :examples:conformance-service:test
 ```
 

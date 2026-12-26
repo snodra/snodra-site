@@ -7,7 +7,7 @@ commands, queries, streaming queries, subscription queries and events, and sends
 Snodra hub: the library keeps the hub streams, permits, reconnects, credentials, timeouts, the opt-in retry policy, the
 outbox, the relay, the event consumers and the telemetry, and you write async functions.
 
-The library implements the full Snodra library specification: its conformance service passes all 39 checks of the
+The library implements the full Snodra library specification: its conformance service passes all 40 checks of the
 conformance runner, and the store add-ons, the cross-language `stores` interop run and the library's own tests cover
 events through the outbox and relay, processors with their control and dead letters, sagas, deadlines, idempotent
 external calls, webhook ingress and partner sources. It is published on npm
@@ -279,7 +279,7 @@ The library's source, its add-on READMEs and its CI are in the [repository](http
 
 ## Limitations
 
-- The conformance runner checks the hub client only (39 checks). The message-store kit's 30 checks and the
+- The conformance runner checks the hub client only (40 checks). The message-store kit's 30 checks and the
   cross-language `stores` interop profile (39 scenarios with Go and Python) cover the stores and the saga runtime,
   while the ten store and runtime rules the runner does not check yet rest on the library's own tests.
 - The four wire-level rules the runner does not check yet (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`)

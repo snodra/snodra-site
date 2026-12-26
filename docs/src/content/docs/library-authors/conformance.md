@@ -31,7 +31,7 @@ The contract, with the JSON Schema of every type and how each check uses them, i
 about 800 lines each: the Rust reference service in the snodra-conformance repository (`reference-service/`), and the
 Kotlin, Go, Python and TypeScript ones in `examples/conformance-service` of the snodra-messaging, snodra-messaging-go,
 snodra-messaging-python and snodra-messaging-ts repositories. The reference service and the Kotlin, Go, Python and
-TypeScript services pass every level-1 check of contract version 2 (runner v0.6.0), `conformance.Versioned` included,
+TypeScript services pass every level-1 check of contract version 3 (runner v0.10.0), `conformance.Versioned` and `L1-NOTICE` included,
 and declare the conformance types'
 [shared schemas](https://github.com/snodra/snodra-conformance/blob/main/docs/contract.md#shared-schemas) as their
 overrides, so services in different languages serve one type on one hub. The runner's own mutation matrix proves that

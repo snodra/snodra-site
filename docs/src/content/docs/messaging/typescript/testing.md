@@ -282,7 +282,7 @@ chunk's, its consumer's connection may be a replica, and the add-on declares no 
 [API limits](/docs/messaging/typescript/api/#limits) and on the
 [differences page](/docs/messaging/differences/).
 
-The conformance runner checks the hub protocol (39 checks): the CI `conformance` job runs it on every push (runner v0.6.0 against
+The conformance runner checks the hub protocol (40 checks): the CI `conformance` job runs it on every push (runner v0.10.0 against
 `snodra/snodra-server:0.11.1`) and fails on any failed or skipped check ([below](#the-conformance-service-as-the-reference)).
 
 ## The conformance service as the reference
@@ -306,9 +306,9 @@ scripts/conformance.sh --only L1-CONTRACTS   # one check
 SNODRA_HUB_PORT=17000 scripts/conformance.sh # when port 7000 is taken
 ```
 
-The runner is v0.6.0 and the hub image defaults to `snodra/snodra-server:0.11.1` (`SNODRA_SERVER_VERSION`); the report
+The runner is v0.10.0 and the hub image defaults to `snodra/snodra-server:0.11.1` (`SNODRA_SERVER_VERSION`); the report
 names one line per check, and a skipped check means the run did not pass, not that it passed. Against this
-service it reports 39 passed, 0 failed, 0 skipped: every check passed. The same script is the model for testing a service
+service it reports 40 passed, 0 failed, 0 skipped: every check passed. The same script is the model for testing a service
 against a real hub: start the hub, point `SNODRA_SERVER_ADDRESS` at it, and drive the service through its own types.
 
 For the stores and cross-language interop there is a second reference: `examples/store-interop` is the TypeScript probe of the snodra-conformance

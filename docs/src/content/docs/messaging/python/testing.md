@@ -310,12 +310,12 @@ declares `replay`, `browse` and `lag` and **not** `native-dead-letter` (like the
 ## The conformance runner
 
 The language-neutral [conformance runner](/docs/tools/conformance-runner/) checks how a library talks to the hub, from
-registration to the schema catalogue, in 39 checks. The library ships
+registration to the schema catalogue, in 40 checks. The library ships
 its service for it, `examples/conformance-service`, written on the public API only; the runner drives it against
 scripted hubs and a real one. `scripts/conformance.sh` in the repository runs the whole thing, and needs Docker:
 
 ```sh
-scripts/conformance.sh                       # the 39 checks (runner v0.6.0), a hub from the snodra/snodra-server image (0.11.1)
+scripts/conformance.sh                       # the 40 checks (runner v0.10.0), a hub from the snodra/snodra-server image (0.11.1)
 scripts/conformance.sh --only L1-RETRY       # one check
 SNODRA_HUB_PORT=17000 scripts/conformance.sh # when port 7000 is taken (the second hub is 100 above)
 ```

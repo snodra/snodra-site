@@ -191,7 +191,7 @@ It needs Node 24 or later. `snodra-messaging-observability@0.6.0` and each add-o
 workspace, and building it from source is only for working on it
 ([overview](/docs/messaging/typescript/#from-source)).
 
-Its conformance service passes all 39 checks of the conformance runner on every push; the events, the processors
+Its conformance service passes all 40 checks of the conformance runner on every push; the events, the processors
 and the sagas are proved by the add-on kits — the in-memory, SQL and MongoDB message stores pass all 30 store-kit
 checks — the cross-language interop runs and the library's own tests, which also cover the four wire-level rules the
 runner does not check yet (`L2-HEADERS`, `L2-OUTBOX`, `L2-CONSUME`, `L2-NO-ADD-ON`) and the ten store and runtime rules it does not check yet.

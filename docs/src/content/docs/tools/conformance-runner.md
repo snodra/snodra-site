@@ -42,7 +42,7 @@ and checks the contracts of your service from contract version 2 (runner v0.6.0 
 shared schemas of the `conformance.*` types as its overrides. A runner before v0.5.0 declares none and needs the hubs'
 `SNODRA_SERVER_CATALOG=off`.
 
-`snodra-conformance list` prints the checks and what each needs: 40 level-1 checks from the release that added
+`snodra-conformance list` prints the checks and what each needs: 40 level-1 checks from v0.10.0, the release that added
 `L1-NOTICE` (the hub's notices about a contract; 39 before it). The runner, its reference service
 and a deliberately broken service live in `snodra-conformance`; each release publishes
 binaries for Linux and macOS (no Windows binary) on its
