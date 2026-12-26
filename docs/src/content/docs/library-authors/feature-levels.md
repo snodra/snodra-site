@@ -46,7 +46,8 @@ headers, as [Message contracts](/docs/library-authors/contracts/) specifies. A h
 through and refuses no version itself: keeping a request from an instance that does not serve its version is the
 hub's routing ([Message contracts](/docs/library-authors/protocol/#message-contracts)). The
 checks are `L1-CONTRACTS` and the ones after it in the table below (conformance contract version 2, runner v0.6.0 or
-later), and every official library passes them. Libraries in different languages that serve one type must declare the
+later; `L1-NOTICE`, the hub's notices about a contract, needs contract version 3, runner v0.10.0 or later), and every
+official library passes them. Libraries in different languages that serve one type must declare the
 same checked-in schema for it
 ([Services in different languages](/docs/library-authors/contracts/#services-in-different-languages)).
 

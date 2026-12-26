@@ -491,7 +491,8 @@ with the hub turned off and this setting on, with an error that names both setti
 This section is the hub's side of the schema catalogue: what a hub with the catalogue on (the default) expects in a
 `Register` and does with the version headers of a request. It is not a feature level of its own: contracts are part of
 [level 1](/docs/library-authors/feature-levels/#level-1-core), which every official library passes with the conformance
-runner (contract version 2, runner v0.6.0 or later). How a
+runner (contract version 2, runner v0.6.0 or later; the [hub notices](#hub-notices) check `L1-NOTICE` needs contract
+version 3, runner v0.10.0 or later). How a
 library generates the schemas and versions a type, what it sends in every mode and how it filters events is specified in
 [Message contracts for library authors](/docs/library-authors/contracts/). The operator's view is in the [server's schema catalogue page](/docs/server/catalog/).
 
