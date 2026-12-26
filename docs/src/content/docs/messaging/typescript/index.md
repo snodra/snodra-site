@@ -241,8 +241,8 @@ and acknowledges it after the handler's transaction committed ([Events](/docs/me
 
 ## The OpenTelemetry add-on
 
-`snodra-messaging-observability` implements the library's `Telemetry` interface on `@opentelemetry/api`: the six
-`snodra.hub.client.*` instruments, the five outbox and event ones, the three processor ones and, since 0.4.0, the nine
+`snodra-messaging-observability` implements the library's `Telemetry` interface on `@opentelemetry/api`: the seven
+`snodra.hub.client.*` instruments (`snodra.hub.client.notices` since 0.6.0), the five outbox and event ones, the three processor ones and, since 0.4.0, the nine
 saga, deadline and idempotent-call ones on the meter scope
 `snodra`, and a server span per handled request,
 named after the message type and parented from the request's valid `traceparent`.
