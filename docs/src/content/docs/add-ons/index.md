@@ -13,7 +13,7 @@ add-ons: the core library ships neither, so you choose the infrastructure you al
 | [SQL message store](/docs/add-ons/sql-message-store/) | message store | `snodra-messaging-jdbc` (Kotlin), `snodra-messaging-sqlx` (Rust), `snodra-messaging-go/sql` (Go), `snodra-messaging-sql` (Python, TypeScript) | The same, in PostgreSQL or MySQL tables |
 
 The TypeScript library has all four add-ons, each a package on npm at
-`0.5.0`: `snodra-messaging-kafka`, `snodra-messaging-rabbitmq`, `snodra-messaging-sql` and `snodra-messaging-mongo`. The
+`0.6.0`: `snodra-messaging-kafka`, `snodra-messaging-rabbitmq`, `snodra-messaging-sql` and `snodra-messaging-mongo`. The
 outbox, markers, the two kits, the dead letters, the processors' control and the external calls and
 sagas of the SQL and MongoDB stores are its store surface ([TypeScript](/docs/messaging/typescript/)).
 

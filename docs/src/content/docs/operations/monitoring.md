@@ -41,8 +41,7 @@ The five client libraries export the same instruments, with the same attribute k
 Micrometer meters; Rust, Go, Python and TypeScript record them through their OpenTelemetry telemetry. TypeScript's
 add-on exports the saga, saga dispatch, deadline and idempotent-call instruments below since 0.4.0.
 `snodra.hub.client.notices` (the hubs' [notices](/docs/server/protocol/) about a deprecated or incompatible contract)
-is exported by Kotlin from 0.14.0, Rust from 0.18.0, Go from v0.25.0 and Python from 0.23.0; TypeScript adds it in its
-next release. Through an OTLP to
+is exported by Kotlin from 0.14.0, Rust from 0.18.0, Go from v0.25.0, Python from 0.23.0 and TypeScript from 0.6.0. Through an OTLP to
 Prometheus pipeline the dots become underscores, a unit `s` adds `_seconds`, and a counter `_total`.
 
 | Area | Instruments | Attributes |

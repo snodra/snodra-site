@@ -24,7 +24,8 @@ drives one saga step by step in memory over the production saga stage and deadli
 background loop ([Testing sagas](#testing-sagas)).
 
 The library's own tests use an in-memory duplex pair, a fake clock, a scripted hub and a local JWKS fixture
-(`packages/snodra-messaging/tests/memory-duplex.mjs`, `fake-clock.mjs`, `scripted-hub.mjs` and `jwks-fixture.mjs`).
+(`packages/snodra-messaging/tests/memory-duplex.mjs`, `fake-clock.mjs`, `scripted-hub.mjs` and `jwks-fixture.mjs`);
+the scripted hub's `notify(fields)` writes a hub notice on the stream, as a hub with the `snodra-catalog` add-on does.
 Those files are internal: they are not exported by the package, and a service cannot import them. `npm test` at the
 workspace root runs the library's tests; they are a reference for what to assert, not a kit to reuse.
 
@@ -282,7 +283,7 @@ chunk's, its consumer's connection may be a replica, and the add-on declares no 
 [differences page](/docs/messaging/differences/).
 
 The conformance runner checks the hub protocol (39 checks): the CI `conformance` job runs it on every push (runner v0.6.0 against
-`snodra/snodra-server:0.8.1`) and fails on any failed or skipped check ([below](#the-conformance-service-as-the-reference)).
+`snodra/snodra-server:0.10.0`) and fails on any failed or skipped check ([below](#the-conformance-service-as-the-reference)).
 
 ## The conformance service as the reference
 
@@ -290,9 +291,10 @@ The conformance runner checks the hub protocol (39 checks): the CI `conformance`
 drives. It is the worked example to copy from: the `conformance.*` message definitions, a command, a query, a shared
 query, a stream handler, a subscription handler with its `Updates`, a handler that throws `HandlerError` with details,
 a guarded handler registered only when the runner gives a JWKS, a handler that sends another request with the app, and
-a query that reports `hubIds()`, `rejection()` and the retry policy. It reads the runner's `CONFORMANCE_*` variables
-into an `AppSettings` object, turns `alwaysRouteThroughHub` on so that every send is visible to the hub, and stops
-within 5 s of `SIGTERM`.
+a query that reports `hubIds()`, `rejection()`, the retry policy and the
+[hub notices](/docs/messaging/typescript/api/#hub-notices) its `onNotice` callback received. It reads the runner's
+`CONFORMANCE_*` variables into an `AppSettings` object, turns `alwaysRouteThroughHub` on so that every send is visible
+to the hub, and stops within 5 s of `SIGTERM`.
 
 `scripts/conformance.sh` builds the workspace and the service, starts one or two `snodra/snodra-server` containers,
 runs the runner and removes the containers it created:
@@ -304,7 +306,7 @@ scripts/conformance.sh --only L1-CONTRACTS   # one check
 SNODRA_HUB_PORT=17000 scripts/conformance.sh # when port 7000 is taken
 ```
 
-The runner is v0.6.0 and the hub image defaults to `snodra/snodra-server:0.8.1` (`SNODRA_SERVER_VERSION`); the report
+The runner is v0.6.0 and the hub image defaults to `snodra/snodra-server:0.10.0` (`SNODRA_SERVER_VERSION`); the report
 names one line per check, and a skipped check means the run did not pass, not that it passed. Against this
 service it reports 39 passed, 0 failed, 0 skipped: every check passed. The same script is the model for testing a service
 against a real hub: start the hub, point `SNODRA_SERVER_ADDRESS` at it, and drive the service through its own types.

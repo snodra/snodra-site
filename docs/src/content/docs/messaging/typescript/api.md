@@ -16,6 +16,7 @@ import {
   HandlerError,
   NoHandlerError,
   NeverSentError,
+  type Notice,
   RemoteHandlerError,
   RetryPolicy,
   authenticated,
@@ -1005,7 +1006,7 @@ The four add-ons implement the ports against real infrastructure, and each ships
 | SQL (PostgreSQL, MySQL) | `snodra-messaging-sql` | message store | `pg` and `mysql2` |
 | MongoDB | `snodra-messaging-mongo` | message store | `mongodb` |
 
-All four are packages of this library's workspace, and all four are on npm at `0.5.0`; the core never loads their
+All four are packages of this library's workspace, and all four are on npm at `0.6.0`; the core never loads their
 clients. Their settings, guarantees and tested platforms are on the [add-ons pages](/docs/add-ons/).
 
 ### The conformance kits
@@ -1150,6 +1151,44 @@ ordinary closures, not refusals. A finished request gives its permit back on the
 the hub holds `min(16, initial_permits / 2)` or fewer, or in a batch of 16 or after 50 ms otherwise; a subscription
 takes no permit.
 
+### Hub notices
+
+A hub with the `snodra-catalog` add-on writes a `Notice` on an instance's stream when a contract the instance sends,
+serves or consumes is deprecated (`DEPRECATED`) or breaks its type's compatibility policy (`INCOMPATIBLE`); see
+[the protocol](/docs/server/protocol/). A notice is informational: the instance keeps working. On every notice, before
+the `RegisterAck` as after it, the library (from 0.6.0)
+
+- warns about it with `process.emitWarning` under the code `SNODRA_NOTICE`, once per (kind, type, payload version,
+  response version, event) per stream session (the hub itself sends a contract's notice at most once per session per
+  hour), with the hub id, the contract and the hub's message: `Hub hub-1 sent a deprecated notice for orders.PlaceOrder
+  v1 (response v1): use v2 (retires at 2027-03-01T00:00:00.000Z)` (no `retires at` without a retirement date; an event
+  contract reads `event orders.OrderPlaced v3`);
+- counts it with `Telemetry.noticeReceived(kind, type)` (optional on the interface: an implementation of your own
+  written before 0.6.0 counts nothing until it adds it), which `Observability` exports as `snodra.hub.client.notices`
+  (Prometheus `snodra_hub_client_notices_total`): `kind` is `deprecated`, `incompatible` or `unknown` (a kind a later
+  hub added, never an error), `type` the contract's message type;
+- hands it, as a `Notice` (`kind`: a `NoticeKind`, `'deprecated'`, `'incompatible'` or `'unknown'`; `type`,
+  `payloadVersion`, `responseVersion` (0 for an event contract), `event`, `message`, `retireAt` (a `Date`, `null` for
+  none or for a value past what a `Date` holds), `hubId` (the hub's `RegisterAck.hub_id`; its address before the ack)),
+  to the `onNotice` callback of `new App(settings, { onNotice })`:
+
+```ts
+const noticed = new App(settingsFromEnv(), {
+  onNotice: (notice: Notice) => {
+    if (notice.kind === 'deprecated') {
+      console.warn(`${notice.type} v${notice.payloadVersion} is deprecated: ${notice.message}`);
+      if (notice.retireAt !== null) console.warn(`it retires at ${notice.retireAt.toISOString()}`);
+    }
+  },
+});
+```
+
+The callback is a plain function. It runs one notice at a time, in arrival order over every hub, off the stream's read
+path (one notice per turn of the event loop): one that throws, or returns a promise that rejects, is reported with its
+stack under `SNODRA_NOTICE` and the next notice is delivered as usual. `app.shutdown()` waits at most 1 s for the
+notices still queued, after the streams closed; past it no callback starts and the rest are dropped, their count
+written to the `snodra` debug log (`NODE_DEBUG=snodra`). A notice never stops the instance or its stream.
+
 ## Several hubs
 
 `SNODRA_SERVER_ADDRESS` takes a comma-separated list of `host:port` targets (a `static://` prefix optional), or one
@@ -1207,6 +1246,7 @@ implementation must return quickly and never throw.
 | `tokenFetched(result)` | one access token fetch: `ok`, `http_error`, `oauth_error`, `io_error` or `bad_response` |
 | `certificateRotated()` | a renewed client certificate presented after another one |
 | `credentialsRefreshSent()` | a `ClientMessage.credentials` written to a hub |
+| `noticeReceived(kind, type)` | optional: a [hub notice](#hub-notices), every one: `deprecated`, `incompatible` or `unknown`, and the contract's type (since 0.6.0) |
 | `outboxPublished(outcome)` | one relay send attempt of one outbox entry: `ok` or `failed` |
 | `eventConsumed(processor, type, outcome)` | one consumed record, once: `handled`, `duplicate`, `skipped`, `failed` or `parked` |
 | `eventHandled(processor, type, seconds)` | one stage-1 attempt of one record, a decode that fails included |
@@ -1244,7 +1284,7 @@ const traced = new App(settingsFromEnv(), { telemetry: observability() });
 
 `observability()` reads the global meter and tracer providers and the globally installed propagator, and writes the W3C
 trace context itself when none is installed; pass `meterProvider`, `tracerProvider` or `propagator` to choose them. It
-records twenty-three instruments on the meter scope `snodra` (the nine saga and external-call ones since 0.4.0, below) and a server span per handled
+records twenty-four instruments on the meter scope `snodra` (the nine saga and external-call ones since 0.4.0, below, and `snodra.hub.client.notices` since 0.6.0) and a server span per handled
 request, named after the message type and parented from its valid `traceparent`. The SDK, its exporters and its
 `AsyncLocalStorageContextManager` (from `@opentelemetry/context-async-hooks`) are the application's to install before
 the app is built, with the SDK's `service.name` set to the Snodra service name: the API's own context manager is a
@@ -1269,6 +1309,7 @@ outcome nowhere.
 | `snodra.hub.client.token.fetches` | counter | `result` |
 | `snodra.hub.client.certificate.rotations` | counter | — |
 | `snodra.hub.client.credentials.refreshes.sent` | counter | — |
+| `snodra.hub.client.notices` | counter | `kind` (`deprecated`, `incompatible`, `unknown`), `type` ([Hub notices](#hub-notices)) |
 | `snodra.outbox.published` | counter | `outcome` |
 | `snodra.events.consumed` | counter | `processor`, `type`, `outcome` |
 | `snodra.event.handler.duration` | histogram, s | `processor`, `type` |
@@ -1278,7 +1319,8 @@ outcome nowhere.
 | `snodra.processor.lag` | gauge | `processor`, `segment` |
 | `snodra.dead.letters` | gauge | `processor` |
 
-Every hub-client counter series exists at 0 from the start. The outbox counter and its two gauges exist from the
+Every hub-client counter series exists at 0 from the start, but `snodra.hub.client.notices`, whose series start with
+the first notice. The outbox counter and its two gauges exist from the
 relay's first count, and both send outcomes are there at 0 then: a service that never counted its outbox has no
 series, so an uncounted outbox never reads as an empty one. The consumed counter and the handler duration appear with
 the first consumed record. The three processor instruments appear with the first started processor: its state, its
@@ -1351,6 +1393,6 @@ of `snodra.external.calls` is the handler function's name, never the message typ
   `await using` on either is refused by the compiler even though the objects implement `Symbol.asyncDispose`; use
   `break`, `return()`, `sub.cancel()` or an abort.
 - **No `SNODRA_*` variable configures the shutdown.** `shutdown()` uses the protocol's own bounds.
-- **Six packages are published, all at `0.5.0`.** `snodra-messaging`, `snodra-messaging-observability` and the four
+- **Six packages are published, all at `0.6.0`.** `snodra-messaging`, `snodra-messaging-observability` and the four
   add-ons (`snodra-messaging-kafka`, `snodra-messaging-rabbitmq`, `snodra-messaging-sql`, `snodra-messaging-mongo`)
   are on npm.

@@ -176,18 +176,18 @@ contracts, events through the outbox and the relay, processors with their contro
 deadlines and idempotent external calls:
 
 ```sh
-npm install snodra-messaging@0.5.0
-npm install snodra-messaging-observability@0.5.0   # optional: OpenTelemetry metrics and traces
+npm install snodra-messaging@0.6.0
+npm install snodra-messaging-observability@0.6.0   # optional: OpenTelemetry metrics and traces
 
 # one event store and one message store, chosen from:
-npm install snodra-messaging-kafka@0.5.0      # Kafka event store
-npm install snodra-messaging-rabbitmq@0.5.0   # RabbitMQ Streams event store
-npm install snodra-messaging-sql@0.5.0        # PostgreSQL and MySQL message store
-npm install snodra-messaging-mongo@0.5.0      # MongoDB message store
+npm install snodra-messaging-kafka@0.6.0      # Kafka event store
+npm install snodra-messaging-rabbitmq@0.6.0   # RabbitMQ Streams event store
+npm install snodra-messaging-sql@0.6.0        # PostgreSQL and MySQL message store
+npm install snodra-messaging-mongo@0.6.0      # MongoDB message store
 ```
 
-It needs Node 24 or later. `snodra-messaging-observability@0.5.0` and each add-on at `0.5.0` depend on
-`snodra-messaging@0.5.0`, and all six ship JavaScript and declarations under `dist/`. The library's own repository is a
+It needs Node 24 or later. `snodra-messaging-observability@0.6.0` and each add-on at `0.6.0` depend on
+`snodra-messaging@0.6.0`, and all six ship JavaScript and declarations under `dist/`. The library's own repository is a
 workspace, and building it from source is only for working on it
 ([overview](/docs/messaging/typescript/#from-source)).
 
