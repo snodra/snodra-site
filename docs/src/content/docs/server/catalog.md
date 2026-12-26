@@ -190,7 +190,7 @@ A caller authenticates like a hub client. With access control in `enforce`, a ca
 JWT or a client certificate that names a service with an ACL entry, else `UNAUTHENTICATED` (the dashboard token
 does not open it). In `permissive` an unauthenticated call is allowed and counted in
 `snodra_server_auth_violations_total{reason="catalog_unauthenticated"}`; in `off` the service is open. With the
-catalogue off, `List` is empty and `Get` is `NOT_FOUND`.
+catalogue off, `List` is empty, `Get` is `NOT_FOUND` and `Watch` sends `SYNCED` only.
 
 ### Watch
 
