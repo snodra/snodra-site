@@ -162,7 +162,7 @@ camelCase, `Cache-Control: no-store`:
 
 An entry: `type`, `kind` (`command` or `query`), `payloadVersion`, `responseVersion`, `payloadSchema` and
 `responseSchema` (the canonical documents, as JSON), `payloadHash`, `responseHash`, `schemaOverride`, `services`
-and `instances` (sorted). An event: `type`, `version`, `schema`, `hash`, `schemaOverride`, `services`,
+and `instances` (sorted), `requestsRouted` and `lastRoutedAt` (see [Usage](#usage)). An event: `type`, `version`, `schema`, `hash`, `schemaOverride`, `services`,
 `instances`. A conflict: `atMs`, `kind` (`contract` or `event`), `type`, `payloadVersion`, `responseVersion`
 (absent for an event), `service`, `instance`, `liveServices`. Entries and events are sorted by type, then versions.
 
@@ -179,11 +179,11 @@ The `snodra.hub.v1.Catalog` service is served on the hub port, beside `Hub`, for
 | `Catalog.Get(type, payload_version, response_version)` | one live contract; a version of 0 reads as 1; `NOT_FOUND` when no instance serves it, `INVALID_ARGUMENT` for an empty type |
 | `Catalog.Watch` | a stream: the live catalogue, then every change (see [Watch](#watch)) |
 
-A `CatalogEntry` also carries usage and lifecycle fields, filled in by later releases:
+A `CatalogEntry` also carries usage and lifecycle fields:
 
 | Field | Content |
 |---|---|
-| `requests_routed`, `last_routed_at_ms` | the requests this hub routed to the contract since it became live here, and the Unix time in ms of the last one (0 when none). Always 0 in this release |
+| `requests_routed`, `last_routed_at_ms` | the requests this hub routed to the contract since it became live here, and the Unix time in ms of the last one (0 when none); see [Usage](#usage) |
 | `lifecycle`, `deprecation_message`, `retire_at_ms` | the contract's lifecycle, which comes from the `snodra-catalog` add-on: `ACTIVE` without it, as in this release, with an empty message and no retirement date (0) |
 
 A caller authenticates like a hub client. With access control in `enforce`, a call needs an ACL token, a service's
@@ -203,9 +203,30 @@ fields).
 2. `SYNCED`, with no subject: the snapshot is complete.
 3. One message per change, in the order the hub made them: `ADDED` when a contract becomes live, `CHANGED` when the
    services, instances or lifecycle serving it change (the subject as it is now), and `REMOVED` when its last
-   instance leaves (the subject as it was, with no services and no instances).
+   instance leaves (the subject as it was, with no services and no instances). Usage is not a change: a routed
+   request sends nothing, and each subject carries the usage of the moment it was sent.
 
 The hub never waits for a watcher. One that falls more than 1024 changes behind is closed with
 `RESOURCE_EXHAUSTED` ("catalog watcher fell behind; watch again"); it should watch again and start from the new
 snapshot. A hub with the catalogue off sends `SYNCED` and nothing else, and keeps the stream open. A hub that
 shuts down ends every watch with `UNAVAILABLE` ("hub shutting down"). `Watch` is authenticated like `List`.
+
+## Usage
+
+Each live contract counts the requests this hub routed to it and keeps the time of the last one. They are in `List`,
+`Get` and the `Watch` subjects (`requests_routed`, `last_routed_at_ms`), and in the JSON API (`requestsRouted`,
+`lastRoutedAt`, an RFC 3339 time in UTC with milliseconds, `null` before the first request).
+
+- A request counts once it is routed: a unary request or a stream when its handler is chosen, a subscription when it
+  opens, a scatter-gather once for its contract, however many instances it reaches. A request queued and routed
+  again to another instance is not counted twice.
+- A request refused before routing is not counted: `NO_HANDLER` (no instance serves that contract), an access-control
+  refusal, an invalid request.
+- The counts belong to the live contract on this hub. When its last instance leaves they go with it, and a contract
+  registered again starts at 0 (`Watch` sends `REMOVED`, then `ADDED`). Each hub counts what it routed: with several
+  hubs, add their counts up.
+- Counting never takes the registry's lock and never slows a watcher down.
+
+The same counts are exported as `snodra_server_catalog_requests_total{type,payload_version,response_version}`
+([Observability](/docs/server/observability/)). Its label sets are capped by `SNODRA_SERVER_EDGE_STATS_MAX_EDGES`
+(10 000): past the cap a contract seen for the first time is still counted in the catalogue but not exported.
