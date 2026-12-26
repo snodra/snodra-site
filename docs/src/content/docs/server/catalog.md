@@ -227,6 +227,9 @@ Each live contract counts the requests this hub routed to it and keeps the time 
   hubs, add their counts up.
 - Counting never takes the registry's lock and never slows a watcher down.
 
-The same counts are exported as `snodra_server_catalog_requests_total{type,payload_version,response_version}`
-([Observability](/docs/server/observability/)). Its label sets are capped by `SNODRA_SERVER_EDGE_STATS_MAX_EDGES`
-(10 000): past the cap a contract seen for the first time is still counted in the catalogue but not exported.
+Routed requests are also exported as `snodra_server_catalog_requests_total{type,payload_version,response_version}`
+([Observability](/docs/server/observability/)), an ordinary counter: it keeps adding across a contract's lives and
+restarts only with the hub, while the catalogue count restarts at 0 when the contract comes back. Its label sets are
+capped by `SNODRA_SERVER_EDGE_STATS_MAX_EDGES` (10 000), and a contract keeps its slot after it leaves, until the hub
+restarts: once a hub has seen more distinct contracts than the cap, a contract new to it is still counted in the
+catalogue but not exported.
