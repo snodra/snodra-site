@@ -93,6 +93,7 @@ Top level:
 | `liveInstances` | uint32 | live instances of the owner (of all owners) that registered it |
 | `orphaned` | bool | the owner has no live instance (ownership is held during the grace period) |
 | `orphanedForMs` | int64 | how long it has been orphaned, ms; 0 when not orphaned |
+| `contracts` | list | the type's live contracts, versions only (no schemas), sorted by payload then response version: `payloadVersion`, `responseVersion` and `liveInstances` (the instances serving that contract); `[]` with the [schema catalogue](/docs/server/catalog/) off. The gRPC `TypeOwnership.contracts` carries the same as `ContractVersions` messages. The schemas are in [`Catalog`](/docs/server/catalog/#grpc) |
 
 `totals.inFlight` counts requests in the router, so it can differ from the per-instance sums when
 a sender or handler is already gone. A scatter-gather counts once in `inFlight` and in its

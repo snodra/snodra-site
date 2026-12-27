@@ -72,6 +72,11 @@ with `HubClient::new(channel)`.
 - **Last check.** `CatalogEntry.last_check` and `EventCatalogEntry.last_check` carry a `CompatibilityCheck`
   (`verdict`, a `CompatibilityVerdict`; `reasons`; `checked_at_ms`): the add-on's last compatibility check of the
   contract on this hub, absent when it was never checked here.
+- **Catalog discovery.** `Catalog.List` lists the event contracts too when `ListCatalogRequest.include_events`
+  is set (`ListCatalogResponse.events`), `Catalog.GetEvent` reads one event contract, and every `CatalogEntry` carries
+  `shared`, `subscription`, `schema_override`, `payload_hash` and `response_hash` (`EventCatalogEntry`:
+  `schema_override`, `payload_hash`). `TypeOwnership.contracts` in the topology names each type's live contract
+  versions. See [Schema catalogue](/docs/server/catalog/#grpc).
 - A session is evicted after `SNODRA_SERVER_HEARTBEAT_TIMEOUT` (10 s) without a heartbeat; clients
   heartbeat at the announced interval (3 s).
 - `credentials` (static token or JWT) is checked in `permissive` and `enforce` and ignored in

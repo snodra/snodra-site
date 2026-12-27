@@ -384,29 +384,41 @@ The `snodra.hub.v1.Catalog` service is served on the hub port, beside `Hub`, for
 
 | Call | Answer |
 |---|---|
-| `Catalog.List` | every live command and query contract, sorted by type, payload version and response version: each with its kind, versions, canonical schemas (bytes), services and instances. Events are not part of it, and there are no hashes |
-| `Catalog.Get(type, payload_version, response_version)` | one live contract; a version of 0 reads as 1; `NOT_FOUND` when no instance serves it, `INVALID_ARGUMENT` for an empty type |
+| `Catalog.List(include_events)` | `entries`: every live command and query contract, sorted by type, payload version and response version: each with its kind, versions, canonical schemas (bytes), services and instances, flags and hashes. With `include_events = true`, also `events`: every live event contract, sorted by type and payload version; without it `events` is empty |
+| `Catalog.Get(type, payload_version, response_version)` | one live command or query contract; a version of 0 reads as 1; `NOT_FOUND` when no instance serves it, `INVALID_ARGUMENT` for an empty type |
+| `Catalog.GetEvent(type, payload_version)` | one live event contract (an `EventCatalogEntry`); a version of 0 reads as 1; `NOT_FOUND` when no consumer of it is live ("no live event contract `type` (payload N)"), `INVALID_ARGUMENT` for an empty type |
 | `Catalog.Watch` | a stream: the live catalogue, then every change (see [Watch](#watch)) |
 
-A `CatalogEntry` also carries usage and lifecycle fields:
+An event type and a command or query type may share a name: they are two contracts, listed apart (one in
+`entries`, one in `events`) and read with `Get` and `GetEvent` respectively, never merged.
+
+A `CatalogEntry` also carries flags, hashes, usage and lifecycle fields:
 
 | Field | Content |
 |---|---|
+| `shared` | the type was registered through `Register.shared_query_types`: many services may own it |
+| `subscription` | the type was registered through `Register.subscription_query_types` |
+| `schema_override` | the schemas are checked-in overrides, as the first instance of the live contract declared them; informational |
+| `payload_hash`, `response_hash` | the SHA-256, lowercase hex, of the canonical payload and response schemas: the same values as `payloadHash` and `responseHash` in the [JSON API](#json-api) |
 | `requests_routed`, `last_routed_at_ms` | the requests this hub routed to the contract since it became live here, and the Unix time in ms of the last one (0 when none); see [Usage](#usage) |
 | `lifecycle`, `deprecation_message`, `retire_at_ms` | the contract's lifecycle, from the hub's cache of the `snodra-catalog` add-on's: `ACTIVE` without it, with an empty message and no retirement date (0); `RETIRED` also for a deprecation whose retirement date has passed |
 | `last_check` | a `CompatibilityCheck`: the add-on's last check of the contract on this hub (`verdict`, `reasons`, `checked_at_ms`); absent when it was never checked here. `COMPATIBILITY_VERDICT_UNCHECKED` (with `checked_at_ms` 0) when it was accepted unchecked |
+
+An `EventCatalogEntry` carries the type, payload version, schema, consuming services and instances, the same
+lifecycle and last-check fields, `schema_override` (as the first consumer declared it) and `payload_hash` (the JSON
+API's `hash`).
 
 A caller authenticates like a hub client. With access control in `enforce`, a call needs an ACL token, a service's
 JWT or a client certificate that names a service with an ACL entry, else `UNAUTHENTICATED` (the dashboard token
 does not open it). In `permissive` an unauthenticated call is allowed and counted in
 `snodra_server_auth_violations_total{reason="catalog_unauthenticated"}`; in `off` the service is open. With the
-catalogue off, `List` is empty, `Get` is `NOT_FOUND` and `Watch` sends `SYNCED` only.
+catalogue off, `List` is empty (no entries and no events, even with `include_events`), `Get` and `GetEvent` are
+`NOT_FOUND` and `Watch` sends `SYNCED` only.
 
 ### Watch
 
 `Catalog.Watch` streams `CatalogChange` messages, each an `op` and a subject: a `CatalogEntry` (`entry`) or an
-`EventCatalogEntry` (`event`: type, payload version, schema, consuming services and instances, and the same lifecycle
-and last-check fields).
+`EventCatalogEntry` (`event`), with every field `List` and `GetEvent` fill.
 
 1. The snapshot: one `ADDED` per live contract, sorted like `List`, then one per live event contract, sorted by type
    and version.

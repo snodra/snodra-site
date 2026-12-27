@@ -548,7 +548,7 @@ catalogue is per hub, so a multi-hub client declares the same contracts on every
   `Register.event_contracts` and both headers, serves every type as payload version 1, response version 1 and routes
   by type name alone.
 
-The hub also serves the live catalogue to tooling over `Catalog.List`, `Catalog.Get` and `Catalog.Watch`, and shows it on its dashboard
+The hub also serves the live catalogue to tooling over `Catalog.List`, `Catalog.Get`, `Catalog.GetEvent` and `Catalog.Watch`, and shows it on its dashboard
 and JSON API ([server's schema catalogue page](/docs/server/catalog/)); a library does not call them.
 
 ### Hub notices
