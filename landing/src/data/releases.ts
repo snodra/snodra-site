@@ -11,6 +11,16 @@ export type Release = {
 // Newest first: the changelog renders the array in order and the teaser takes the first four.
 export const releases: Release[] = [
   {
+    project: "snodra-catalog",
+    version: "0.3.0",
+    date: "27 Dec 2026",
+    iso: "2026-12-27",
+    summary:
+      "snodra-catalog 0.3.0: snodra-catalog export writes the live catalogue as JSON Schema files, with an index, for client generators such as quicktype and datamodel-code-generator. The image is on Docker Hub for amd64 and arm64.",
+    href: "https://github.com/snodra/snodra-catalog/releases/tag/v0.3.0",
+    accent: "teal",
+  },
+  {
     project: "Snodra Server",
     version: "0.15.0",
     date: "27 Dec 2026",

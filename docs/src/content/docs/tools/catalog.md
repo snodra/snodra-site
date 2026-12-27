@@ -45,9 +45,7 @@ services:
       retries: 10
     volumes: ["catalog-data:/var/lib/postgresql"]
   snodra-catalog:
-    # Built from the release's tag (see the note below).
-    build:
-      context: https://github.com/snodra/snodra-catalog.git#v0.2.0
+    image: snodra/snodra-catalog:0.3.0
     environment:
       SNODRA_SERVER_ADDRESS: static://snodra-server:7000
       SNODRA_CATALOG_DATABASE_URL: postgres://catalog:secret@catalog-db:5432/catalog
@@ -61,9 +59,8 @@ volumes:
   catalog-data:
 ```
 
-The image `snodra/snodra-catalog` is published on Docker Hub once the release's image step runs; until then Compose
-builds it from the release's tag, as above. Once it is published, replace the `build:` with
-`image: snodra/snodra-catalog:0.2.0`.
+The image is on [Docker Hub](https://hub.docker.com/r/snodra/snodra-catalog) for amd64 and arm64; to build it from a
+release tag instead, replace `image:` with `build: https://github.com/snodra/snodra-catalog.git#v0.3.0`.
 
 Or the binary from a [release](https://github.com/snodra/snodra-catalog/releases) (Linux and Windows; the macOS archives are best-effort and may be attached later):
 
@@ -216,7 +213,7 @@ as a library writes it (closed). Every argument is in the [README](https://githu
 
 ## Exporting the catalogue
 
-`snodra-catalog export` writes what a server's [live catalogue](/docs/server/catalog/#grpc) holds now as JSON Schema
+`snodra-catalog export` (from 0.3.0) writes what a server's [live catalogue](/docs/server/catalog/#grpc) holds now as JSON Schema
 files, for client generators. It reads the server's `Catalog` gRPC service once (`List` with `include_events`), so it
 needs Snodra Server 0.15.0 or later, and neither the add-on nor its database.
 
@@ -271,4 +268,5 @@ generated types must match those, not replace them.
 Pull the new image and restart: the add-on runs its migrations at startup, and the servers keep enforcing their
 cached lifecycle while it is down. Upgrade the servers first when a release notes a new server version: the add-on
 works with every server from 0.12.0, the dashboard's catalogue administration needs 0.13.0, and Accept needs 0.14.0.
-Version 0.2.0 adds migration `0002` (verdicts per document, conflicts), run at startup.
+Version 0.2.0 adds migration `0002` (verdicts per document, conflicts), run at startup; 0.3.0 adds the `export`
+command and no migration.

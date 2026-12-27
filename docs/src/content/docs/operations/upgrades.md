@@ -37,18 +37,19 @@ TypeScript from 0.1.1. Each also runs cleanly on a catalogue-on hub from Kotlin 
 Go 0.12.1 and TypeScript 0.1.1 (earlier ones that declare contracts work, but a request for a version nobody serves
 loses the list of live versions in its error); the latest library releases are Kotlin 0.14.2, Rust 0.18.3,
 Python 0.23.2, Go v0.25.2 and TypeScript 0.6.1, the server is 0.15.0 (the five libraries' end-to-end
-tests run against 0.13.1), the event browser is 0.5.0 and the `snodra-catalog` add-on 0.2.0. Server 0.12.0 calls the
+tests run against 0.13.1), the event browser is 0.5.0 and the `snodra-catalog` add-on 0.3.0. Server 0.12.0 calls the
 [`snodra-catalog` add-on](/docs/server/catalog/#the-snodra-catalog-add-on) when one is connected; without it nothing
 changes (registrations are accepted unchecked), and a service that registered a `snodra.catalog.*` type of its own is
 now refused. Server 0.13.0 adds the dashboard's catalogue history, audit and policy and lifecycle actions (the
 [admin routes](/docs/server/catalog/#admin-routes)), and `addon.policies` in `/api/v1/catalog`; nothing to change
 on upgrade. Server 0.14.0 adds the dashboard's Accept action (`POST /api/v1/catalog/lifecycle/accept`, the
 `snodra.catalog.Accept` admin command) and refuses in `Register` a contract type over 1024 bytes, a version over
-2147483647 and an instance id over 4096 bytes; with it, run `snodra-catalog` 0.2.0, which keeps each recorded
+2147483647 and an instance id over 4096 bytes; with it, run `snodra-catalog` 0.2.0 or later, which keeps each recorded
 document's verdict so a breaking version is not the baseline until accepted (its migration runs at startup).
 Server 0.15.0 adds catalogue discovery over gRPC: `Catalog.List` lists the event contracts with `include_events`,
 `Catalog.GetEvent` reads one, every entry carries its shared, subscription and override flags and its schema hashes,
-and the topology names each type's live contract versions; nothing to change on upgrade. The
+and the topology names each type's live contract versions; nothing to change on upgrade. `snodra-catalog` 0.3.0
+adds `snodra-catalog export`, which reads that service to write the live catalogue as JSON Schema files (no migration). The
 event browser declares contracts from 0.3.4 and reads Kafka and RabbitMQ Streams from 0.4.0; from 0.5.0 it builds on
 `snodra-messaging` 0.17 and reads the shared environment variable names (the hub token, TLS and OAuth2 variables and
 the add-ons' shared variables), refusing the old names at startup, naming their replacements; the conformance runner
