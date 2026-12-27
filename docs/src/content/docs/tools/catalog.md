@@ -28,7 +28,7 @@ A server, PostgreSQL and the add-on with Docker Compose:
 ```yaml
 services:
   snodra-server:
-    image: snodra/snodra-server:0.13.0
+    image: snodra/snodra-server:0.13.1
     ports: ["7000:7000", "7001:7001"]
   catalog-db:
     image: postgres:18
@@ -36,13 +36,23 @@ services:
       POSTGRES_USER: catalog
       POSTGRES_PASSWORD: secret
       POSTGRES_DB: catalog
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U catalog -d catalog"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     volumes: ["catalog-data:/var/lib/postgresql"]
   snodra-catalog:
     image: snodra/snodra-catalog:0.1.1
     environment:
       SNODRA_SERVER_ADDRESS: static://snodra-server:7000
       SNODRA_CATALOG_DATABASE_URL: postgres://catalog:secret@catalog-db:5432/catalog
-    depends_on: [snodra-server, catalog-db]
+    restart: unless-stopped
+    depends_on:
+      snodra-server:
+        condition: service_started
+      catalog-db:
+        condition: service_healthy
 volumes:
   catalog-data:
 ```

@@ -12,6 +12,16 @@ export type Release = {
 export const releases: Release[] = [
   {
     project: "Snodra Server",
+    version: "0.13.1",
+    date: "27 Dec 2026",
+    iso: "2026-12-27",
+    summary:
+      "The hub at 0.13.1: an older catalogue lifecycle answer never overwrites a newer one, catalogue actions answer at once and show only where they are configured, and a peer hub's page may set a policy.",
+    href: "https://github.com/snodra/snodra-server/releases/tag/v0.13.1",
+    accent: "emerald",
+  },
+  {
+    project: "Snodra Server",
     version: "0.13.0",
     date: "27 Dec 2026",
     iso: "2026-12-27",

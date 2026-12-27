@@ -135,7 +135,7 @@ With `off`:
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
   -e SNODRA_SERVER_CATALOG=off \
-  snodra/snodra-server:0.13.0
+  snodra/snodra-server:0.13.1
 ```
 
 ## The snodra-catalog add-on
@@ -280,12 +280,13 @@ The **Catalogue** page of the [dashboard](/docs/server/dashboard/) shows what th
     versions the add-on recorded that are not live on this hub now: type, kind, versions, services, first and last
     seen, the schemas, and a Compare control against the other recorded and live versions of the type (the same
     comparison as above). A live contract stays in the live rows only. Older versions are read a page at a time.
-  - **Compatibility policies**: the types that have a policy of their own.
+  - **Compatibility policies**: the types that have a policy of their own (the first 1000, with a note when there
+    are more).
   - **Audit**: a tab of its own (`tab=audit`) with the add-on's audit, newest first: when, the action, the
     subject, the actor, the hub and the detail. Any reader of the dashboard sees it: the dashboard is an operator
     tool behind its token. Over gRPC, `snodra.catalog.Audit` needs `catalog-admin` (see below).
-  - **Actions**: with a write credential entered in the page (the field under the tables, as on the Processors
-    page) and the add-on `live`, each live row offers Deprecate (with a message and an optional retirement time),
+  - **Actions**: on a hub that takes them (`catalogAdmin`), with a write credential entered in the page (the field
+    under the tables, as on the Processors page) and the add-on `live`, each live row offers Deprecate (with a message and an optional retirement time),
     Undeprecate, Retire and Policy, each behind a confirmation. They are the [HTTP admin routes](#json-api).
   - While the add-on is `lost` a banner says "snodra-catalog is unreachable: N registrations were accepted
     unchecked".
@@ -317,11 +318,15 @@ and `retireAt` (RFC 3339; `null` when none), and `lastCheck`: `null` when the co
 hub, else `{verdict, reasons, checkedAt}` with `verdict` one of `unchecked`, `new`, `compatible`, `cannot-prove`,
 `incompatible`, `content-changed` (`checkedAt` is `null` when unchecked). A conflict: `atMs`, `kind` (`contract` or `event`), `type`, `payloadVersion`, `responseVersion`
 (absent for an event), `service`, `instance`, `liveServices`. Entries and events are sorted by type, then versions.
-`addon` is `{state, uncheckedRegistrations, policies}`: `state` is `absent` (no `snodra-catalog` add-on attached
-since the hub started), `live` or `lost` (attached before, gone now), `uncheckedRegistrations` counts the
-registrations accepted unchecked while the add-on was lost or slow that are still waiting for their check, and
-`policies` lists the types with a compatibility policy of their own (`{type, policy}`, sorted by type, from the
-hub's last lifecycle reading). With the catalogue off it is `{"state": "absent", "uncheckedRegistrations": 0, "policies": []}`.
+`addon` is `{state, uncheckedRegistrations, policies, policiesTruncated, catalogAdmin}`: `state` is `absent` (no
+`snodra-catalog` add-on attached since the hub started), `live` or `lost` (attached before, gone now),
+`uncheckedRegistrations` counts the registrations accepted unchecked while the add-on was lost or slow that are
+still waiting for their check, `policies` lists the types with a compatibility policy of their own (`{type, policy}`,
+sorted by type, from the hub's last lifecycle reading; types following the default policy are not listed), at most
+1000 of them, with `policiesTruncated` true when there are more, and `catalogAdmin` says whether this hub takes the
+[catalogue actions](#admin-routes) at all (a dashboard write token is set, or the ACL has an entry with
+`catalog-admin = true`); the page shows its actions and the write-token field only then. With the catalogue off it
+is `{"state": "absent", "uncheckedRegistrations": 0, "policies": [], "policiesTruncated": false, "catalogAdmin": false}`.
 
 `history` and `audit` are read from the add-on when they are asked for: 503 `{"error": "snodra-catalog is not
 connected"}` while it is `absent` or `lost`, 503 when it does not answer within 5 s or reports itself unavailable.
@@ -349,13 +354,14 @@ of at most 4 KiB. The answers:
 
 | Status | When |
 |---|---|
-| 200 `{"ok": true}` | the add-on took it; the hub reads the lifecycle again at once |
+| 200 `{"ok": true}` | the add-on took it; the hub reads the lifecycle again at once, in the background (an answer to an older reading that lands later is ignored) |
 | 400 `{"error": "..."}` | the body is malformed, or the add-on refused it (its message, for example an unknown policy or a contract that is not deprecated) |
 | 503 `{"error": "snodra-catalog is not connected"}` | the add-on is `absent` or `lost` |
 | 503 `{"error": "snodra-catalog did not answer"}` | it did not answer within 5 s, or reported itself unavailable |
 
 Each action is logged (`catalogue action`, with the actor, the type and the outcome) and recorded in the add-on's
-audit. The page sends them to the hub that served it; a peer's page is not given CORS for `PUT`.
+audit. The page sends them to the hub that served it; a peer hub's page may send them too (CORS allows `GET`,
+`POST`, `PUT` and `DELETE` from the peer origins).
 
 [`/api/v1/types`](/docs/server/dashboard/#json-api) entries carry `contracts`, the number of live contracts of the
 type (always 0 with the catalogue off).
