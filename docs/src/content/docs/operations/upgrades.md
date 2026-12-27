@@ -36,7 +36,7 @@ no contracts. Every official library declares them: Kotlin from 0.8.0, Rust and 
 TypeScript from 0.1.1. Each also runs cleanly on a catalogue-on hub from Kotlin 0.10.0, Rust 0.12.0, Python 0.12.1,
 Go 0.12.1 and TypeScript 0.1.1 (earlier ones that declare contracts work, but a request for a version nobody serves
 loses the list of live versions in its error); the latest library releases are Kotlin 0.14.2, Rust 0.18.3,
-Python 0.23.2, Go v0.25.2 and TypeScript 0.6.1, the server is 0.12.1 (the five libraries' end-to-end
+Python 0.23.2, Go v0.25.2 and TypeScript 0.6.1, the server is 0.12.2 (the five libraries' end-to-end
 tests run against 0.11.1), and the event browser is 0.5.0. Server 0.12.0 calls the
 [`snodra-catalog` add-on](/docs/server/catalog/#the-snodra-catalog-add-on) when one is connected; without it nothing
 changes (registrations are accepted unchecked), and a service that registered a `snodra.catalog.*` type of its own is

@@ -9,7 +9,7 @@ Node.js 24 programs in one npm project that depends on the published library ([O
 
 - Node.js 24 or later, and the library installed in the project: `npm install snodra-messaging@0.6.1`, with
   `typescript` and `@types/node` as dev dependencies for the build.
-- A hub: `docker run --rm -p 7000:7000 -p 7001:7001 snodra/snodra-server:0.12.1` ([Hub quick start](/docs/server/quickstart/)).
+- A hub: `docker run --rm -p 7000:7000 -p 7001:7001 snodra/snodra-server:0.12.2` ([Hub quick start](/docs/server/quickstart/)).
 
 Create these files yourself, in a new directory `orders-service`:
 
@@ -254,7 +254,7 @@ npx tsc -p .
 Start the hub, then the service, then the gateway, each in its own terminal:
 
 ```sh
-docker run --rm -p 7000:7000 -p 7001:7001 snodra/snodra-server:0.12.1
+docker run --rm -p 7000:7000 -p 7001:7001 snodra/snodra-server:0.12.2
 ```
 
 ```sh

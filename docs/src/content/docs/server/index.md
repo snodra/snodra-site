@@ -36,7 +36,7 @@ answer.
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
   -e SNODRA_SERVER_OTLP_ENDPOINT= \
-  snodra/snodra-server:0.12.1
+  snodra/snodra-server:0.12.2
 ```
 
 > The hub keeps a [schema catalogue](/docs/server/catalog/) by default and refuses a `Register` without contracts.
