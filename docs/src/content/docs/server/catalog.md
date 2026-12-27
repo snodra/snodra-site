@@ -169,7 +169,13 @@ Its install, settings, policies and the CI `check` command are in its README.
    sees; the add-on keeps one version and one `registered` audit entry per contract and instance.
 5. A pod that registers a deprecated contract gets a `DEPRECATED` `Notice` after its `RegisterAck`.
 
-The add-on's own registration is never checked. The verdict of each contract's last check on this hub is its
+A **later `Register`** on the same stream (handlers added, or the empty one of a graceful stop) is acknowledged at
+once: only a retirement the cache already knows refuses it there. Its contracts that were not in the session's
+previous registration are checked with the add-on afterwards, off the stream; a `retired` answer, or an
+`incompatible` one under `refuse`, then closes the session with that status (as a refused `Register` does), and the
+notices and records follow as above.
+
+The add-on's own reserved types (`snodra.catalog.*`) are never checked; its other contracts are. The verdict of each contract's last check on this hub is its
 **last check** (`lastCheck` in the JSON API, `last_check` in the gRPC catalogue).
 
 ### Without the add-on
@@ -178,20 +184,28 @@ The hub only knows whether a `snodra-catalog` session is live, and whether one h
 
 | State | Meaning | Registrations |
 |---|---|---|
-| `absent` | none since this hub started | accepted unchecked; no warning |
-| `live` | one is connected | checked; one that the add-on does not answer within the check timeout is accepted unchecked and counted |
+| `absent` | none since this hub started | accepted unchecked; no warning, nothing kept |
+| `live` | one is connected | checked; one that the add-on does not answer within the check timeout (or leaves out of its answer) is accepted unchecked and counted |
 | `lost` | one was, and none is now | accepted unchecked and counted (`uncheckedRegistrations`, `snodra_catalog_unchecked_registrations_total`, a log line) |
 
-An instance gets **no** `Notice` for an unchecked registration. The hub keeps the registrations it accepted
-unchecked (at most `SNODRA_SERVER_CATALOG_UNCHECKED_QUEUE`, 10 000, oldest dropped first) and, once the add-on
-answers again, checks and records each whose instance is still connected. A late `incompatible` or
+An instance gets **no** `Notice` for an unchecked registration. For each session with an unchecked registration
+while the add-on was lost or slow, the hub keeps only the session's identity (at most
+`SNODRA_SERVER_CATALOG_UNCHECKED_QUEUE`, 10 000, oldest dropped first; sessions that ended are dropped as soon as the
+hub notices, add-on or not), not the documents: once the add-on answers again it reads the session's current
+contracts from the live catalogue, checks them and records them with `unchecked` set when it still could not judge
+them all. `uncheckedRegistrations` is the number of such sessions waiting. A late `incompatible` or
 `content-changed` never disconnects anyone: it becomes the last check, a log line, an audit entry, and an
 `INCOMPATIBLE` `Notice` to the instance.
 
-`SNODRA_SERVER_CATALOG_ADDON=required` refuses every `Register` with `UNAVAILABLE` while no `snodra-catalog` session
-is live, except the registrations of the hub's own add-ons (`snodra-catalog` and `snodra-event-browser`), so the
-add-on can connect first; a `Register` whose check the add-on does not answer within the timeout is refused the
-same way.
+While the add-on is `absent` the hub keeps nothing. The **first time** it connects, the hub checks and records,
+once, every contract live on this hub that was never judged (session by session, at most 256 contracts per
+`Check`); from then on the rules above apply.
+
+`SNODRA_SERVER_CATALOG_ADDON=required` refuses a stream's **first** `Register` with `UNAVAILABLE` while no
+`snodra-catalog` session is live, or when its check is not answered within the timeout, except the registrations of
+the hub's own add-ons (`snodra-catalog` and `snodra-event-browser`), so the add-on can connect first, and a
+`Register` that declares no contracts. A session that is already serving is never closed by an add-on outage: its
+later `Register`s (the graceful stop included) are acknowledged, and new contracts in them are accepted unchecked.
 
 ### Deprecation and retirement
 
@@ -201,7 +215,8 @@ that started while the add-on was down has none until it connects.
 
 - **Deprecated**: requests are routed as usual. A session that sends a request to a deprecated command or query
   contract gets a `DEPRECATED` `Notice` (the contract, the deprecation message, the retirement time), at most once
-  per contract per session per hour; so does a pod that registers it. Event publishers do not pass through the hub:
+  per contract per session per hour; so does a pod that registers it. A request to a retired contract (still
+  routed) gets the same kind of notice, saying it is retired. Event publishers do not pass through the hub:
   consumers get the notice when they register.
 - **Retired**: new registrations of that contract are refused on every hub within one refresh. Pods already serving
   it keep serving until they disconnect, and requests are not refused by the retirement itself.
@@ -220,6 +235,11 @@ event browser). What clients may send:
 | `snodra.catalog.Check`, `History`, `Lifecycle` (read-only) | any client; under access control any authenticated one, without a `send` pattern (so the add-on's CI `check` command needs only a credential) |
 | `snodra.catalog.Audit`, `SetPolicy`, `Deprecate`, `Undeprecate`, `Retire` | with access control `off`, any client; under access control an ACL entry with `catalog-admin = true` (a `send` pattern never grants them) |
 | `snodra.catalog.Record` | the hub only: refused (`PERMISSION_DENIED`) from every client, in every mode |
+
+The hub writes the `actor` and `hubId` of every `SetPolicy`, `Deprecate`, `Undeprecate` and `Retire` it routes,
+whatever the caller put there: the actor is the service of the caller's credential (the ACL token's service, the
+JWT's `azp`, the certificate's service) or, with access control off, the service the caller registered as;
+`hubId` is this hub's id. An admin command whose payload is not a JSON object is refused with `INVALID_REQUEST`.
 
 ## Dashboard
 
