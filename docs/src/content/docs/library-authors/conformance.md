@@ -56,7 +56,8 @@ sends to the service's own types, but the runner's interoperability harness does
 ## Running the runner
 
 The runner lives in the [snodra-conformance](https://github.com/snodra/snodra-conformance) repository. Each release
-publishes binaries for Linux and macOS (there is no Windows binary) on its [releases page](https://github.com/snodra/snodra-conformance/releases)
+publishes binaries for Linux and macOS (there is no Windows binary; the macOS archives are best-effort and may be
+attached later) on its [releases page](https://github.com/snodra/snodra-conformance/releases)
 and the container image `snodra/snodra-conformance`; you can also build it from source
 (`cargo build --release -p snodra-conformance`, the binary is `target/release/snodra-conformance`). Start one or two hubs from the hub's image
 ([Hub quick start](/docs/server/quickstart/); plain text, access control off), then:

@@ -33,7 +33,8 @@ an earlier release, the event browser up to 0.3.3 or the conformance runner up t
 ([Schema catalogue](/docs/server/catalog/#switching-it-off)).
 
 No Docker? Every [release](https://github.com/snodra/snodra-server/releases) ships the binary for
-Linux (static musl, and gnu), macOS and Windows, on amd64 and arm64:
+Linux (static musl, and gnu) and Windows, and for macOS on amd64 and arm64. The macOS archives are
+best-effort: when no macOS build runner is free at release time they are attached to the release later.
 
 ```sh
 curl -fsSL -o snodra-server.tar.gz \

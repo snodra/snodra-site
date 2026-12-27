@@ -63,7 +63,7 @@ The image `snodra/snodra-catalog` is published on Docker Hub once the release's 
 builds it from the release's tag, as above. Once it is published, replace the `build:` with
 `image: snodra/snodra-catalog:0.2.0`.
 
-Or the binary from a [release](https://github.com/snodra/snodra-catalog/releases) (Linux, macOS, Windows):
+Or the binary from a [release](https://github.com/snodra/snodra-catalog/releases) (Linux and Windows; the macOS archives are best-effort and may be attached later):
 
 ```sh
 SNODRA_SERVER_ADDRESS=static://hub:7000 \
