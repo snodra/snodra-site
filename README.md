@@ -24,7 +24,7 @@
 |---|---|
 | `landing/` | The product landing page: Astro 7, Tailwind CSS 4 and a small motion layer. Static output in `landing/dist/`. |
 | `docs/` | The documentation: Astro 7 with Starlight, Pagefind search and Mermaid diagrams. Static output in `docs/dist/`. |
-| `Makefile` | `make site` assembles the published artifact: the landing at `/`, the docs under `/docs/`. |
+| `Makefile` | `make site` assembles the published artifact: the landing at `/`, the docs under `/docs/`. `make docs-check` checks the library-author pages against `hub.proto` and builds the docs. |
 | `.github/workflows/pages.yml` | Builds both on every push and pull request, deploys `_site/` to GitHub Pages from `main`. |
 
 The documentation used to run on MkDocs Material. It now runs on Starlight; the old MkDocs and Read the Docs
@@ -64,6 +64,15 @@ python3 -m http.server 4321 --directory _site
 ```
 
 Open <http://localhost:4321/> for the landing and <http://localhost:4321/docs/> for the documentation.
+
+### Checking the documentation
+
+```sh
+make docs-check
+```
+
+It checks every protocol name the library-author pages use against `hub.proto` (a sibling `snodra-server`
+checkout, or `SNODRA_PROTO_SOURCE`), then builds the docs, which checks every link.
 
 ## Editing the landing
 
