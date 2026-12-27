@@ -128,7 +128,7 @@ catalogue does not compare JSON Schemas.
 
 ## Integration tests
 
-The crate's own suites run against Kafka, MongoDB and the hub image (`SNODRA_SERVER_IMAGE`, 0.11.1 in CI) with
+The crate's own suites run against Kafka, MongoDB and the hub image (`SNODRA_SERVER_IMAGE`, 0.13.1 in CI) with
 testcontainers; see [Modules and build](/docs/messaging/rust/modules/).
 
 The in-process fake hub of the crate's tests judges a `Register` as a hub with its catalogue on does (one contract per

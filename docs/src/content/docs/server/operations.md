@@ -57,7 +57,8 @@ route any request while at least one is up.
   disagreement. The traffic graph and the Types page stay per hub.
 - The examples sandbox ([snodra-examples](https://github.com/snodra/snodra-examples)) runs two hubs: `hub` (gRPC
   `localhost:7002`, dashboard `http://localhost:7001/`) and `hub-2` (gRPC `localhost:7012`, dashboard
-  `http://localhost:7011/`), each listing both dashboards as peers.
+  `http://localhost:7011/`), each listing both dashboards as peers, with the event browser and the
+  [`snodra-catalog` add-on](/docs/tools/catalog/) connected to both.
 
 **Client side** (every official library: Kotlin, Rust, Go, Python and TypeScript): one connection per hub (deduplicated
 by `hub_id`), identical registration on each, unkeyed requests round-robin over acknowledged hubs,

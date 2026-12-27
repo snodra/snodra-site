@@ -99,8 +99,8 @@ The end-to-end test (`TwoServicesEndToEndTest`) starts Kafka, MongoDB, the real 
 skipped when `snodra-server:dev` (or the image named by `SNODRA_SERVER_IMAGE`) is not present in the local Docker daemon. Take the released image (0.8.0 or later) and tag it:
 
 ```bash
-docker pull snodra/snodra-server:0.11.1
-docker tag snodra/snodra-server:0.11.1 snodra-server:dev
+docker pull snodra/snodra-server:0.13.1
+docker tag snodra/snodra-server:0.13.1 snodra-server:dev
 ```
 
 or build it from the snodra-server repo with `docker build -t snodra-server:dev .`.
@@ -115,7 +115,7 @@ two-hub part of `L1-HUBS` on two real hubs. It needs Docker, the hub image and t
 the binary:
 
 ```bash
-export SNODRA_SERVER_IMAGE=snodra/snodra-server:0.11.1
+export SNODRA_SERVER_IMAGE=snodra/snodra-server:0.13.1
 export SNODRA_CONFORMANCE_BIN=/path/to/snodra-conformance   # from the snodra/snodra-conformance v0.10.0 release
 ./gradlew :examples:conformance-service:test
 ```
