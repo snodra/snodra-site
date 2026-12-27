@@ -173,7 +173,9 @@ A **later `Register`** on the same stream (handlers added, or the empty one of a
 once: only a retirement the cache already knows refuses it there. Its contracts that were not in the session's
 previous registration are checked with the add-on afterwards, off the stream; a `retired` answer, or an
 `incompatible` one under `refuse`, then closes the session with that status (as a refused `Register` does), and the
-notices and records follow as above.
+notices and records follow as above. When later `Register`s overtake each other, a check that finishes after a
+newer `Register` judges only what the session still declares: a refusal about a contract it dropped meanwhile is
+ignored. A session is closed, and the refusal counted, once.
 
 The add-on's own reserved types (`snodra.catalog.*`) are never checked; its other contracts are. The verdict of each contract's last check on this hub is its
 **last check** (`lastCheck` in the JSON API, `last_check` in the gRPC catalogue).
@@ -197,9 +199,14 @@ them all. `uncheckedRegistrations` is the number of such sessions waiting. A lat
 `content-changed` never disconnects anyone: it becomes the last check, a log line, an audit entry, and an
 `INCOMPATIBLE` `Notice` to the instance.
 
+While the add-on is `lost`, records of contracts already live with the same documents are kept as the contracts'
+keys too, and their documents read from the live catalogue when they are sent.
+
 While the add-on is `absent` the hub keeps nothing. The **first time** it connects, the hub checks and records,
-once, every contract live on this hub that was never judged (session by session, at most 256 contracts per
-`Check`); from then on the rules above apply.
+once, every contract live on this hub that was never judged: session by session, at most 256 contracts per `Check`
+and 8 sessions per pass of its background worker. When the add-on does not answer one of them, that session and the
+rest join the unchecked queue above, so a slow add-on delays the worker by one check timeout, not one per session.
+From then on the rules above apply.
 
 `SNODRA_SERVER_CATALOG_ADDON=required` refuses a stream's **first** `Register` with `UNAVAILABLE` while no
 `snodra-catalog` session is live, or when its check is not answered within the timeout, except the registrations of
@@ -239,7 +246,8 @@ event browser). What clients may send:
 The hub writes the `actor` and `hubId` of every `SetPolicy`, `Deprecate`, `Undeprecate` and `Retire` it routes,
 whatever the caller put there: the actor is the service of the caller's credential (the ACL token's service, the
 JWT's `azp`, the certificate's service) or, with access control off, the service the caller registered as;
-`hubId` is this hub's id. An admin command whose payload is not a JSON object is refused with `INVALID_REQUEST`.
+`hubId` is this hub's id. An admin command whose payload is not a JSON object, or that comes from a sender with no
+session on the hub, is refused with `INVALID_REQUEST`.
 
 ## Dashboard
 
