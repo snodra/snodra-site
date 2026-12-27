@@ -15,7 +15,7 @@ stops the hub at startup, as does a misspelt key). A reload applies them to live
 | `control` | the processor controls of the HTTP API ([Processor control](/docs/server/processor-control/)) |
 | `event-browser` | registering the event browser's `snodra.events.*` types; `handle` never grants them ([Event browser](/docs/server/event-browser/)) |
 | `catalog` | registering the `snodra-catalog` add-on's `snodra.catalog.*` types; `handle` never grants them, and only service `snodra-catalog` may register them in any mode |
-| `catalog-admin` | sending the catalogue's admin commands (`snodra.catalog.SetPolicy`, `Deprecate`, `Undeprecate`, `Retire`) and `snodra.catalog.Audit`; a `send` pattern never grants them |
+| `catalog-admin` | sending the catalogue's admin commands (`snodra.catalog.SetPolicy`, `Deprecate`, `Undeprecate`, `Retire`) and `snodra.catalog.Audit`; a `send` pattern never grants them. Also the dashboard's [catalogue actions](/docs/server/catalog/#admin-routes) |
 
 ```toml
 [[service]]

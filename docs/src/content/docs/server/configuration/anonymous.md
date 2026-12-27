@@ -7,7 +7,7 @@ and keeps no notion of who sent it.
 
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 -e SNODRA_SERVER_OTLP_ENDPOINT= \
-  snodra/snodra-server:0.12.2
+  snodra/snodra-server:0.13.0
 ```
 
 That is the whole configuration. Services need no credential:

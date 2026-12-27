@@ -135,7 +135,7 @@ With `off`:
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
   -e SNODRA_SERVER_CATALOG=off \
-  snodra/snodra-server:0.12.2
+  snodra/snodra-server:0.13.0
 ```
 
 ## The snodra-catalog add-on
@@ -144,7 +144,7 @@ The live catalogue forgets a contract when its last instance leaves. The [`snodr
 add-on keeps what the hub cannot: every version ever registered, a compatibility policy per type, the lifecycle of
 each contract (deprecated, retired) and an audit trail, in PostgreSQL. It connects to the hub as the service
 `snodra-catalog` and handles the reserved types `snodra.catalog.*`; every hub of a deployment uses the same add-on.
-Its install, settings, policies and the CI `check` command are in its README.
+Its install, settings, policies, the CI `check` command and its operation are on [snodra-catalog](/docs/tools/catalog/).
 
 ### Registration with the add-on
 
@@ -216,9 +216,11 @@ later `Register`s (the graceful stop included) are acknowledged, and new contrac
 
 ### Deprecation and retirement
 
-The hub reads the lifecycle with `snodra.catalog.Lifecycle` when the add-on connects and every
-`SNODRA_SERVER_CATALOG_REFRESH` (10 s). It is a cache: when the add-on goes away the hub keeps the last one; a hub
-that started while the add-on was down has none until it connects.
+The hub reads the lifecycle with `snodra.catalog.Lifecycle` when the add-on connects, every
+`SNODRA_SERVER_CATALOG_REFRESH` (10 s), and at once after a policy or lifecycle action sent through its dashboard.
+It is a cache: when the add-on goes away the hub keeps the last one; a hub that started while the add-on was down
+has none until it connects. Every change of a live contract's lifecycle or last check, a retirement date that
+passes included (also while the add-on is away), reaches the catalogue's [watchers](#watch) as a `CHANGED`.
 
 - **Deprecated**: requests are routed as usual. A session that sends a request to a deprecated command or query
   contract gets a `DEPRECATED` `Notice` (the contract, the deprecation message, the retirement time), at most once
@@ -268,9 +270,25 @@ The **Catalogue** page of the [dashboard](/docs/server/dashboard/) shows what th
   `additionalProperties` are walked. Keywords the comparison does not follow (`$ref`, `oneOf`, `anyOf`, `allOf`,
   `$defs`, vendor keywords) are listed as "not compared" lines when they differ. The comparison shows
   differences; it does not judge compatibility.
-- **Lifecycle** comes from the hub's cache of the `snodra-catalog` add-on's lifecycle; `active` without it.
-  Without the add-on, a note at the top of the page says "History, compatibility policies, deprecation and the
-  audit need the snodra-catalog add-on."
+- **Lifecycle** comes from the hub's cache of the `snodra-catalog` add-on's lifecycle (its tooltip has the
+  deprecation message and the retirement time); `active` without it. **Last check** is the add-on's last
+  compatibility check of the contract on this hub (its tooltip has the time and the reasons); `—` when it was never
+  checked here. Without the add-on, a note at the top of the page says "History, compatibility policies,
+  deprecation and the audit need the snodra-catalog add-on."
+- With the add-on attached (`live` or `lost`):
+  - **History**: a section below the live tables, collapsed until opened (`history=1` in the URL), listing the
+    versions the add-on recorded that are not live on this hub now: type, kind, versions, services, first and last
+    seen, the schemas, and a Compare control against the other recorded and live versions of the type (the same
+    comparison as above). A live contract stays in the live rows only. Older versions are read a page at a time.
+  - **Compatibility policies**: the types that have a policy of their own.
+  - **Audit**: a tab of its own (`tab=audit`) with the add-on's audit, newest first: when, the action, the
+    subject, the actor, the hub and the detail. Any reader of the dashboard sees it: the dashboard is an operator
+    tool behind its token. Over gRPC, `snodra.catalog.Audit` needs `catalog-admin` (see below).
+  - **Actions**: with a write credential entered in the page (the field under the tables, as on the Processors
+    page) and the add-on `live`, each live row offers Deprecate (with a message and an optional retirement time),
+    Undeprecate, Retire and Policy, each behind a confirmation. They are the [HTTP admin routes](#json-api).
+  - While the add-on is `lost` a banner says "snodra-catalog is unreachable: N registrations were accepted
+    unchecked".
 - **Recent conflicts**: the last 20 registrations refused because a live contract had a different schema, newest
   first, with the contract, the refused service and instance and the services serving the live one. The card is
   hidden while there are none. A conflict carries no schema and no hash.
@@ -288,6 +306,8 @@ camelCase, `Cache-Control: no-store`:
 |---|---|
 | `catalog` | `enabled`, `entries[]`, `events[]`, `conflicts[]`, `addon` |
 | `catalog/{type}` | the same shape for one type's contracts and events (`conflicts` empty); 404 `{"error": "..."}` when the type has none, and when the catalogue is off |
+| `catalog/history?type=&limit=&after=` | the versions the add-on recorded, newest first: its `History` answer as it is, `{versions, next}` (`next` is the `after` of the next page, absent on the last). `limit` 1 to 500 |
+| `catalog/audit?type=&limit=&before=` | the add-on's audit, newest first: its `Audit` answer as it is, `{entries, next}` (`next` is the `before` of the next page). `limit` 1 to 500 |
 
 An entry: `type`, `kind` (`command` or `query`), `payloadVersion`, `responseVersion`, `payloadSchema` and
 `responseSchema` (the canonical documents, as JSON), `payloadHash`, `responseHash`, `schemaOverride`, `services`
@@ -297,10 +317,45 @@ and `retireAt` (RFC 3339; `null` when none), and `lastCheck`: `null` when the co
 hub, else `{verdict, reasons, checkedAt}` with `verdict` one of `unchecked`, `new`, `compatible`, `cannot-prove`,
 `incompatible`, `content-changed` (`checkedAt` is `null` when unchecked). A conflict: `atMs`, `kind` (`contract` or `event`), `type`, `payloadVersion`, `responseVersion`
 (absent for an event), `service`, `instance`, `liveServices`. Entries and events are sorted by type, then versions.
-`addon` is `{state, uncheckedRegistrations}`: `state` is `absent` (no `snodra-catalog` add-on attached since the
-hub started), `live` or `lost` (attached before, gone now), and `uncheckedRegistrations` counts the registrations
-accepted unchecked while the add-on was lost or slow that are still waiting for their check. With the catalogue off
-it is `{"state": "absent", "uncheckedRegistrations": 0}`.
+`addon` is `{state, uncheckedRegistrations, policies}`: `state` is `absent` (no `snodra-catalog` add-on attached
+since the hub started), `live` or `lost` (attached before, gone now), `uncheckedRegistrations` counts the
+registrations accepted unchecked while the add-on was lost or slow that are still waiting for their check, and
+`policies` lists the types with a compatibility policy of their own (`{type, policy}`, sorted by type, from the
+hub's last lifecycle reading). With the catalogue off it is `{"state": "absent", "uncheckedRegistrations": 0, "policies": []}`.
+
+`history` and `audit` are read from the add-on when they are asked for: 503 `{"error": "snodra-catalog is not
+connected"}` while it is `absent` or `lost`, 503 when it does not answer within 5 s or reports itself unavailable.
+
+### Admin routes
+
+The policy and lifecycle actions are forwarded to the add-on as `SetPolicy`, `Deprecate`, `Undeprecate` and
+`Retire`, JSON in and out:
+
+| Route | Body |
+|---|---|
+| `PUT /api/v1/catalog/policies/{type}` | `{"policy": "BACKWARD"}`: one of `BACKWARD`, `BACKWARD_TRANSITIVE`, `FORWARD`, `FORWARD_TRANSITIVE`, `FULL`, `FULL_TRANSITIVE`, `NONE` |
+| `POST /api/v1/catalog/lifecycle/deprecate` | `{"contract": {...}, "message": "...", "retireAt": "2027-03-01T00:00:00Z"}` (`retireAt` optional) |
+| `POST /api/v1/catalog/lifecycle/undeprecate` | `{"contract": {...}}` |
+| `POST /api/v1/catalog/lifecycle/retire` | `{"contract": {...}}` |
+
+A `contract` is `{"type", "kind": "command" \| "query" \| "event", "payloadVersion", "responseVersion"}`
+(`responseVersion` 0 for an event). They are admitted like the
+[processor controls](/docs/server/processor-control/), with the `catalog-admin` right instead of `control`: the
+write token (`SNODRA_SERVER_DASHBOARD_WRITE_TOKEN`) or an ACL credential (token or JWT) whose entry has
+`catalog-admin = true`, whatever the dashboard token. With neither configured they answer 403 `catalogue actions are
+disabled`; a missing or unknown credential is a bare 401; the dashboard token, or an ACL credential without the
+right, is 403. The hub writes the actor the add-on records: `write-token`, or the service of the ACL entry; a body
+of at most 4 KiB. The answers:
+
+| Status | When |
+|---|---|
+| 200 `{"ok": true}` | the add-on took it; the hub reads the lifecycle again at once |
+| 400 `{"error": "..."}` | the body is malformed, or the add-on refused it (its message, for example an unknown policy or a contract that is not deprecated) |
+| 503 `{"error": "snodra-catalog is not connected"}` | the add-on is `absent` or `lost` |
+| 503 `{"error": "snodra-catalog did not answer"}` | it did not answer within 5 s, or reported itself unavailable |
+
+Each action is logged (`catalogue action`, with the actor, the type and the outcome) and recorded in the add-on's
+audit. The page sends them to the hub that served it; a peer's page is not given CORS for `PUT`.
 
 [`/api/v1/types`](/docs/server/dashboard/#json-api) entries carry `contracts`, the number of live contracts of the
 type (always 0 with the catalogue off).
@@ -338,8 +393,10 @@ and last-check fields).
 1. The snapshot: one `ADDED` per live contract, sorted like `List`, then one per live event contract, sorted by type
    and version.
 2. `SYNCED`, with no subject: the snapshot is complete.
-3. One message per change, in the order the hub made them: `ADDED` when a contract becomes live, `CHANGED` when the
-   services, instances or lifecycle serving it change (the subject as it is now), and `REMOVED` when its last
+3. One message per change, in the order the hub made them: `ADDED` when a contract becomes live, `CHANGED` when its
+   services, instances, lifecycle or last check change (the subject as it is now; a lifecycle change comes from the
+   hub's [lifecycle cache](#deprecation-and-retirement), on a refresh, after an action through this hub, or when a
+   retirement date passes), and `REMOVED` when its last
    instance leaves (the subject as it was, with no services and no instances). Usage is not a change: a routed
    request sends nothing, and each subject carries the usage of the moment it was sent.
 
