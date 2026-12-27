@@ -3,7 +3,9 @@ title: "Schema catalogue"
 ---
 
 The live list of the message contracts the connected services declare, the version rules the router applies to
-requests, and the dashboard page, JSON API and gRPC service (with a stream of its changes) that show it.
+requests, and the dashboard page, JSON API and gRPC service (with a stream of its changes) that show it. With the
+[`snodra-catalog` add-on](#the-snodra-catalog-add-on) connected, the hub also checks each new contract against the
+recorded history, records what it accepted, enforces deprecation and retirement, and tells instances about them.
 
 > **Compatibility.** The catalogue has been on by default since server 0.7.0, and a hub with it on refuses a
 > `Register` that carries no contracts. Every official library declares them from the release below, and the latest
@@ -108,7 +110,8 @@ A `Register` whose contract clashes with a live one is refused as a whole, and n
 
 The same schema from a second instance is not a conflict: it joins the contract's instances. Each refused
 `Register` is counted in `snodra_server_register_refused_total{reason}`
-([Observability](/docs/server/observability/)).
+([Observability](/docs/server/observability/)). With the [`snodra-catalog` add-on](#the-snodra-catalog-add-on), a
+`Register` can also be refused for a retired contract, or an incompatible one when the add-on enforces.
 
 ### Events
 
@@ -135,6 +138,89 @@ docker run --rm -p 7000:7000 -p 7001:7001 \
   snodra/snodra-server:0.11.1
 ```
 
+## The snodra-catalog add-on
+
+The live catalogue forgets a contract when its last instance leaves. The [`snodra-catalog`](https://github.com/snodra/snodra-catalog)
+add-on keeps what the hub cannot: every version ever registered, a compatibility policy per type, the lifecycle of
+each contract (deprecated, retired) and an audit trail, in PostgreSQL. It connects to the hub as the service
+`snodra-catalog` and handles the reserved types `snodra.catalog.*`; every hub of a deployment uses the same add-on.
+Its install, settings, policies and the CI `check` command are in its README.
+
+### Registration with the add-on
+
+1. A `Register` is validated as above.
+2. Every declared contract is looked up in the hub's **lifecycle cache**: a retired one (explicitly, or a deprecation
+   whose retirement date has passed) refuses the whole `Register` with `FAILED_PRECONDITION` naming the contract,
+   whether or not the contract is already live on this hub, so a restarting pod cannot keep a retired version
+   alive. Instances already serving it keep serving, and requests to it are still routed.
+3. The contracts and event contracts that are **not already live on this hub with the same documents** are sent to
+   the add-on in one `snodra.catalog.Check`, within `SNODRA_SERVER_CATALOG_CHECK_TIMEOUT` (2 s). The add-on answers
+   each with a verdict:
+
+   | Verdict | The hub |
+   |---|---|
+   | `new` (nothing recorded on its version line), `compatible` | accepts |
+   | `cannot-prove` (the add-on could not compare everything; the reasons name what) | accepts, logs a warning |
+   | `incompatible`, `content-changed` (a recorded version registered with different documents) | the add-on's enforcement decides: `warn` (its default) accepts, logs a warning and sends the instance an `INCOMPATIBLE` `Notice` naming the contract, the policy and the reasons; `refuse` refuses the whole `Register` with `FAILED_PRECONDITION` naming them |
+   | `retired` | refuses the `Register`, as the cache does |
+
+4. Once the `Register` is accepted, the hub sends `snodra.catalog.Record` (in the background, retried while the
+   add-on is unreachable): the contracts, the verdicts and the hub's id. Every hub records the registrations it
+   sees; the add-on keeps one version and one `registered` audit entry per contract and instance.
+5. A pod that registers a deprecated contract gets a `DEPRECATED` `Notice` after its `RegisterAck`.
+
+The add-on's own registration is never checked. The verdict of each contract's last check on this hub is its
+**last check** (`lastCheck` in the JSON API, `last_check` in the gRPC catalogue).
+
+### Without the add-on
+
+The hub only knows whether a `snodra-catalog` session is live, and whether one has been since the hub started:
+
+| State | Meaning | Registrations |
+|---|---|---|
+| `absent` | none since this hub started | accepted unchecked; no warning |
+| `live` | one is connected | checked; one that the add-on does not answer within the check timeout is accepted unchecked and counted |
+| `lost` | one was, and none is now | accepted unchecked and counted (`uncheckedRegistrations`, `snodra_catalog_unchecked_registrations_total`, a log line) |
+
+An instance gets **no** `Notice` for an unchecked registration. The hub keeps the registrations it accepted
+unchecked (at most `SNODRA_SERVER_CATALOG_UNCHECKED_QUEUE`, 10 000, oldest dropped first) and, once the add-on
+answers again, checks and records each whose instance is still connected. A late `incompatible` or
+`content-changed` never disconnects anyone: it becomes the last check, a log line, an audit entry, and an
+`INCOMPATIBLE` `Notice` to the instance.
+
+`SNODRA_SERVER_CATALOG_ADDON=required` refuses every `Register` with `UNAVAILABLE` while no `snodra-catalog` session
+is live, except the registrations of the hub's own add-ons (`snodra-catalog` and `snodra-event-browser`), so the
+add-on can connect first; a `Register` whose check the add-on does not answer within the timeout is refused the
+same way.
+
+### Deprecation and retirement
+
+The hub reads the lifecycle with `snodra.catalog.Lifecycle` when the add-on connects and every
+`SNODRA_SERVER_CATALOG_REFRESH` (10 s). It is a cache: when the add-on goes away the hub keeps the last one; a hub
+that started while the add-on was down has none until it connects.
+
+- **Deprecated**: requests are routed as usual. A session that sends a request to a deprecated command or query
+  contract gets a `DEPRECATED` `Notice` (the contract, the deprecation message, the retirement time), at most once
+  per contract per session per hour; so does a pod that registers it. Event publishers do not pass through the hub:
+  consumers get the notice when they register.
+- **Retired**: new registrations of that contract are refused on every hub within one refresh. Pods already serving
+  it keep serving until they disconnect, and requests are not refused by the retirement itself.
+
+Every `Notice` is counted in `snodra_catalog_notices_sent_total{kind}`, and each call to the add-on in
+`snodra_catalog_addon_calls_total{call,outcome}` ([Observability](/docs/server/observability/)).
+
+### Who may send the reserved types
+
+Only a session of service `snodra-catalog` may register a `snodra.catalog.*` type, in every access-control mode;
+under access control its ACL entry also needs `catalog = true` (`handle` never grants the namespace, as with the
+event browser). What clients may send:
+
+| Types | Who may send them |
+|---|---|
+| `snodra.catalog.Check`, `History`, `Lifecycle` (read-only) | any client; under access control any authenticated one, without a `send` pattern (so the add-on's CI `check` command needs only a credential) |
+| `snodra.catalog.Audit`, `SetPolicy`, `Deprecate`, `Undeprecate`, `Retire` | with access control `off`, any client; under access control an ACL entry with `catalog-admin = true` (a `send` pattern never grants them) |
+| `snodra.catalog.Record` | the hub only: refused (`PERMISSION_DENIED`) from every client, in every mode |
+
 ## Dashboard
 
 The **Catalogue** page of the [dashboard](/docs/server/dashboard/) shows what the connected services declared:
@@ -154,9 +240,9 @@ The **Catalogue** page of the [dashboard](/docs/server/dashboard/) shows what th
   `additionalProperties` are walked. Keywords the comparison does not follow (`$ref`, `oneOf`, `anyOf`, `allOf`,
   `$defs`, vendor keywords) are listed as "not compared" lines when they differ. The comparison shows
   differences; it does not judge compatibility.
-- **Lifecycle** reads `active` for every contract: deprecation and retirement come from the `snodra-catalog`
-  add-on. Without the add-on, a note at the top of the page says "History, compatibility policies, deprecation
-  and the audit need the snodra-catalog add-on."
+- **Lifecycle** comes from the hub's cache of the `snodra-catalog` add-on's lifecycle; `active` without it.
+  Without the add-on, a note at the top of the page says "History, compatibility policies, deprecation and the
+  audit need the snodra-catalog add-on."
 - **Recent conflicts**: the last 20 registrations refused because a live contract had a different schema, newest
   first, with the contract, the refused service and instance and the services serving the live one. The card is
   hidden while there are none. A conflict carries no schema and no hash.
@@ -178,12 +264,15 @@ camelCase, `Cache-Control: no-store`:
 An entry: `type`, `kind` (`command` or `query`), `payloadVersion`, `responseVersion`, `payloadSchema` and
 `responseSchema` (the canonical documents, as JSON), `payloadHash`, `responseHash`, `schemaOverride`, `services`
 and `instances` (sorted), `requestsRouted` and `lastRoutedAt` (see [Usage](#usage)). An event: `type`, `version`, `schema`, `hash`, `schemaOverride`, `services`,
-`instances`. A conflict: `atMs`, `kind` (`contract` or `event`), `type`, `payloadVersion`, `responseVersion`
+`instances`. Entries and events also carry `lifecycle` (`active`, `deprecated` or `retired`), `deprecationMessage`
+and `retireAt` (RFC 3339; `null` when none), and `lastCheck`: `null` when the contract was never checked on this
+hub, else `{verdict, reasons, checkedAt}` with `verdict` one of `unchecked`, `new`, `compatible`, `cannot-prove`,
+`incompatible`, `content-changed` (`checkedAt` is `null` when unchecked). A conflict: `atMs`, `kind` (`contract` or `event`), `type`, `payloadVersion`, `responseVersion`
 (absent for an event), `service`, `instance`, `liveServices`. Entries and events are sorted by type, then versions.
-`addon` is `{state, uncheckedRegistrations}`: `state` is `absent` (no `snodra-catalog` add-on attached), `live`
-or `lost` (attached before, gone now), and `uncheckedRegistrations` counts registrations admitted without the
-add-on's check. In this release it is always `{"state": "absent", "uncheckedRegistrations": 0}`, also with the
-catalogue off.
+`addon` is `{state, uncheckedRegistrations}`: `state` is `absent` (no `snodra-catalog` add-on attached since the
+hub started), `live` or `lost` (attached before, gone now), and `uncheckedRegistrations` counts the registrations
+accepted unchecked while the add-on was lost or slow that are still waiting for their check. With the catalogue off
+it is `{"state": "absent", "uncheckedRegistrations": 0}`.
 
 [`/api/v1/types`](/docs/server/dashboard/#json-api) entries carry `contracts`, the number of live contracts of the
 type (always 0 with the catalogue off).
@@ -203,7 +292,8 @@ A `CatalogEntry` also carries usage and lifecycle fields:
 | Field | Content |
 |---|---|
 | `requests_routed`, `last_routed_at_ms` | the requests this hub routed to the contract since it became live here, and the Unix time in ms of the last one (0 when none); see [Usage](#usage) |
-| `lifecycle`, `deprecation_message`, `retire_at_ms` | the contract's lifecycle, which comes from the `snodra-catalog` add-on: `ACTIVE` without it, as in this release, with an empty message and no retirement date (0) |
+| `lifecycle`, `deprecation_message`, `retire_at_ms` | the contract's lifecycle, from the hub's cache of the `snodra-catalog` add-on's: `ACTIVE` without it, with an empty message and no retirement date (0); `RETIRED` also for a deprecation whose retirement date has passed |
+| `last_check` | a `CompatibilityCheck`: the add-on's last check of the contract on this hub (`verdict`, `reasons`, `checked_at_ms`); absent when it was never checked here. `COMPATIBILITY_VERDICT_UNCHECKED` (with `checked_at_ms` 0) when it was accepted unchecked |
 
 A caller authenticates like a hub client. With access control in `enforce`, a call needs an ACL token, a service's
 JWT or a client certificate that names a service with an ACL entry, else `UNAUTHENTICATED` (the dashboard token
@@ -215,7 +305,7 @@ catalogue off, `List` is empty, `Get` is `NOT_FOUND` and `Watch` sends `SYNCED` 
 
 `Catalog.Watch` streams `CatalogChange` messages, each an `op` and a subject: a `CatalogEntry` (`entry`) or an
 `EventCatalogEntry` (`event`: type, payload version, schema, consuming services and instances, and the same lifecycle
-fields).
+and last-check fields).
 
 1. The snapshot: one `ADDED` per live contract, sorted like `List`, then one per live event contract, sorted by type
    and version.

@@ -19,8 +19,8 @@ The dashboard has its own token, separate from the service credentials.
 
 `SNODRA_SERVER_AUTH_MODE` is `off`, `permissive` or `enforce`. Anything but `off` needs
 `SNODRA_SERVER_ACL_FILE`. The ACL is a TOML file that maps a static token's SHA-256, or a service name
-for JWT and mTLS, to the type patterns it may `handle` and `send`, and whether it may `control`
-processors.
+for JWT and mTLS, to the type patterns it may `handle` and `send`, and its rights: whether it may `control`
+processors, and the add-ons' rights (`event-browser`, `catalog`, `catalog-admin`; see [Operations](/docs/server/operations/#acl-rights)).
 
 ```toml
 [[token]]

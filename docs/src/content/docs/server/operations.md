@@ -2,7 +2,37 @@
 title: "Operations"
 ---
 
-High availability, graceful shutdown and upgrades.
+High availability, graceful shutdown, upgrades and the ACL rights.
+
+## ACL rights
+
+Besides `handle` and `send`, an ACL entry (a `[[token]]` entry, or the `[[service]]` table of a JWT or
+certificate service) can carry these rights, each `true` or `false` (default `false`; a value that is not a boolean
+stops the hub at startup, as does a misspelt key). A reload applies them to live sessions.
+
+| Right | Grants |
+|---|---|
+| `control` | the processor controls of the HTTP API ([Processor control](/docs/server/processor-control/)) |
+| `event-browser` | registering the event browser's `snodra.events.*` types; `handle` never grants them ([Event browser](/docs/server/event-browser/)) |
+| `catalog` | registering the `snodra-catalog` add-on's `snodra.catalog.*` types; `handle` never grants them, and only service `snodra-catalog` may register them in any mode |
+| `catalog-admin` | sending the catalogue's admin commands (`snodra.catalog.SetPolicy`, `Deprecate`, `Undeprecate`, `Retire`) and `snodra.catalog.Audit`; a `send` pattern never grants them |
+
+```toml
+[[service]]
+name    = "snodra-catalog"
+catalog = true
+
+[[token]]
+token_sha256  = "<64 hex characters>"
+service       = "platform-admin"
+catalog-admin = true
+```
+
+The read-only catalogue types (`snodra.catalog.Check`, `History`, `Lifecycle`) need no right and no `send` pattern:
+any authenticated client may send them. `snodra.catalog.Record` is the hub's own and is refused from every client.
+The refusals are counted in `snodra_server_auth_violations_total` with the reasons `catalog_denied` (registering
+without `catalog`) and `catalog_admin_denied` (sending an admin type without `catalog-admin`). See
+[Schema catalogue](/docs/server/catalog/#who-may-send-the-reserved-types).
 
 ## High availability
 

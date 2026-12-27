@@ -100,6 +100,10 @@ answers with an HTTP/2 frame error is talking to it — pass `--listen` or `--ad
 | Variable | Default | Meaning |
 |---|---|---|
 | `SNODRA_SERVER_CATALOG` | `on` | `on` or `off` (any letter case; anything else stops the hub at startup). `on` keeps the contracts services declare, refuses a `Register` without them and routes by the version headers; `off` ignores contracts and both headers, routes by type name alone and leaves the catalogue views empty. Every official library declares contracts (from Kotlin 0.8.0, Rust and Python 0.10.0, Go 0.9.0 and TypeScript 0.1.1; the latest release of each runs best), so `off` is only for services on older releases, the event browser up to 0.3.3 and the conformance runner up to v0.4.x, and it is not safe during a rolling upgrade that mixes hubs with it on and off. See [Schema catalogue](/docs/server/catalog/) |
+| `SNODRA_SERVER_CATALOG_ADDON` | `optional` | `optional` or `required` (any letter case; anything else stops the hub at startup). `optional`: while the [`snodra-catalog` add-on](/docs/server/catalog/#the-snodra-catalog-add-on) is absent, unreachable or slow, registrations are accepted unchecked. `required`: they are refused with `UNAVAILABLE`, except the add-ons' own (`snodra-catalog`, `snodra-event-browser`) |
+| `SNODRA_SERVER_CATALOG_CHECK_TIMEOUT` | `2s` | how long a `Register` waits for the add-on's compatibility check before it is accepted unchecked (refused in `required` mode); positive |
+| `SNODRA_SERVER_CATALOG_REFRESH` | `10s` | how often the hub reads the add-on's lifecycle (deprecations, retirements) into its cache; also at once when the add-on connects; positive |
+| `SNODRA_SERVER_CATALOG_UNCHECKED_QUEUE` | `10000` | registrations accepted unchecked that the hub keeps to check and record once the add-on is back, and records waiting to be sent; past it the oldest is dropped (counted in `snodra_catalog_addon_calls_total{outcome="dropped"}`); positive |
 
 ## Processor control
 

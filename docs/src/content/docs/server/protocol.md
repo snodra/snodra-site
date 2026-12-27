@@ -65,8 +65,13 @@ with `HubClient::new(channel)`.
   sends, serves or consumes (`kind` `DEPRECATED` or `INCOMPATIBLE`, the type and versions, `event` for an event
   contract, a human-readable `message` of at most 1024 bytes and `retire_at_ms`, 0 for none). It is informational:
   the instance logs it, counts it and keeps working, and ignores a kind it does not know. The hub sends one at most
-  once per contract per session per hour. This release never sends one; a later hub does, from the lifecycle the
-  `snodra-catalog` add-on keeps.
+  once per contract per session per hour. The hub sends them from what the
+  [`snodra-catalog` add-on](/docs/server/catalog/#the-snodra-catalog-add-on) keeps: `DEPRECATED` to a session that
+  sends to or registers a deprecated contract, `INCOMPATIBLE` to a pod whose accepted registration breaks its type's
+  compatibility policy (never for a registration accepted unchecked).
+- **Last check.** `CatalogEntry.last_check` and `EventCatalogEntry.last_check` carry a `CompatibilityCheck`
+  (`verdict`, a `CompatibilityVerdict`; `reasons`; `checked_at_ms`): the add-on's last compatibility check of the
+  contract on this hub, absent when it was never checked here.
 - A session is evicted after `SNODRA_SERVER_HEARTBEAT_TIMEOUT` (10 s) without a heartbeat; clients
   heartbeat at the announced interval (3 s).
 - `credentials` (static token or JWT) is checked in `permissive` and `enforce` and ignored in
