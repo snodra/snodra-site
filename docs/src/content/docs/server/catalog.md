@@ -415,6 +415,9 @@ does not open it). In `permissive` an unauthenticated call is allowed and counte
 catalogue off, `List` is empty (no entries and no events, even with `include_events`), `Get` and `GetEvent` are
 `NOT_FOUND` and `Watch` sends `SYNCED` only.
 
+`snodra-catalog export` reads `List` to write the live catalogue as JSON Schema files and an index for client
+generators; see [Exporting the catalogue](/docs/tools/catalog/#exporting-the-catalogue).
+
 ### Watch
 
 `Catalog.Watch` streams `CatalogChange` messages, each an `op` and a subject: a `CatalogEntry` (`entry`) or an

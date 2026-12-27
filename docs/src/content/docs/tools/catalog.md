@@ -17,6 +17,8 @@ whichever server it registers with.
   callers and refuse new registrations of a retired contract.
 - **Audit**: who registered, set a policy, deprecated or retired what, and when.
 - **A CI check**: `snodra-catalog check` asks whether a schema file would break its readers before it is deployed.
+- **An export**: `snodra-catalog export` writes a server's live catalogue as JSON Schema files and an index, for
+  client generators.
 
 The servers call the add-on from Snodra Server 0.12.0; the dashboard's history, audit and actions need Snodra
 Server 0.13.0. What a server does with each answer is on [the schema catalogue page](/docs/server/catalog/#the-snodra-catalog-add-on).
@@ -104,6 +106,7 @@ With access control on, the servers' ACL needs:
 |---|---|
 | the add-on | an entry for service `snodra-catalog` with `catalog = true` (only that service may register `snodra.catalog.*`; `handle` never grants it) |
 | the CI check | a credential for service `snodra-catalog-check`; reading (`Check`, `History`, `Lifecycle`) needs no `send` pattern |
+| the export | a credential the server accepts for its `Catalog` service (any ACL token, service JWT or client certificate with an entry; for OAuth2 the client `snodra-catalog-export`) |
 | catalogue admins | `catalog-admin = true`: sending `Audit`, `SetPolicy`, `Deprecate`, `Undeprecate`, `Retire` and `Accept` over gRPC, and the dashboard's catalogue actions |
 
 ```toml
@@ -210,6 +213,32 @@ incompatible: command orders.PlaceOrder v2/1 (policy BACKWARD)
 The token comes from `SNODRA_SERVER_TOKEN` or `SNODRA_SERVER_TOKEN_FILE` (`--token` is visible to other processes).
 A file is read as a hand-written override (an object without `additionalProperties` is open); `--generated` reads it
 as a library writes it (closed). Every argument is in the [README](https://github.com/snodra/snodra-catalog#the-ci-check).
+
+## Exporting the catalogue
+
+`snodra-catalog export` writes what a server's [live catalogue](/docs/server/catalog/#grpc) holds now as JSON Schema
+files, for client generators. It reads the server's `Catalog` gRPC service once (`List` with `include_events`), so it
+needs Snodra Server 0.15.0 or later, and neither the add-on nor its database.
+
+```sh
+SNODRA_SERVER_TOKEN_FILE=/run/secrets/snodra-token \
+snodra-catalog export --hub hub.example.com:7000 --out contracts --events
+```
+
+It writes `<type>/v<payload>-r<response>.payload.schema.json` and `….response.schema.json` per command and query
+contract, `events/<type>/v<payload>.schema.json` per event contract (with `--events`), and `index.json`: one row per
+contract with `type`, `kind`, `payloadVersion`, `responseVersion`, `shared`, `subscription`, `override`,
+`payloadHash`, `responseHash` and `files`. Each document is the canonical schema with `$id`
+`snodra:<type>:<kind>:v<payload>` (`…:r<response>` for a response) and `title` set to the type name when it has none.
+A type name that is not a safe file name is written as `sha256-<hex>`; `files` in the index always says where.
+`--type` (repeatable) exports only the named types. Exit `0` when written, `2` for a usage or connection error, a
+type that is not live, an output directory that is not empty, or a server whose catalogue is
+[off](/docs/server/catalog/#switching-it-off) ("the catalogue is off on this hub": nothing is written).
+
+quicktype (TypeScript, Go, Kotlin) and datamodel-code-generator (Python) read the files; the
+[README](https://github.com/snodra/snodra-catalog#exporting-the-catalogue) has one command per language. The export
+documents the wire: services still declare their contracts through their library's own message types, and
+generated types must match those, not replace them.
 
 ## Operation
 
