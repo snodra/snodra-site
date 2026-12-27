@@ -28,7 +28,7 @@ A server, PostgreSQL and the add-on with Docker Compose:
 ```yaml
 services:
   snodra-server:
-    image: snodra/snodra-server:0.14.0
+    image: snodra/snodra-server:0.15.0
     ports: ["7000:7000", "7001:7001"]
   catalog-db:
     image: postgres:18

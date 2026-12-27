@@ -12,6 +12,16 @@ export type Release = {
 export const releases: Release[] = [
   {
     project: "Snodra Server",
+    version: "0.15.0",
+    date: "27 Dec 2026",
+    iso: "2026-12-27",
+    summary:
+      "The hub at 0.15.0: the gRPC catalogue lists event contracts and reads one with GetEvent, every entry carries its shared, subscription and override flags and schema hashes, and the topology names each type's contract versions.",
+    href: "https://github.com/snodra/snodra-server/releases/tag/v0.15.0",
+    accent: "emerald",
+  },
+  {
+    project: "Snodra Server",
     version: "0.14.0",
     date: "27 Dec 2026",
     iso: "2026-12-27",
