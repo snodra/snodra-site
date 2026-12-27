@@ -135,7 +135,7 @@ With `off`:
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
   -e SNODRA_SERVER_CATALOG=off \
-  snodra/snodra-server:0.13.1
+  snodra/snodra-server:0.14.0
 ```
 
 ## The snodra-catalog add-on
@@ -161,12 +161,20 @@ Its install, settings, policies, the CI `check` command and its operation are on
    |---|---|
    | `new` (nothing recorded on its version line), `compatible` | accepts |
    | `cannot-prove` (the add-on could not compare everything; the reasons name what) | accepts, logs a warning |
-   | `incompatible`, `content-changed` (a recorded version registered with different documents) | the add-on's enforcement decides: `warn` (its default) accepts, logs a warning and sends the instance an `INCOMPATIBLE` `Notice` naming the contract, the policy and the reasons; `refuse` refuses the whole `Register` with `FAILED_PRECONDITION` naming them |
+   | `incompatible`, `content-changed` (a recorded version registered with different documents, or recorded with a breaking verdict not accepted yet) | the add-on's enforcement decides: `warn` (its default) accepts, logs a warning and sends the instance an `INCOMPATIBLE` `Notice` naming the contract, the policy and the reasons; `refuse` refuses the whole `Register` with `FAILED_PRECONDITION` naming them |
    | `retired` | refuses the `Register`, as the cache does |
 
+   A check the add-on **refuses** (a request it cannot take, for example a document over its limits) is not an
+   outage: the contracts are accepted as `cannot-prove` with the reason `refused by snodra-catalog: …`, and are
+   not queued for a late check. `Register` itself refuses with `INVALID_ARGUMENT` a contract type over 1024 bytes, a
+   version over 2147483647 and an instance id over 4096 bytes, which the add-on could not record.
+
 4. Once the `Register` is accepted, the hub sends `snodra.catalog.Record` (in the background, retried while the
-   add-on is unreachable): the contracts, the verdicts and the hub's id. Every hub records the registrations it
-   sees; the add-on keeps one version and one `registered` audit entry per contract and instance.
+   add-on is unreachable; a record that failed waits as its contracts' keys, its documents read from the live
+   catalogue again when it is sent): the contracts, the verdicts with their reasons and the hub's id. Every hub
+   records the registrations it sees; the add-on keeps one version per contract, the verdict of each document, and
+   one `registered` audit entry per contract, instance, documents and verdict. A record that brings another content
+   for a recorded version is answered with the conflict, which the hub logs as a warning.
 5. A pod that registers a deprecated contract gets a `DEPRECATED` `Notice` after its `RegisterAck`.
 
 A **later `Register`** on the same stream (handlers added, or the empty one of a graceful stop) is acknowledged at
@@ -197,7 +205,9 @@ hub notices, add-on or not), not the documents: once the add-on answers again it
 contracts from the live catalogue, checks them and records them with `unchecked` set when it still could not judge
 them all. `uncheckedRegistrations` is the number of such sessions waiting. A late `incompatible` or
 `content-changed` never disconnects anyone: it becomes the last check, a log line, an audit entry, and an
-`INCOMPATIBLE` `Notice` to the instance.
+`INCOMPATIBLE` `Notice` to the instance. The add-on keeps that verdict: a new registration of the same documents
+answers it (and is refused under `refuse`) until an admin accepts the contract
+([`snodra.catalog.Accept`](/docs/tools/catalog/#breaking-versions-and-accept)).
 
 While the add-on is `lost`, records of contracts already live with the same documents are kept as the contracts'
 keys too, and their documents read from the live catalogue when they are sent.
@@ -242,10 +252,10 @@ event browser). What clients may send:
 | Types | Who may send them |
 |---|---|
 | `snodra.catalog.Check`, `History`, `Lifecycle` (read-only) | any client; under access control any authenticated one, without a `send` pattern (so the add-on's CI `check` command needs only a credential) |
-| `snodra.catalog.Audit`, `SetPolicy`, `Deprecate`, `Undeprecate`, `Retire` | with access control `off`, any client; under access control an ACL entry with `catalog-admin = true` (a `send` pattern never grants them) |
+| `snodra.catalog.Audit`, `SetPolicy`, `Deprecate`, `Undeprecate`, `Retire`, `Accept` | with access control `off`, any client; under access control an ACL entry with `catalog-admin = true` (a `send` pattern never grants them) |
 | `snodra.catalog.Record` | the hub only: refused (`PERMISSION_DENIED`) from every client, in every mode |
 
-The hub writes the `actor` and `hubId` of every `SetPolicy`, `Deprecate`, `Undeprecate` and `Retire` it routes,
+The hub writes the `actor` and `hubId` of every `SetPolicy`, `Deprecate`, `Undeprecate`, `Retire` and `Accept` it routes,
 whatever the caller put there: the actor is the service of the caller's credential (the ACL token's service, the
 JWT's `azp`, the certificate's service) or, with access control off, the service the caller registered as;
 `hubId` is this hub's id. An admin command whose payload is not a JSON object, or that comes from a sender with no
@@ -277,8 +287,8 @@ The **Catalogue** page of the [dashboard](/docs/server/dashboard/) shows what th
   deprecation and the audit need the snodra-catalog add-on."
 - With the add-on attached (`live` or `lost`):
   - **History**: a section below the live tables, collapsed until opened (`history=1` in the URL), listing the
-    versions the add-on recorded that are not live on this hub now: type, kind, versions, services, first and last
-    seen, the schemas, and a Compare control against the other recorded and live versions of the type (the same
+    versions the add-on recorded that are not live on this hub now: type, kind, versions, services, the verdict
+    waiting for an Accept (`incompatible`, `content-changed`, `conflict`, or `unchecked`), first and last seen, the schemas, and a Compare control against the other recorded and live versions of the type (the same
     comparison as above). A live contract stays in the live rows only. Older versions are read a page at a time.
   - **Compatibility policies**: the types that have a policy of their own (the first 1000, with a note when there
     are more).
@@ -287,7 +297,8 @@ The **Catalogue** page of the [dashboard](/docs/server/dashboard/) shows what th
     tool behind its token. Over gRPC, `snodra.catalog.Audit` needs `catalog-admin` (see below).
   - **Actions**: on a hub that takes them (`catalogAdmin`), with a write credential entered in the page (the field
     under the tables, as on the Processors page) and the add-on `live`, each live row offers Deprecate (with a message and an optional retirement time),
-    Undeprecate, Retire and Policy, each behind a confirmation. They are the [HTTP admin routes](#json-api).
+    Undeprecate, Retire and Policy, and Accept on a row whose last check is `incompatible` or `content-changed`,
+    each behind a confirmation. They are the [HTTP admin routes](#json-api).
   - While the add-on is `lost` a banner says "snodra-catalog is unreachable: N registrations were accepted
     unchecked".
 - **Recent conflicts**: the last 20 registrations refused because a live contract had a different schema, newest
@@ -307,7 +318,7 @@ camelCase, `Cache-Control: no-store`:
 |---|---|
 | `catalog` | `enabled`, `entries[]`, `events[]`, `conflicts[]`, `addon` |
 | `catalog/{type}` | the same shape for one type's contracts and events (`conflicts` empty); 404 `{"error": "..."}` when the type has none, and when the catalogue is off |
-| `catalog/history?type=&limit=&after=` | the versions the add-on recorded, newest first: its `History` answer as it is, `{versions, next}` (`next` is the `after` of the next page, absent on the last). `limit` 1 to 500 |
+| `catalog/history?type=&limit=&after=` | the versions the add-on recorded, in key order (type, kind, payload version, response version): its `History` answer as it is, `{versions, next}` (`next` is the `after` of the next page, absent on the last). A version carries `pending` (`incompatible`, `content-changed` or `unchecked`, not accepted yet) and `conflicted` when they apply. `limit` 1 to 500 |
 | `catalog/audit?type=&limit=&before=` | the add-on's audit, newest first: its `Audit` answer as it is, `{entries, next}` (`next` is the `before` of the next page). `limit` 1 to 500 |
 
 An entry: `type`, `kind` (`command` or `query`), `payloadVersion`, `responseVersion`, `payloadSchema` and
@@ -333,8 +344,8 @@ connected"}` while it is `absent` or `lost`, 503 when it does not answer within 
 
 ### Admin routes
 
-The policy and lifecycle actions are forwarded to the add-on as `SetPolicy`, `Deprecate`, `Undeprecate` and
-`Retire`, JSON in and out:
+The policy and lifecycle actions are forwarded to the add-on as `SetPolicy`, `Deprecate`, `Undeprecate`, `Retire`
+and `Accept`, JSON in and out:
 
 | Route | Body |
 |---|---|
@@ -342,6 +353,7 @@ The policy and lifecycle actions are forwarded to the add-on as `SetPolicy`, `De
 | `POST /api/v1/catalog/lifecycle/deprecate` | `{"contract": {...}, "message": "...", "retireAt": "2027-03-01T00:00:00Z"}` (`retireAt` optional) |
 | `POST /api/v1/catalog/lifecycle/undeprecate` | `{"contract": {...}}` |
 | `POST /api/v1/catalog/lifecycle/retire` | `{"contract": {...}}` |
+| `POST /api/v1/catalog/lifecycle/accept` | `{"contract": {...}}`: the contract's recorded breaking verdict (or conflicting content) is accepted; its last check on this hub reads `compatible` ("accepted by" the actor) |
 
 A `contract` is `{"type", "kind": "command" \| "query" \| "event", "payloadVersion", "responseVersion"}`
 (`responseVersion` 0 for an event). They are admitted like the

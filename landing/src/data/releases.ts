@@ -12,6 +12,26 @@ export type Release = {
 export const releases: Release[] = [
   {
     project: "Snodra Server",
+    version: "0.14.0",
+    date: "27 Dec 2026",
+    iso: "2026-12-27",
+    summary:
+      "The hub at 0.14.0: the catalogue's Accept action for an intended breaking version, add-on refusals no longer stall the late-check queue, failed records wait as keys, and Register refuses what the add-on could not record.",
+    href: "https://github.com/snodra/snodra-server/releases/tag/v0.14.0",
+    accent: "emerald",
+  },
+  {
+    project: "snodra-catalog",
+    version: "0.2.0",
+    date: "27 Dec 2026",
+    iso: "2026-12-27",
+    summary:
+      "snodra-catalog 0.2.0: each recorded document keeps its verdict, so a breaking version is not the baseline until an admin accepts it; conflicting contents from two hubs are recorded and audited; Check enforces the hub's schema limits and a comparison budget.",
+    href: "https://github.com/snodra/snodra-catalog/releases/tag/v0.2.0",
+    accent: "teal",
+  },
+  {
+    project: "Snodra Server",
     version: "0.13.1",
     date: "27 Dec 2026",
     iso: "2026-12-27",

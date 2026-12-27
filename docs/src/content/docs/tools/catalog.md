@@ -28,7 +28,7 @@ A server, PostgreSQL and the add-on with Docker Compose:
 ```yaml
 services:
   snodra-server:
-    image: snodra/snodra-server:0.13.1
+    image: snodra/snodra-server:0.14.0
     ports: ["7000:7000", "7001:7001"]
   catalog-db:
     image: postgres:18
@@ -43,7 +43,9 @@ services:
       retries: 10
     volumes: ["catalog-data:/var/lib/postgresql"]
   snodra-catalog:
-    image: snodra/snodra-catalog:0.1.1
+    # Built from the release's tag (see the note below).
+    build:
+      context: https://github.com/snodra/snodra-catalog.git#v0.2.0
     environment:
       SNODRA_SERVER_ADDRESS: static://snodra-server:7000
       SNODRA_CATALOG_DATABASE_URL: postgres://catalog:secret@catalog-db:5432/catalog
@@ -56,6 +58,10 @@ services:
 volumes:
   catalog-data:
 ```
+
+The image `snodra/snodra-catalog` is published on Docker Hub once the release's image step runs; until then Compose
+builds it from the release's tag, as above. Once it is published, replace the `build:` with
+`image: snodra/snodra-catalog:0.2.0`.
 
 Or the binary from a [release](https://github.com/snodra/snodra-catalog/releases) (Linux, macOS, Windows):
 
@@ -75,7 +81,7 @@ service. `snodra-catalog --health-check` probes its gRPC health service (the ima
 | Variable | Default | Meaning |
 |---|---|---|
 | `SNODRA_CATALOG_DATABASE_URL` | required | the PostgreSQL database, `postgres://user:password@host:port/db` (never logged) |
-| `SNODRA_CATALOG_ENFORCEMENT` | `warn` | `warn`: the servers accept an incompatible or content-changed registration with a warning and a `Notice`; `refuse`: they refuse it |
+| `SNODRA_CATALOG_ENFORCEMENT` | `warn` | `warn`: the servers accept an incompatible or content-changed registration with a warning and a `Notice`; `refuse`: they refuse it (see [what `refuse` covers](#what-refuse-covers)) |
 | `SNODRA_CATALOG_DEFAULT_POLICY` | `BACKWARD` | the policy of a type without one of its own |
 | `SNODRA_CATALOG_AUDIT_RETENTION_DAYS` | `400` | how long audit entries are kept; `0` keeps them for ever |
 | `SNODRA_CATALOG_HEALTH_LISTEN` | `0.0.0.0:7090` | the gRPC health service (`grpc.health.v1.Health`), or `off` |
@@ -98,7 +104,7 @@ With access control on, the servers' ACL needs:
 |---|---|
 | the add-on | an entry for service `snodra-catalog` with `catalog = true` (only that service may register `snodra.catalog.*`; `handle` never grants it) |
 | the CI check | a credential for service `snodra-catalog-check`; reading (`Check`, `History`, `Lifecycle`) needs no `send` pattern |
-| catalogue admins | `catalog-admin = true`: sending `Audit`, `SetPolicy`, `Deprecate`, `Undeprecate` and `Retire` over gRPC, and the dashboard's catalogue actions |
+| catalogue admins | `catalog-admin = true`: sending `Audit`, `SetPolicy`, `Deprecate`, `Undeprecate`, `Retire` and `Accept` over gRPC, and the dashboard's catalogue actions |
 
 ```toml
 [[token]]
@@ -121,7 +127,8 @@ writes the actor of every admin command: the caller's service, or `write-token`.
 A type has one policy: `BACKWARD`, `FORWARD`, `FULL` or `NONE`, and `BACKWARD_TRANSITIVE`, `FORWARD_TRANSITIVE`,
 `FULL_TRANSITIVE`. A type's payload documents form one version line and its response documents another (an event
 has only the payload line). A new document version is compared with the highest recorded lower version of its line,
-or every lower one under a `_TRANSITIVE` policy; a recorded version is compared for content only.
+or every lower one under a `_TRANSITIVE` policy; a recorded version is compared for content, and answers the verdict
+it was recorded with (see [Breaking versions and Accept](#breaking-versions-and-accept)).
 
 | Policy | Payload, event | Response |
 |---|---|---|
@@ -135,9 +142,47 @@ The checker compares the JSON Schema subset the official libraries generate (`ty
 keyword (`$ref`, `allOf`, `patternProperties`, …) answers `cannot-prove`, naming it: it never calls compatible what
 it cannot compare. The full rules are in the [README](https://github.com/snodra/snodra-catalog#compatibility).
 
+A `Check` carries at most 256 contracts, each schema at most 64 KiB in its canonical form and nested at most 100
+levels (the servers' limits); a comparison stops after one million schema node visits and answers `cannot-prove`
+(`too complex to compare`).
+
 Set a policy on the dashboard's Catalogue page (Policy… on a row), with
 `PUT /api/v1/catalog/policies/{type}` ([Admin routes](/docs/server/catalog/#admin-routes)), or by sending
 `snodra.catalog.SetPolicy` from a service with `catalog-admin`.
+
+## Breaking versions and Accept
+
+The add-on keeps, for each recorded document, the verdict the server recorded it with. A version a server let
+through as `incompatible` or `content-changed` (under `warn`, or registered unchecked during an outage and judged
+later) does **not** become the accepted baseline by being recorded: every later check of the same documents answers
+that verdict, with its reasons, so under `refuse` a new pod with them is refused. A version recorded unchecked is
+compared with the lower versions again at every check.
+
+When the change is intended, accept it: **Accept…** on the dashboard's Catalogue page (shown on a row whose last
+check is `incompatible` or `content-changed`, behind a confirmation), `POST /api/v1/catalog/lifecycle/accept`
+`{"contract": {...}}` ([Admin routes](/docs/server/catalog/#admin-routes)), or `snodra.catalog.Accept` from a service
+with `catalog-admin`. It is audited `accepted` with the actor; the contract's documents answer `compatible` from then
+on, on every server. Accept needs server 0.14.0.
+
+Two servers (or one pod that changed its documents without a new version) may record different documents for one
+version: the first stays on the line, the other is kept as a **conflict**, audited `content-changed` with both
+hashes, and logged as a warning by the server that recorded it. Both contents answer `content-changed` until an
+admin accepts the contract. The dashboard's History marks such versions (`conflict`), and the ones whose breaking
+verdict is not accepted yet.
+
+## What `refuse` covers
+
+`SNODRA_CATALOG_ENFORCEMENT=refuse` refuses a registration the add-on judges `incompatible` or `content-changed`
+when it judges it. It does not cover:
+
+- a registration accepted **unchecked** while the add-on was down or slow, with `SNODRA_SERVER_CATALOG_ADDON`
+  `optional` (the default): it is judged late, its pod keeps serving and gets an `INCOMPATIBLE` notice (new pods with
+  the same documents are then refused, until accepted);
+- a **late verdict**: a check that finishes after the registration never disconnects a pod;
+- contracts **already live** on a server with the same documents: a new pod of them is not checked again there.
+
+For the strongest guarantee, set `SNODRA_SERVER_CATALOG_ADDON=required` on every server: a new pod's first
+`Register` is then refused while the add-on does not answer, so nothing new registers unchecked.
 
 ## The CI check
 
@@ -168,6 +213,8 @@ as a library writes it (closed). Every argument is in the [README](https://githu
 
 ## Operation
 
+- **Accept** an intended breaking version with Accept… on its row ([Breaking versions and
+  Accept](#breaking-versions-and-accept)).
 - **Deprecate and retire** from the dashboard's Catalogue page (Deprecate…, Undeprecate…, Retire… on a row, each
   confirmed; a write credential entered in the page) or with the [admin routes](/docs/server/catalog/#admin-routes).
   The server that took the action reads the lifecycle again at once; the others within
@@ -181,8 +228,8 @@ as a library writes it (closed). Every argument is in the [README](https://githu
   `snodra_catalog_unchecked_registrations_total`, and checked and recorded once it is back. The Catalogue page shows
   "snodra-catalog is unreachable: N registrations were accepted unchecked". Actions answer 503.
 - **Several servers, several replicas.** Every server records what it accepts; each write is one idempotent
-  transaction, so the add-on keeps one version row per contract and one `registered` audit entry per contract and
-  instance.
+  transaction, so the add-on keeps one version row per contract and one `registered` audit entry per contract,
+  instance, documents and verdict (a stable instance id that comes back with other documents is audited again).
 - **Health.** `SERVING` while at least one server has the add-on registered and the database answers.
 - **Audit retention.** Entries older than `SNODRA_CATALOG_AUDIT_RETENTION_DAYS` are deleted hourly. Versions,
   documents, policies and lifecycle are never deleted.
@@ -194,4 +241,5 @@ as a library writes it (closed). Every argument is in the [README](https://githu
 
 Pull the new image and restart: the add-on runs its migrations at startup, and the servers keep enforcing their
 cached lifecycle while it is down. Upgrade the servers first when a release notes a new server version: the add-on
-works with every server from 0.12.0, and the dashboard's catalogue administration needs 0.13.0.
+works with every server from 0.12.0, the dashboard's catalogue administration needs 0.13.0, and Accept needs 0.14.0.
+Version 0.2.0 adds migration `0002` (verdicts per document, conflicts), run at startup.
