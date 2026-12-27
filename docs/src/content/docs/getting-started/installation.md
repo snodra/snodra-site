@@ -14,7 +14,7 @@ The Events page appears only while a separate `snodra/snodra-event-browser` serv
 
 ```sh
 docker run --rm -p 7000:7000 -p 7001:7001 \
-  snodra/snodra-server:0.11.1
+  snodra/snodra-server:0.12.0
 ```
 
 | Port | Purpose |
@@ -37,7 +37,7 @@ Linux (static musl, and gnu), macOS and Windows, on amd64 and arm64:
 
 ```sh
 curl -fsSL -o snodra-server.tar.gz \
-  https://github.com/snodra/snodra-server/releases/download/v0.11.1/snodra-server-v0.11.1-x86_64-unknown-linux-musl.tar.gz
+  https://github.com/snodra/snodra-server/releases/download/v0.12.0/snodra-server-v0.12.0-x86_64-unknown-linux-musl.tar.gz
 tar xzf snodra-server.tar.gz && ./snodra-server
 ```
 
