@@ -10,7 +10,7 @@ change and the event commit together.
 
 | Library | Coordinate |
 |---|---|
-| Kotlin | `com.damoreira.snodra:snodra-messaging-mongo:0.14.+` |
+| Kotlin | `com.damoreira.snodra:snodra-messaging-mongo:0.15.+` |
 | Rust | `snodra-messaging-mongo = "0.18"` |
 | Go | `github.com/snodra/snodra-messaging-go/mongo` (`go get github.com/snodra/snodra-messaging-go/mongo@v0.25.2`) |
 | Python | `snodra-messaging-mongo` (`pip install snodra-messaging-mongo~=0.23.2`) |

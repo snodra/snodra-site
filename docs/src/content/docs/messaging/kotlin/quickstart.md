@@ -11,12 +11,12 @@ repositories {
 }
 
 dependencies {
-    implementation("com.damoreira.snodra:snodra-messaging:0.14.+")
-    implementation("com.damoreira.snodra:snodra-messaging-kafka:0.14.+")   // or -rabbitmq
-    implementation("com.damoreira.snodra:snodra-messaging-mongo:0.14.+")   // or -jdbc
+    implementation("com.damoreira.snodra:snodra-messaging:0.15.+")
+    implementation("com.damoreira.snodra:snodra-messaging-kafka:0.15.+")   // or -rabbitmq
+    implementation("com.damoreira.snodra:snodra-messaging-mongo:0.15.+")   // or -jdbc
     // a service's *-api module depends on the api artifact only:
-    // api("com.damoreira.snodra:snodra-messaging-api:0.14.+")
-    testImplementation("com.damoreira.snodra:snodra-messaging-test:0.14.+")
+    // api("com.damoreira.snodra:snodra-messaging-api:0.15.+")
+    testImplementation("com.damoreira.snodra:snodra-messaging-test:0.15.+")
 }
 ```
 

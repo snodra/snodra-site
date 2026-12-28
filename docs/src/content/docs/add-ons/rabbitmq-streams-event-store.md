@@ -9,7 +9,7 @@ the broker you operate and you want events in partitioned streams without adding
 
 | Library | Coordinate |
 |---|---|
-| Kotlin | `com.damoreira.snodra:snodra-messaging-rabbitmq:0.14.+` |
+| Kotlin | `com.damoreira.snodra:snodra-messaging-rabbitmq:0.15.+` |
 | Rust | `snodra-messaging-rabbitmq = "0.18"` |
 | Go | `github.com/snodra/snodra-messaging-go/rabbitmq` (`go get github.com/snodra/snodra-messaging-go/rabbitmq@v0.25.2`) |
 | Python | `snodra-messaging-rabbitmq` (`pip install snodra-messaging-rabbitmq~=0.23.2`) |

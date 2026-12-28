@@ -11,6 +11,16 @@ export type Release = {
 // Newest first: the changelog renders the array in order and the teaser takes the first four.
 export const releases: Release[] = [
   {
+    project: "Snodra Messaging",
+    version: "0.15.0",
+    date: "28 Dec 2026",
+    iso: "2026-12-28",
+    summary:
+      "The Kotlin starter at 0.15.0: the test-support module starts Apache Kafka or Redpanda, as SNODRA_KAFKA_TEST_FLAVOUR says (SnodraContainers.kafkaBroker), and accepts an Apache Kafka image from a mirror.",
+    href: "https://github.com/snodra/snodra-messaging/releases/tag/v0.15.0",
+    accent: "pink",
+  },
+  {
     project: "snodra-catalog",
     version: "0.3.0",
     date: "27 Dec 2026",

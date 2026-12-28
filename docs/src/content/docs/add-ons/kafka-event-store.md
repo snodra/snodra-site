@@ -11,7 +11,7 @@ Redpanda v26.3.2; what it needs from another broker is on [Kafka-compatible brok
 
 | Library | Coordinate |
 |---|---|
-| Kotlin | `com.damoreira.snodra:snodra-messaging-kafka:0.14.+` |
+| Kotlin | `com.damoreira.snodra:snodra-messaging-kafka:0.15.+` |
 | Rust | `snodra-messaging-kafka = "0.18"` |
 | Go | `github.com/snodra/snodra-messaging-go/kafka` (`go get github.com/snodra/snodra-messaging-go/kafka@v0.25.2`) |
 | Python | `snodra-messaging-kafka` (`pip install snodra-messaging-kafka~=0.23.2`) |

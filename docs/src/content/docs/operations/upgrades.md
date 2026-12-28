@@ -35,7 +35,7 @@ Server 0.7.0 keeps a [schema catalogue](/docs/server/catalog/) by default and th
 no contracts. Every official library declares them: Kotlin from 0.8.0, Rust and Python from 0.10.0, Go from 0.9.0 and
 TypeScript from 0.1.1. Each also runs cleanly on a catalogue-on hub from Kotlin 0.10.0, Rust 0.12.0, Python 0.12.1,
 Go 0.12.1 and TypeScript 0.1.1 (earlier ones that declare contracts work, but a request for a version nobody serves
-loses the list of live versions in its error); the latest library releases are Kotlin 0.14.2, Rust 0.18.3,
+loses the list of live versions in its error); the latest library releases are Kotlin 0.15.0, Rust 0.18.3,
 Python 0.23.2, Go v0.25.2 and TypeScript 0.6.1, the server is 0.15.0 (the five libraries' end-to-end
 tests run against 0.13.1), the event browser is 0.5.0 and the `snodra-catalog` add-on 0.3.0. Server 0.12.0 calls the
 [`snodra-catalog` add-on](/docs/server/catalog/#the-snodra-catalog-add-on) when one is connected; without it nothing
