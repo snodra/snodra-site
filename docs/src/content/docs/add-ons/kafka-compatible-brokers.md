@@ -18,7 +18,7 @@ Both run as a single node in the tests. Last checked on 2026-12-28.
 ## Results
 
 The number of tests that passed on each broker, as the `kafka-compat` workflow of each repository reported it on
-2026-12-28. Each suite includes the event-store conformance kit, so the counts differ from one repository to the next.
+2026-12-28. Each library's suite includes the event-store conformance kit, so the counts differ from one repository to the next.
 
 | Suite | Apache Kafka 4.4.0 | Redpanda v26.3.2 | Workflow |
 |---|---|---|---|
@@ -47,7 +47,7 @@ None that affect the add-ons.
   the broker's refusal is the second line of defence.
 - ListOffsets returns leader epoch 1 for a new topic on Redpanda and 0 on Apache Kafka. The add-ons commit without a
   leader epoch and never read it.
-- Redpanda starts faster in the tests: the Rust conformance run took 90 s on Redpanda and 151 s on Apache Kafka.
+- Redpanda starts faster in the tests: the Rust library's kit test took 90 s on Redpanda and 151 s on Apache Kafka.
 
 ## What the add-on needs from a broker
 
@@ -107,7 +107,7 @@ SNODRA_KAFKA_TEST_FLAVOUR=redpanda node --test --test-concurrency=1 packages/sno
 SNODRA_KAFKA_TEST_FLAVOUR=redpanda interop/run.sh --profile stores
 
 # Event browser (snodra-event-browser)
-SNODRA_KAFKA_TEST_FLAVOUR=redpanda cargo test --all-features --test e2e --test flavour -- --test-threads=1
+SNODRA_KAFKA_TEST_FLAVOUR=redpanda cargo test --all-features --test e2e --test flavour -- --test-threads=1 --skip rabbitmq
 ```
 
 In the Kotlin test-support module, `SnodraContainers.kafkaBroker()` starts the broker the two variables name, so a
