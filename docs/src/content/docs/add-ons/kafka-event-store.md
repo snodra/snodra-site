@@ -4,7 +4,8 @@ title: "Kafka event store"
 
 The event store on Apache Kafka. Use it when Kafka is already your event backbone: it gives ordered,
 partitioned events with replay, lag and a native dead-letter topic, and it is the layout the Kotlin,
-Rust, Go, Python and TypeScript libraries share.
+Rust, Go, Python and TypeScript libraries share. Every library's add-on is tested against Apache Kafka 4.4.0 and
+Redpanda v26.3.2; what it needs from another broker is on [Kafka-compatible brokers](/docs/add-ons/kafka-compatible-brokers/).
 
 ## Artifact
 
@@ -128,7 +129,8 @@ or the reverse) fails naming the setting set and the one it needs; a mechanism a
 `SNODRA_KAFKA_BOOTSTRAP` naming `SNODRA_KAFKA_BOOTSTRAP_SERVERS`, and leaves unset fields at their defaults; a field
 passed to `kafka(config)` wins over the default. The store connects on its first call and never creates or changes a
 topic. The package is a native module: the client ships prebuilt binaries for Node 24 and Node 26 (Linux glibc and musl,
-macOS and Windows), so install it with scripts enabled. Its tests run against Apache Kafka 4.4.0, pin the group, the
+macOS and Windows), so install it with scripts enabled. Its tests run against Apache Kafka 4.4.0 (and Redpanda in the
+`kafka-compat` workflow), pin the group, the
 committed offset, a crash before the acknowledgement and the headers, and run the event-store kit's twelve checks (the nine
 base ones and the three capability checks its declarations pick). The full TypeScript settings are in
 [TypeScript configuration](/docs/messaging/typescript/configuration/) and the add-on's own README.
@@ -307,6 +309,8 @@ declares `browse` because another program can read the topic, though the library
 
 ## Read next
 
+- The brokers the add-on is tested on, and what it needs from another one:
+  [Kafka-compatible brokers](/docs/add-ons/kafka-compatible-brokers/).
 - The event record and the Kafka layout: [the messaging model](/docs/messaging/).
 - Dead letters and processors: [Event processors reference](/docs/server/event-processors/).
 - The other event store: [RabbitMQ Streams](/docs/add-ons/rabbitmq-streams-event-store/).

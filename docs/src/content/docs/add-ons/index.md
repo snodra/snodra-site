@@ -56,6 +56,12 @@ applies it to the event handlers and sagas once. The settings and the call are o
 [Python](/docs/messaging/python/api/#partner-topics) and
 [TypeScript](/docs/messaging/typescript/api/#partner-sources).
 
+## Kafka-compatible brokers
+
+Every Kafka add-on is tested against Apache Kafka 4.4.0 and Redpanda v26.3.2, on every push to `main` and weekly. The
+results, what an add-on needs from a broker and how to run the tests against another one are on
+[Kafka-compatible brokers](/docs/add-ons/kafka-compatible-brokers/).
+
 ## What the stores do not do
 
 The add-ons do not create your infrastructure. Kafka topics, RabbitMQ super streams, databases and
@@ -66,7 +72,7 @@ message store keeps the outbox and markers, not your domain state.
 
 | If you… | Use |
 |---|---|
-| already run Kafka | [Kafka event store](/docs/add-ons/kafka-event-store/) |
+| already run Kafka, or a Kafka-compatible broker | [Kafka event store](/docs/add-ons/kafka-event-store/), and [Kafka-compatible brokers](/docs/add-ons/kafka-compatible-brokers/) |
 | already run RabbitMQ 3.13+ with streams | [RabbitMQ Streams event store](/docs/add-ons/rabbitmq-streams-event-store/) |
 | already run MongoDB (a replica set) | [MongoDB message store](/docs/add-ons/mongodb-message-store/) |
 | already run PostgreSQL 13+ or MySQL 8.0.17+ | [SQL message store](/docs/add-ons/sql-message-store/) |

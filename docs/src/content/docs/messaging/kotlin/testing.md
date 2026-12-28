@@ -79,7 +79,9 @@ title: "Testing"
   authentication (issuer, JWKS URI, `[[service]]` ACL file, leeway 0 s, expiry grace 2 s).
 - `TestCertificates.generate(dir, names)`: a throwaway self-signed certificate made at test time with the JDK's `keytool`
   (PEM certificate, also the CA a client trusts, and PKCS#8 key; valid for `localhost` and `127.0.0.1` by default).
-- `SnodraContainers`: unstarted Testcontainers definitions. `kafka()`, `mongo()` (single-node replica set, needed for
+- `SnodraContainers`: unstarted Testcontainers definitions. `kafka()` (`apache/kafka:4.4.0`), `kafkaBroker()` (since
+  0.15.0: Apache Kafka or Redpanda, as `SNODRA_KAFKA_TEST_FLAVOUR` and `SNODRA_KAFKA_TEST_IMAGE` say; see
+  [Kafka-compatible brokers](/docs/add-ons/kafka-compatible-brokers/)), `mongo()` (single-node replica set, needed for
   transactions), `hub()` from the hub image under test, `snodra-server:dev` or the one named by `SNODRA_SERVER_IMAGE`, with ports 7000 and 7001
   (every hub test runs on it: the hub and this library ship together), `hub(env)` for it with extra `SNODRA_SERVER_*`
   settings, `hubAcl(dir, acl, authMode, tls, env)` for it with access control and TLS (it writes the ACL file, with the

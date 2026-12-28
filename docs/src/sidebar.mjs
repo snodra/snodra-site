@@ -329,6 +329,10 @@ export const sidebar = [
         "slug": "add-ons/kafka-event-store"
       },
       {
+        "label": "Kafka-compatible brokers",
+        "slug": "add-ons/kafka-compatible-brokers"
+      },
+      {
         "label": "RabbitMQ Streams event store",
         "slug": "add-ons/rabbitmq-streams-event-store"
       },

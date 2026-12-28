@@ -1740,8 +1740,8 @@ handler can detect duplicates.
   subscription query answers its initial result from the registered handler and takes its updates
   from `buses.emitter`, a local `QueryUpdateEmitter` (no credits, delivered at once).
 - `InProcessHub`: an in-JVM hub for tests.
-- `SnodraContainers`: Testcontainers 2.0.5 helpers `kafka()` (`apache/kafka:4.4.0`), `mongo()` (a
-  replica set), `hub()`, `hubAcl(...)`, `hubJwt(...)`, `hubMtls(...)` (the hub with access control) and
+- `SnodraContainers`: Testcontainers 2.0.5 helpers `kafka()` (`apache/kafka:4.4.0`), `kafkaBroker()` (Apache Kafka
+  or Redpanda, as `SNODRA_KAFKA_TEST_FLAVOUR` says), `mongo()` (a replica set), `hub()`, `hubAcl(...)`, `hubJwt(...)`, `hubMtls(...)` (the hub with access control) and
   `hubImageAvailable()`, all on the image under test.
 - `SnodraTestKafka(bootstrap, typePrefix, topic = "snodra.events")`: reads events from the events topic.
 - `SagaTestFixture(SagaClass::class, beans…)`: drives one saga with events and time, in memory, on the library's own saga runtime
