@@ -13,7 +13,9 @@ For any other service, use the checklist below.
 | Apache Kafka | 4.4.0 | `apache/kafka@sha256:76af3d0116abbb33b4cd964af410d4921c33d1f663e7a95d5453a9c35a84869b` (Kotlin uses the tag `apache/kafka:4.4.0`) |
 | Redpanda | v26.3.2 | `redpandadata/redpanda:v26.3.2@sha256:ba4172f2ca0b196344b96a41e0ce557ddd3fab46523b0724df313ab87886ecdd` |
 
-Both run as a single node in the tests. Last checked on 2026-12-28.
+Both run as a single node in the tests. In each repository Redpanda is configured like that repository's Apache broker
+(topic auto-creation and the initial rebalance delay), so the flags differ between repositories but never between the
+two brokers of one. Last checked on 2026-12-28.
 
 ## Results
 
@@ -23,9 +25,9 @@ The number of tests that passed on each broker, as the `kafka-compat` workflow o
 | Suite | Apache Kafka 4.4.0 | Redpanda v26.3.2 | Workflow |
 |---|---|---|---|
 | Kotlin, `snodra-messaging-kafka` | 48/48 (2 skipped by capability) | 48/48 (2 skipped by capability) | [kafka-compat](https://github.com/snodra/snodra-messaging/actions/workflows/kafka-compat.yml) |
-| Rust, `snodra-messaging-kafka` | 52/52 | 52/52 | [kafka-compat](https://github.com/snodra/snodra-messaging-rs/actions/workflows/kafka-compat.yml) |
+| Rust, `snodra-messaging-kafka` | 54/54 | 54/54 | [kafka-compat](https://github.com/snodra/snodra-messaging-rs/actions/workflows/kafka-compat.yml) |
 | Go, `snodra-messaging-go/kafka` | 59/59 | 59/59 | [kafka-compat](https://github.com/snodra/snodra-messaging-go/actions/workflows/kafka-compat.yml) |
-| Python, `snodra-messaging-kafka` | 105/105 | 105/105 | [kafka-compat](https://github.com/snodra/snodra-messaging-python/actions/workflows/kafka-compat.yml) |
+| Python, `snodra-messaging-kafka` | 106/106 | 106/106 | [kafka-compat](https://github.com/snodra/snodra-messaging-python/actions/workflows/kafka-compat.yml) |
 | TypeScript, `snodra-messaging-kafka` | 34/34 | 34/34 | [kafka-compat](https://github.com/snodra/snodra-messaging-ts/actions/workflows/kafka-compat.yml) |
 | Conformance interop, `stores` profile (runner 0.10.1, level 4, Go, Python and TypeScript) | 46/46 | 46/46 | [kafka-compat](https://github.com/snodra/snodra-conformance/actions/workflows/kafka-compat.yml) |
 | Event browser | 6/6 | 6/6 | [kafka-compat](https://github.com/snodra/snodra-event-browser/actions/workflows/kafka-compat.yml) |
@@ -47,7 +49,6 @@ None that affect the add-ons.
   the broker's refusal is the second line of defence.
 - ListOffsets returns leader epoch 1 for a new topic on Redpanda and 0 on Apache Kafka. The add-ons commit without a
   leader epoch and never read it.
-- Redpanda starts faster in the tests: the Rust library's kit test took 90 s on Redpanda and 151 s on Apache Kafka.
 
 ## What the add-on needs from a broker
 
@@ -116,8 +117,9 @@ service's own tests can run on either broker ([Kotlin testing](/docs/messaging/k
 ## CI
 
 Each repository's `kafka-compat` workflow runs its Kafka tests once per broker on every push to `main`, every Monday,
-and when started by hand. A broker's leg fails when a test fails, when the broker does not start, or when no test
-ran. The workflow never blocks a release: no other workflow depends on it.
+and when started by hand. A broker's leg fails when a test fails, when the broker does not start, when no test
+ran, or when a test is skipped other than by a capability the add-on does not declare. Every run executes the tests:
+none replays a cached result. The workflow never blocks a release: no other workflow depends on it.
 
 ## Read next
 
